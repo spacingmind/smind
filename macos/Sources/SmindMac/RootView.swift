@@ -4,6 +4,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var app = app
@@ -16,12 +17,8 @@ struct RootView: View {
         }
         .navigationTitle(app.selectedTask?.title ?? "sMind")
         .navigationSubtitle(app.selectedTask?.branch ?? "")
-        .onAppear { app.isActive = NSApp.isActive }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in app.isActive = true }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in app.isActive = false }
-        // Plan usage goes stale while the app stays in front.
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in if app.isActive { app.usage.refreshIfOld() } }
-        .onChange(of: app.connection.phase) { app.phaseChanged() }
+        .background(WindowReader { app.window = $0 })
+        .onAppear { app.hub.openMainWindow = { openWindow(id: "main") } }
         .sheet(item: $app.sheet) { TaskSheetView(sheet: $0) }
         .alert("That did not work", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } })) {
             Button("OK") {}
@@ -60,4 +57,25 @@ struct RootView: View {
             )
         }
     }
+}
+
+/// Tells which window a view is in.
+struct WindowReader: NSViewRepresentable {
+    let found: @MainActor (NSWindow) -> Void
+
+    final class Reader: NSView {
+        var found: (@MainActor (NSWindow) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { found?(window) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Reader {
+        let view = Reader()
+        view.found = found
+        return view
+    }
+
+    func updateNSView(_ view: Reader, context: Context) { view.found = found }
 }

@@ -30,21 +30,44 @@ public final class SidebarModel {
 
     /// Tasks where something happened since the user last looked. Known to this Mac only.
     public private(set) var unread: Set<Int64>
-    /// The task the user is looking at, which is therefore never unread. Nil while the app is not in front.
-    @ObservationIgnored public var watched: Int64? {
-        didSet { if let watched, unread.remove(watched) != nil { memory.set(unread, for: Self.unreadKey) } }
+    /// The tasks the user is looking at, which are therefore never unread. None while the app is not in front.
+    @ObservationIgnored public var watched: Set<Int64> = [] {
+        didSet {
+            guard !unread.isDisjoint(with: watched) else { return }
+            unread.subtract(watched)
+            memory.set(unread, for: Self.unreadKey)
+        }
     }
 
     private var tasksByID: [Int64: TaskItem] = [:]
     private struct LiveRun { var task: Int64; var chat: Int64? }
-    /// The live runs, and which of them wait for an answer.
     private var liveRuns: [String: LiveRun] = [:]
-    private var waiting: Set<String> = []
+
+    /// A turn that waits for the user.
+    public struct WaitingRun: Identifiable, Equatable, Sendable {
+        public var id: String
+        public var taskID: Int64
+        public var chatID: Int64?
+        /// The agent asked a question, rather than for a permission.
+        public var isQuestion: Bool
+        /// Its requests. A read of the whole state only says that there is one, which counts as "".
+        var requests: Set<String> = []
+    }
+    /// The turns that wait for the user, the newest request last.
+    public private(set) var waiting: [WaitingRun] = []
+
+    /// Something the user may want to hear of.
+    public enum News: Equatable, Sendable {
+        case waits(WaitingRun)
+        case failed(run: String, task: Int64, chat: Int64)
+    }
+    @ObservationIgnored public var onNews: (News) -> Void = { _ in }
 
     @ObservationIgnored private(set) var client: RPCClient?
     @ObservationIgnored private let memory: Memory
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var reloadAgain = false
+    @ObservationIgnored private var hasReconnected = false
 
     public init(memory: Memory = Memory()) {
         self.memory = memory
@@ -61,7 +84,7 @@ public final class SidebarModel {
     }
 
     private func noticed(_ taskID: Int64) {
-        if taskID != watched { markUnread(taskID) }
+        if !watched.contains(taskID) { markUnread(taskID) }
     }
 
     public var pinnedTasks: [TaskItem] { pinned.compactMap { tasksByID[$0] }.filter { $0.archivedAt == nil } }
@@ -76,6 +99,7 @@ public final class SidebarModel {
         pinned = memory.value(Self.pinnedKey) ?? []
         unread = memory.value(Self.unreadKey) ?? []
         apply(Snapshot(sections: [], tasks: [], running: []))
+        waiting = []
         hasLoaded = false
     }
 
@@ -107,7 +131,7 @@ public final class SidebarModel {
     public func activity(of taskID: Int64) -> TaskActivity {
         var result = TaskActivity.idle
         for (run, live) in liveRuns where live.task == taskID {
-            if waiting.contains(run) { return .needsYou }
+            if waiting.contains(where: { $0.id == run }) { return .needsYou }
             result = .running
         }
         return result
@@ -133,6 +157,7 @@ public final class SidebarModel {
 
     public func connected(_ client: RPCClient) {
         self.client = client
+        hasReconnected = true
         reload()
     }
 
@@ -160,21 +185,38 @@ public final class SidebarModel {
                 liveRuns[p.runId] = LiveRun(task: p.taskId, chat: p.chatId)
             } else {
                 if liveRuns.removeValue(forKey: p.runId) != nil { noticed(p.taskId) }
-                waiting.remove(p.runId)
+                waiting.removeAll { $0.id == p.runId }
+                if p.status == .error { onNews(.failed(run: p.runId, task: p.taskId, chat: p.chatId)) }
                 // What a tree spent changes with each finished run.
                 if tasksByID.values.contains(where: { $0.budgetUsd != nil }) { reload() }
             }
         case "permission.pending", "question.pending":
             guard let p = try? n.decode(RequestPayload.self) else { return }
             liveRuns[p.runId] = LiveRun(task: p.taskId, chat: p.chatId ?? liveRuns[p.runId]?.chat)
-            if waiting.insert(p.runId).inserted { noticed(p.taskId) }
+            waits(p, isQuestion: n.topic == "question.pending")
         case "permission.resolved", "question.resolved":
-            guard let p = try? n.decode(RequestPayload.self) else { return }
-            waiting.remove(p.runId)
+            guard let p = try? n.decode(RequestPayload.self), let index = waiting.firstIndex(where: { $0.id == p.runId }) else { return }
+            waiting[index].requests.remove(p.requestId ?? "")
+            // Which request that one stood for is not known, so another one may still be open.
+            let wasUnknown = waiting[index].requests.remove("") != nil
+            if waiting[index].requests.isEmpty { waiting.remove(at: index) }
+            if wasUnknown { reload() }
         case let topic where topic.hasPrefix("task.") || topic.hasPrefix("space.") || topic.hasPrefix("workspace."):
             reload()
         default: return
         }
+    }
+
+    private func waits(_ p: RequestPayload, isQuestion: Bool) {
+        let request = p.requestId ?? ""
+        if let index = waiting.firstIndex(where: { $0.id == p.runId }) {
+            waiting[index].requests.insert(request)
+            return
+        }
+        let run = WaitingRun(id: p.runId, taskID: p.taskId, chatID: liveRuns[p.runId]?.chat, isQuestion: isQuestion, requests: [request])
+        waiting.append(run)
+        noticed(p.taskId)
+        onNews(.waits(run))
     }
 
     /// Reads everything again. Calls while a read is under way collapse into one more read after it, so a burst of
@@ -204,7 +246,8 @@ public final class SidebarModel {
         sections = snapshot.sections
         tasksByID = Dictionary(snapshot.tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         liveRuns = Dictionary(snapshot.running.map { ($0.id, LiveRun(task: $0.taskID, chat: $0.chatID)) }, uniquingKeysWith: { first, _ in first })
-        waiting = Set(snapshot.running.filter { $0.pendingPermission == true }.map(\.id)).union(snapshot.asking)
+        // Events during the read are newer than it. The next read, which follows at once, has them.
+        if !reloadAgain { resync(snapshot) }
         let gone = unread.filter { tasksByID[$0] == nil }
         if hasLoaded, !gone.isEmpty {
             unread.subtract(gone)
@@ -212,6 +255,25 @@ public final class SidebarModel {
         }
         hasLoaded = true
         error = nil
+    }
+
+    private func resync(_ snapshot: Snapshot) {
+        let known = Dictionary(waiting.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let order = waiting.map(\.id)
+        waiting = snapshot.running.filter { $0.pendingPermission == true || snapshot.asking.contains($0.id) }.map { run in
+            var entry = known[run.id] ?? WaitingRun(id: run.id, taskID: run.taskID, chatID: run.chatID, isQuestion: snapshot.asking.contains(run.id))
+            // The requests may be others than before the connection was lost.
+            if hasReconnected || entry.requests.isEmpty { entry.requests = [""] }
+            return entry
+        }
+        .sorted { (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max) }
+        hasReconnected = false
+        // A request from while the connection was away. What the app finds when it opens is no news.
+        guard hasLoaded else { return }
+        for run in waiting where known[run.id] == nil {
+            noticed(run.taskID)
+            onNews(.waits(run))
+        }
     }
 
     struct Snapshot: Sendable {

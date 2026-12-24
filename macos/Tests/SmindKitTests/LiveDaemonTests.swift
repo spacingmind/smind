@@ -14,6 +14,7 @@ struct LiveDaemonTests {
         let sidebar = SidebarModel()
         let chat = ChatModel()
         let shells = Shells()
+        let layouts = Layouts()
         let workbench: Workbench
         let projects = ProjectAdder()
         let worktree = Worktree()
@@ -27,8 +28,8 @@ struct LiveDaemonTests {
             connection = DaemonConnection(connect: { try await daemon.connect() }, sleep: { _ in
                 try await Task.sleep(for: .milliseconds(100))
             })
-            workbench = Workbench(chat: chat)
-            let models: [any DaemonModel] = [sidebar, chat, shells, projects, workbench, worktree, documents, git, pullRequest]
+            workbench = Workbench(layouts: layouts, chat: chat)
+            let models: [any DaemonModel] = [sidebar, chat, shells, projects, layouts, worktree, documents, git, pullRequest]
             connection.onConnect = { client in models.forEach { $0.connected(client) } }
             connection.onDisconnect = { models.forEach { $0.disconnected() } }
             connection.onNotification = { n in models.forEach { $0.handle(n) } }
@@ -353,7 +354,7 @@ struct LiveDaemonTests {
             app.chat.open(taskID: first.id)
             try await eventually("the agents are known") { app.chat.options.hasLoaded && app.chat.chatID != nil }
             app.chat.options.choose(provider: "fake", model: "")
-            app.sidebar.watched = first.id
+            app.sidebar.watched = [first.id]
             let new = try await app.sidebar.create(NewTask(workspaceID: first.workspaceID, title: "Second"))
             app.chat.start("begin", in: new.id)
             app.chat.open(taskID: new.id)
@@ -361,7 +362,7 @@ struct LiveDaemonTests {
             #expect(app.chat.runs.first?.provider == "fake", "what was last used")
             #expect(app.chat.draft(app.chat.draftKey) == "")
             try await eventually("a task nobody looked at is unread") { app.sidebar.unread == [new.id] }
-            app.sidebar.watched = new.id
+            app.sidebar.watched = [new.id]
             #expect(app.sidebar.unread.isEmpty)
 
             try await app.sidebar.setBudget(5, of: new)
@@ -598,13 +599,14 @@ struct LiveDaemonTests {
             try await eventually("its last state is with the daemon") { !app.chat.isLoading }
             try await app.chat.archive(try #require(app.chat.chats.first { $0.id == second }))
             try await eventually("an archived chat has no tab") { bench.layout.tabs.map(\.id) == ["chat:\(first)", "file:a.txt"] }
-            try await Task.sleep(for: Workbench.saveDelay + .milliseconds(300))
+            try await Task.sleep(for: Layouts.saveDelay + .milliseconds(300))
 
             let memory = Memory()
-            memory.set(bench.clientID, for: "clientID")
-            let other = Workbench(memory: memory, chat: ChatModel())
+            memory.set(app.layouts.clientID, for: "clientID")
+            let layouts = Layouts(memory: memory)
+            let other = Workbench(layouts: layouts, chat: ChatModel())
             other.open(taskID: task.id)
-            other.connected(try #require(app.connection.client))
+            layouts.connected(try #require(app.connection.client))
             try await eventually("a Mac that forgot gets it from the daemon") { other.layout == bench.layout }
         }
     }
@@ -693,7 +695,7 @@ struct LiveDaemonTests {
             try app.daemon.git("remote", "add", "origin", origin.path)
             try app.daemon.git("push", "-q", "origin", "main")
             let git = app.git
-            git.open(taskID: task.id)
+            git.open([task.id])
             git.watched = task.id
             func commit(_ text: String, in folder: URL) throws {
                 try text.write(to: folder.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)

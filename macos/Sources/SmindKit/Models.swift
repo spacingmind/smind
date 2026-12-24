@@ -238,6 +238,7 @@ struct RequestPayload: Decodable {
     var runId: String
     var taskId: Int64
     var chatId: Int64?
+    var requestId: String?
 }
 
 struct ChatPayload: Decodable { var chat: Chat }

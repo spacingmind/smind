@@ -4,58 +4,40 @@ import Observation
 import SmindKit
 import UniformTypeIdentifiers
 
-/// The app's state: one connection, and the models fed by it.
+/// What one window shows: its task, tabs and panels. What all windows share is the hub's.
 @MainActor
 @Observable
 final class AppModel {
-    private(set) var connection: DaemonConnection
-    let sidebar: SidebarModel
+    let hub: Hub
     let chat: ChatModel
     let shells: Shells
     let workbench: Workbench
-    let git = GitModel()
-    let usage: UsageModel
-    let projects = ProjectAdder()
     let worktree = Worktree()
     let documents = Documents()
-    let review: Review
     let pullRequest = PullRequestPage()
-    private var models: [any DaemonModel] { [sidebar, chat, shells, git, usage, projects, workbench, worktree, documents, pullRequest] }
+    var models: [any DaemonModel] { [chat, shells, worktree, documents, pullRequest] }
 
-    let connections: ConnectionList
-    let localDaemon: LocalDaemon
-    /// Nil in a build without the relay's helper.
-    let relay: RelayHelper?
-    private var link: DaemonLink
-    private let memory: Memory
+    /// The window with the sidebar, of which there is one.
+    let isMain: Bool
+    @ObservationIgnored weak var window: NSWindow?
 
-    static let startsDaemonKey = "startsDaemon"
-
-    /// The user has said where the daemon is, or it was simply there.
-    var hasChosenDaemon = UserDefaults.standard.bool(forKey: "hasChosenDaemon") {
-        didSet { UserDefaults.standard.set(hasChosenDaemon, forKey: Keys.hasChosenDaemon) }
-    }
+    var connection: DaemonConnection { hub.connection }
+    var sidebar: SidebarModel { hub.sidebar }
+    var usage: UsageModel { hub.usage }
+    var git: GitModel { hub.git }
+    var projects: ProjectAdder { hub.projects }
+    var review: Review { hub.review }
+    var connections: ConnectionList { hub.connections }
+    var localDaemon: LocalDaemon { hub.localDaemon }
+    var relay: RelayHelper? { hub.relay }
 
     var selectedTaskID: Int64? {
         didSet {
             guard selectedTaskID != oldValue else { return }
-            UserDefaults.standard.set(selectedTaskID, forKey: Keys.selectedTask)
-            updateWatched()
+            if isMain { UserDefaults.standard.set(selectedTaskID, forKey: Keys.selectedTask) }
+            hub.focusChanged()
             openSelection()
         }
-    }
-
-    /// Whether the user can see this app now.
-    var isActive = false {
-        didSet {
-            updateWatched()
-            if isActive { usage.refreshIfOld() }
-        }
-    }
-
-    private func updateWatched() {
-        sidebar.watched = isActive ? selectedTaskID : nil
-        git.watched = sidebar.watched
     }
 
     /// The find bar above the chat is open.
@@ -64,8 +46,8 @@ final class AppModel {
     /// The task sheet on screen.
     var sheet: TaskSheet? {
         didSet {
-            // It opens in the main window, which the settings window may cover.
-            if sheet != nil { NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true }?.makeKeyAndOrderFront(nil) }
+            // The settings window may cover the one it opens in.
+            if sheet != nil { window?.makeKeyAndOrderFront(nil) }
         }
     }
     /// Why an action without a sheet of its own failed.
@@ -146,7 +128,7 @@ final class AppModel {
     func restart(_ shell: TerminalModel) {
         perform { [self] in
             let id = try await shells.open(in: shell.taskID, new: true)
-            if let name = shells.names[shell.id] { shells.rename(id, to: name) }
+            if let name = shells.names[shell.id] { shells.names.set(name, for: id) }
             workbench.edit(shell.taskID) { $0.replace(PaneTab(.terminal, shell.id).id, with: PaneTab(.terminal, id)) }
         }
     }
@@ -189,9 +171,8 @@ final class AppModel {
         }
     }
 
-    /// Asks once about every unsaved file before the app quits. True when it may.
-    func mayQuit(_ anyway: String = "Quit without Saving") -> Bool {
-        let files = documents.unsaved
+    /// Asks once about every unsaved file before it is lost. True when it may be.
+    static func mayLose(_ files: [OpenFile], _ anyway: String) -> Bool {
         guard !files.isEmpty else { return true }
         let box = NSAlert()
         box.messageText = files.count == 1 ? "\(files[0].name) has unsaved changes." : "\(files.count) files have unsaved changes."
@@ -211,7 +192,7 @@ final class AppModel {
     }
 
     /// The daemon's files are this Mac's files.
-    var isDaemonHere: Bool { connections.selected.isLocal }
+    var isDaemonHere: Bool { hub.isDaemonHere }
 
     private func open(_ tab: PaneTab, at edge: TaskLayout.Edge?) {
         workbench.edit { layout in
@@ -262,39 +243,23 @@ final class AppModel {
     var selectedTask: TaskItem? { selectedTaskID.flatMap(sidebar.task) }
 
     private enum Keys {
-        static let endpoint = "daemonAddress"
-        static let connections = "connections"
-        static let hasChosenDaemon = "hasChosenDaemon"
         static let showsTerminal = "showsTerminal"
         static let selectedTask = "selectedTask"
         static let sidePage = "sidePage"
         static let showsSidePanel = "showsSidePanel"
     }
 
-    init() {
-        // An address from before there was a list.
-        let port = UserDefaults.standard.string(forKey: Keys.endpoint).flatMap(Endpoint.init(text:))?.port ?? Endpoint.default.port
-        let connections = ConnectionList(
-            local: port, read: { UserDefaults.standard.data(forKey: Keys.connections) }, write: { UserDefaults.standard.set($0, forKey: Keys.connections) }
-        )
-        self.connections = connections
-        localDaemon = LocalDaemon(Self.managed(connections))
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        relay = Bundle.main.url(forAuxiliaryExecutable: "smind-link").map { RelayHelper(program: $0, folder: support.appendingPathComponent("dev.spacingmind.native/relay")) }
-        let link = DaemonLink(connections.selected, helper: relay)
-        self.link = link
-        memory = Memory(read: { UserDefaults.standard.data(forKey: $0) }, write: { UserDefaults.standard.set($1, forKey: $0) })
-        memory.daemon = connections.selectedID
-        chat = ChatModel(memory: memory)
-        sidebar = SidebarModel(memory: memory)
-        usage = UsageModel(memory: memory)
-        shells = Shells(memory: memory)
-        review = Review(memory: memory)
-        workbench = Workbench(memory: memory, chat: chat)
-        connection = DaemonConnection(link)
+    /// The main window, with a hub of its own unless it is given one.
+    init(hub: Hub = Hub()) {
+        self.hub = hub
+        isMain = true
+        chat = ChatModel(memory: hub.memory, drafts: hub.drafts)
+        shells = Shells(names: hub.shellNames)
+        workbench = Workbench(layouts: hub.layouts, chat: chat)
         opensTerminal = UserDefaults.standard.bool(forKey: Keys.showsTerminal)
         // Come back to the task that was open last time.
         selectedTaskID = UserDefaults.standard.object(forKey: Keys.selectedTask) as? Int64
+        hub.add(self)
         openSelection()
     }
 
@@ -304,104 +269,8 @@ final class AppModel {
         workbench.open(taskID: selectedTaskID)
         chat.open(taskID: selectedTaskID)
         if isNew, opensTerminal { wantsTerminal = selectedTaskID } else { wantsTerminal = nil }
-        git.open(taskID: selectedTaskID)
         worktree.open(taskID: selectedTaskID)
     }
 
-    func start() {
-        let models = models
-        connection.onConnect = { client in for model in models { model.connected(client) } }
-        connection.onDisconnect = { for model in models { model.disconnected() } }
-        connection.onNotification = { notification in for model in models { model.handle(notification) } }
-        connection.start()
-    }
-
-    // MARK: - Connections
-
-    private static func managed(_ connections: ConnectionList) -> ManagedDaemon {
-        let port = if case .local(let port) = connections.local.kind { port } else { Endpoint.default.port }
-        return ManagedDaemon(bundled: Bundle.main.url(forAuxiliaryExecutable: "smind"), port: port)
-    }
-
-    /// Called when the connection comes up or goes down.
-    func phaseChanged() {
-        switch connection.phase {
-        case .connecting: return
-        case .connected:
-            hasChosenDaemon = true
-            if isDaemonHere { Task { await localDaemon.refresh() } }
-        case .waiting:
-            guard isDaemonHere else { return }
-            Task {
-                if !hasChosenDaemon {
-                    await localDaemon.refresh()
-                    if sheet == nil, !hasChosenDaemon, connection.phase != .connected { sheet = .firstRun }
-                } else if UserDefaults.standard.object(forKey: Self.startsDaemonKey) as? Bool ?? true {
-                    if await localDaemon.startIfNeeded() { connection.retryNow() }
-                } else {
-                    await localDaemon.refresh()
-                }
-            }
-        }
-    }
-
-    func runDaemon(_ action: LocalDaemon.Action) {
-        Task { if await localDaemon.run(action) { connection.retryNow() } }
-    }
-
-    func reconnect() { connect(to: connections.selected) }
-
-    /// Leaves one daemon for another. Everything that is tied to the old one's ids goes. False when the user stays.
-    @discardableResult
-    func connect(to new: SavedConnection, session: String? = nil) -> Bool {
-        // Edits belong to files of the daemon that is left.
-        if new.id != connections.selectedID, !mayQuit("Switch without Saving") { return false }
-        connections.add(new)
-        if new.id != connections.selectedID {
-            selectedTaskID = nil
-            connections.select(new.id)
-            memory.daemon = new.id
-            for model in models { model.forgetDaemon() }
-            review.forgetDaemon()
-        }
-        connection.stop()
-        for model in models { model.disconnected() }
-        let old = link
-        Task { await old.close() }
-        link = DaemonLink(new, helper: relay, session: session)
-        connection = DaemonConnection(link)
-        start()
-        return true
-    }
-
-    /// Opens a connection once, to see that it works before it is saved.
-    func tryOut(_ connection: SavedConnection) async throws {
-        let link = DaemonLink(connection, helper: relay)
-        defer { Task { await link.close() } }
-        do { await (try link.connect()).close() } catch ConnectError.passwordNeeded { /* It answers. The password is asked for next. */ }
-    }
-
-    func logIn(_ password: String) async throws {
-        try await link.logIn(password)
-        connection.retryNow()
-    }
-
-    func remove(_ connection: SavedConnection) {
-        connections.remove(connection.id)
-        if case .relay = connection.kind, let relay { perform { try await relay.forget(connection.id) } }
-    }
-
-    /// Looks for the daemon on this Mac at another port, which may be another daemon with other files.
-    func useLocal(port: Int) {
-        let wasHere = isDaemonHere
-        guard connections.local.kind != .local(port: port), !wasHere || mayQuit("Switch without Saving") else { return }
-        connections.setLocal(port: port)
-        localDaemon.use(Self.managed(connections))
-        guard wasHere else { return }
-        selectedTaskID = nil
-        memory.daemon = connections.selectedID
-        for model in models { model.forgetDaemon() }
-        review.forgetDaemon()
-        reconnect()
-    }
+    func leave(_ task: Int64) { if selectedTaskID == task { selectedTaskID = nil } }
 }

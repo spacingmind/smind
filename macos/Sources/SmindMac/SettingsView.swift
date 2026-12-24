@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
+            NoticePreferences().tabItem { Label("Notifications", systemImage: "bell.badge") }
             TerminalPreferences().tabItem { Label("Terminal", systemImage: "terminal") }
             DaemonSettings().tabItem { Label("Daemon", systemImage: "gearshape.2") }
             ConnectionSettings().tabItem { Label("Connections", systemImage: "network") }

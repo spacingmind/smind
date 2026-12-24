@@ -80,7 +80,7 @@ public struct ReviewNote: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// Notes that were not sent yet, by task. They outlive a restart.
+/// Notes that were not sent yet, by task, for all windows. They outlive a restart.
 @MainActor
 @Observable
 public final class Review {

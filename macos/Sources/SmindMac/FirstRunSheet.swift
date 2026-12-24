@@ -31,7 +31,7 @@ struct FirstRunSheet: View {
                 if app.localDaemon.running != nil { ProgressView().controlSize(.small) }
                 if isConnected {
                     Button("Done") {
-                        app.hasChosenDaemon = true
+                        app.hub.hasChosenDaemon = true
                         app.sheet = app.sidebar.hasLoaded && app.sidebar.sections.isEmpty ? .addProject : nil
                     }
                     .keyboardShortcut(.defaultAction)
@@ -104,7 +104,7 @@ struct FirstRunSheet: View {
         }
         Task {
             if let action, await !app.localDaemon.run(action) { return }
-            if app.connect(to: app.connections.local) { isConnected = true }
+            if app.hub.connect(to: app.connections.local) { isConnected = true }
         }
     }
 }

@@ -380,7 +380,7 @@ struct ViewTests {
         _ = try await wait(for: "it is read") { file.phase == .text ? true : nil }
         file.text = "mine"
         guard case .local(let port) = app.connections.local.kind else { throw CancellationError() }
-        app.useLocal(port: port)
+        app.hub.useLocal(port: port)
         #expect(app.documents.unsaved.map(\.text) == ["mine"])
     }
 

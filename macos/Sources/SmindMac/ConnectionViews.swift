@@ -18,7 +18,7 @@ struct ConnectionSettings: View {
                             Text(connection.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         }
                         Spacer()
-                        if connection.id == list.selectedID { Text(state).foregroundStyle(.secondary) } else { Button("Connect") { app.connect(to: connection) } }
+                        if connection.id == list.selectedID { Text(state).foregroundStyle(.secondary) } else { Button("Connect") { app.hub.connect(to: connection) } }
                     }
                     .contextMenu {
                         Button("Rename…") {
@@ -39,7 +39,7 @@ struct ConnectionSettings: View {
             Button("Cancel", role: .cancel) {}
         }
         .confirmationDialog("Remove \(removed?.name ?? "")?", isPresented: Binding(get: { removed != nil }, set: { if !$0 { removed = nil } })) {
-            Button("Remove", role: .destructive) { if let removed { app.remove(removed) } }
+            Button("Remove", role: .destructive) { if let removed { app.hub.remove(removed) } }
         } message: {
             Text("Nothing changes on that machine. A relay host has to be paired again.")
         }
@@ -60,7 +60,7 @@ struct ConnectionPicker: View {
 
     var body: some View {
         let list = app.connections
-        Picker("Connection", selection: Binding(get: { list.selectedID }, set: { id in if let new = list.all.first(where: { $0.id == id }) { app.connect(to: new) } })) {
+        Picker("Connection", selection: Binding(get: { list.selectedID }, set: { id in if let new = list.all.first(where: { $0.id == id }) { app.hub.connect(to: new) } })) {
             ForEach(list.all) { Text($0.name).tag($0.id) }
         }
         .pickerStyle(.inline)
@@ -220,7 +220,7 @@ struct ConnectionForm: View {
                     try leave(to: SavedConnection(name: name, endpoint: endpoint), session: session)
                 case .ssh:
                     let connection = SavedConnection(name: name, ssh: try SSHTarget(host: host, port: sshPort, daemonPort: daemonPort))
-                    try await app.tryOut(connection)
+                    try await app.hub.tryOut(connection)
                     try leave(to: connection)
                 case .relay:
                     guard let helper = app.relay else { throw ActionFailure("This build of the app cannot use a relay.") }
@@ -237,6 +237,6 @@ struct ConnectionForm: View {
     /// Not after the user has closed the form, or wants to stay for what is not saved.
     private func leave(to connection: SavedConnection, session: String? = nil) throws {
         try Task.checkCancellation()
-        guard app.connect(to: connection, session: session) else { throw CancellationError() }
+        guard app.hub.connect(to: connection, session: session) else { throw CancellationError() }
     }
 }

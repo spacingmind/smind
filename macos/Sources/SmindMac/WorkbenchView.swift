@@ -284,7 +284,7 @@ private struct TabButton: View {
         .contextMenu { menu }
         .alert("Name this terminal", isPresented: $renames) {
             TextField("Name", text: $newName)
-            Button("Save") { app.shells.rename(tab.value, to: newName) }
+            Button("Save") { app.shells.names.set(newName, for: tab.value) }
             Button("Cancel", role: .cancel) {}
         }
     }

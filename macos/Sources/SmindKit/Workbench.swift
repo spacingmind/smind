@@ -246,17 +246,17 @@ public struct TaskLayout: Codable, Equatable, Sendable {
     }
 }
 
-/// The open tabs of every task. They come back after a restart: from this Mac, or from the daemon where this Mac has
-/// forgotten them.
-@MainActor @Observable
-public final class Workbench: DaemonModel {
+/// The open tabs of every task, for all windows. They come back after a restart: from this Mac, or from the daemon where
+/// this Mac has forgotten them.
+@MainActor
+@Observable
+public final class Layouts: DaemonModel {
     static let mostTasks = 20
     static let saveDelay: Duration = .seconds(1)
 
     /// Tells this app's layouts from those of other clients of the daemon.
     @ObservationIgnored let clientID: String
     @ObservationIgnored private let memory: Memory
-    @ObservationIgnored private let chat: ChatModel
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var saving: Task<Void, Never>?
 
@@ -266,54 +266,33 @@ public final class Workbench: DaemonModel {
         var layouts: [Int64: TaskLayout] = [:]
     }
     private var saved: Saved
-    public private(set) var taskID: Int64?
+    @ObservationIgnored private var lastTask: Int64?
 
     private static let key = "layouts"
 
-    public init(memory: Memory = Memory(), chat: ChatModel) {
+    public init(memory: Memory = Memory()) {
         self.memory = memory
-        self.chat = chat
         saved = memory.value(Self.key) ?? Saved()
         let id: String = memory.value("clientID") ?? "mac-\(UUID().uuidString.lowercased())"
         memory.set(id, for: "clientID")
         clientID = id
-        chat.preferredChat = { [weak self] in self?.saved.layouts[$0]?.main.activeOrFirstChat }
-        chat.onOpen = { [weak self] task, id, isRestoring in self?.edit(task) { $0.open(.chat(id), quietly: isRestoring) } }
-        chat.onChats = { [weak self] task, ids in
-            self?.edit(task) { layout in layout.close { tab in tab.chatID.map { !ids.contains($0) } ?? false } }
-        }
     }
 
-    /// The task has been open in this app before.
-    public func knows(_ taskID: Int64) -> Bool { saved.layouts[taskID] != nil }
+    subscript(_ task: Int64) -> TaskLayout? { saved.layouts[task] }
 
-    public var layout: TaskLayout { taskID.flatMap { saved.layouts[$0] } ?? TaskLayout() }
-
-    public func open(taskID: Int64?) {
-        self.taskID = taskID
-        guard let taskID, saved.layouts[taskID] != nil else { return }
-        saved.order.removeAll { $0 == taskID }
-        saved.order.append(taskID)
+    func used(_ task: Int64) {
+        lastTask = task
+        guard saved.layouts[task] != nil else { return }
+        saved.order.removeAll { $0 == task }
+        saved.order.append(task)
     }
 
-    /// Shows a chat, also one that is open but has no tab.
-    public func show(chat id: Int64) { edit { $0.open(.chat(id)) } }
-
-    /// Changes the open task's layout.
-    public func edit(_ change: (inout TaskLayout) -> Void) { if let taskID { edit(taskID, change) } }
-
-    public func edit(_ task: Int64, _ change: (inout TaskLayout) -> Void) {
-        let old = saved.layouts[task] ?? TaskLayout()
-        var new = old
-        change(&new)
-        guard new != old else { return }
-        saved.layouts[task] = new
+    func set(_ layout: TaskLayout, for task: Int64) {
+        saved.layouts[task] = layout
         if !saved.order.contains(task) { saved.order.append(task) }
         while saved.order.count > Self.mostTasks { saved.layouts[saved.order.removeFirst()] = nil }
         memory.set(saved, for: Self.key)
         save()
-        // The chat that shows is the one the message field writes to.
-        if task == taskID, let id = new.main.activeTab?.chatID, id != chat.chatID { chat.open(chatID: id) }
     }
 
     // MARK: - Daemon
@@ -365,10 +344,55 @@ public final class Workbench: DaemonModel {
         saving = Task { [weak self] in
             try? await Task.sleep(for: Self.saveDelay)
             guard !Task.isCancelled, let self, let client = self.client else { return }
-            let view = View(taskId: self.taskID, tasks: Dictionary(uniqueKeysWithValues: self.saved.layouts.map { (String($0), Lossless($1)) }))
+            let view = View(taskId: self.lastTask, tasks: Dictionary(uniqueKeysWithValues: self.saved.layouts.map { (String($0), Lossless($1)) }))
             // Only a copy: the layout on this Mac is what counts.
             try? await client.send("client.view.set", Params(clientId: self.clientID, view: view))
         }
+    }
+}
+
+/// The tabs of the task that one window shows.
+@MainActor
+@Observable
+public final class Workbench {
+    @ObservationIgnored private let layouts: Layouts
+    @ObservationIgnored private let chat: ChatModel
+    public private(set) var taskID: Int64?
+
+    public init(layouts: Layouts = Layouts(), chat: ChatModel) {
+        self.layouts = layouts
+        self.chat = chat
+        chat.preferredChat = { [weak self] in self?.layouts[$0]?.main.activeOrFirstChat }
+        chat.onOpen = { [weak self] task, id, isRestoring in self?.edit(task) { $0.open(.chat(id), quietly: isRestoring) } }
+        chat.onChats = { [weak self] task, ids in
+            self?.edit(task) { layout in layout.close { tab in tab.chatID.map { !ids.contains($0) } ?? false } }
+        }
+    }
+
+    /// The task has been open in this app before.
+    public func knows(_ taskID: Int64) -> Bool { layouts[taskID] != nil }
+
+    public var layout: TaskLayout { taskID.flatMap { layouts[$0] } ?? TaskLayout() }
+
+    public func open(taskID: Int64?) {
+        self.taskID = taskID
+        if let taskID { layouts.used(taskID) }
+    }
+
+    /// Shows a chat, also one that is open but has no tab.
+    public func show(chat id: Int64) { edit { $0.open(.chat(id)) } }
+
+    /// Changes the open task's layout.
+    public func edit(_ change: (inout TaskLayout) -> Void) { if let taskID { edit(taskID, change) } }
+
+    public func edit(_ task: Int64, _ change: (inout TaskLayout) -> Void) {
+        let old = layouts[task] ?? TaskLayout()
+        var new = old
+        change(&new)
+        guard new != old else { return }
+        layouts.set(new, for: task)
+        // The chat that shows is the one the message field writes to.
+        if task == taskID, let id = new.main.activeTab?.chatID, id != chat.chatID { chat.open(chatID: id) }
     }
 }
 

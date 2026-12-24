@@ -54,6 +54,27 @@ public final class RunEntry: Identifiable {
 }
 
 /// The chats of the selected task and the runs of the selected chat.
+/// What the user typed and did not send, by chat.
+@MainActor
+@Observable
+public final class Drafts {
+    var texts: [ChatModel.DraftKey: String] = [:]
+    var files: [ChatModel.DraftKey: [DraftAttachment]] = [:]
+    /// Files picked from the "@" list.
+    var mentions: [ChatModel.DraftKey: [String]] = [:]
+    /// What a retried prompt named without bytes of its own: files, pull requests and issues.
+    var references: [ChatModel.DraftKey: [Attachment]] = [:]
+    /// A new task's first message, sent as soon as its chat knows what to run with.
+    @ObservationIgnored var opening: (taskID: Int64, profileID: Int64?)?
+
+    public init() {}
+
+    func clear() {
+        (texts, files, mentions, references) = ([:], [:], [:], [:])
+        opening = nil
+    }
+}
+
 @MainActor
 @Observable
 public final class ChatModel {
@@ -99,15 +120,9 @@ public final class ChatModel {
         /// The task's chat list has not loaded yet: the text moves to the chat that opens.
         case task(Int64)
     }
-    private var drafts: [DraftKey: String] = [:]
-    private var draftAttachments: [DraftKey: [DraftAttachment]] = [:]
-    /// Files picked from the "@" list.
-    private var mentions: [DraftKey: [String]] = [:]
-    /// What a retried prompt named without bytes of its own: files, pull requests and issues.
-    private var references: [DraftKey: [Attachment]] = [:]
+    /// Shared by the app's windows, so that a task that moves to another one brings what was typed.
+    private let drafts: Drafts
     public let completer = Completer()
-    /// A new task's first message, sent as soon as its chat knows what to run with.
-    @ObservationIgnored private var opening: (taskID: Int64, profileID: Int64?)?
     /// Nil when the daemon takes no attachments.
     public private(set) var attachmentLimits: AttachmentLimits?
 
@@ -128,7 +143,10 @@ public final class ChatModel {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var streams: [String: Task<Void, Never>] = [:]
 
-    public init(memory: Memory = Memory()) { options = RunOptions(memory: memory) }
+    public init(memory: Memory = Memory(), drafts: Drafts = Drafts()) {
+        self.drafts = drafts
+        options = RunOptions(memory: memory)
+    }
 
     public var chat: Chat? { chats.first { $0.id == chatID } }
     public var liveRun: RunEntry? { runs.last { $0.isRunning } }
@@ -137,12 +155,12 @@ public final class ChatModel {
 
     public var draftKey: DraftKey? { chatID.map(DraftKey.chat) ?? taskID.map(DraftKey.task) }
 
-    public func draft(_ key: DraftKey?) -> String { key.flatMap { drafts[$0] } ?? "" }
+    public func draft(_ key: DraftKey?) -> String { key.flatMap { drafts.texts[$0] } ?? "" }
 
     /// Takes the key rather than using the open chat: a field may write its last characters after the chat changed.
     public func setDraft(_ text: String, for key: DraftKey?) {
         guard let key else { return }
-        drafts[key] = text.isEmpty ? nil : text
+        drafts.texts[key] = text.isEmpty ? nil : text
     }
 
     /// Puts text from elsewhere in the app into the open chat's draft, below what is there.
@@ -165,7 +183,7 @@ public final class ChatModel {
     public func mention(_ path: String) {
         guard let key = draftKey else { return }
         let old = draft(key)
-        mentions[key, default: []].append(path)
+        drafts.mentions[key, default: []].append(path)
         setDraft(old + (old.isEmpty || old.last?.isWhitespace == true ? "" : " ") + Mention.token(path) + " ", for: key)
     }
 
@@ -178,7 +196,7 @@ public final class ChatModel {
         guard await send(prompt, delivery, attachments: files) else { return }
         if draft(key) == prompt {
             setDraft("", for: key)
-            if let key { (mentions[key], references[key]) = (nil, nil) }
+            if let key { (drafts.mentions[key], drafts.references[key]) = (nil, nil) }
         }
         for file in files { detach(file, from: key) }
     }
@@ -190,7 +208,7 @@ public final class ChatModel {
         // A plugin can take a while to answer. What was typed meanwhile stays.
         let before = draft(key)
         guard let key, let picked, let edit = await completer.pick(picked), draft(key) == before else { return nil }
-        if case .file(let path) = picked { mentions[key, default: []].append(path) }
+        if case .file(let path) = picked { drafts.mentions[key, default: []].append(path) }
         setDraft(edit.text, for: key)
         return key == draftKey ? edit : nil
     }
@@ -198,18 +216,18 @@ public final class ChatModel {
     /// Writes a new task's first message and sends it once its chat is open. Where no agent can run it stays a draft.
     public func start(_ prompt: String, in taskID: Int64, profileID: Int64? = nil) {
         setDraft(prompt, for: .task(taskID))
-        opening = (taskID, profileID)
+        drafts.opening = (taskID, profileID)
     }
 
     private func sendOpening() {
-        guard let opening, opening.taskID == taskID, let chatID, options.hasLoaded, basis != nil else { return }
-        self.opening = nil
+        guard let opening = drafts.opening, opening.taskID == taskID, let chatID, options.hasLoaded, basis != nil else { return }
+        drafts.opening = nil
         if let id = opening.profileID, let profile = options.profiles.first(where: { $0.id == id }) { options.choose(profile: profile) }
         guard options.config != nil, !draft(.chat(chatID)).isEmpty else { return }
         Task { await sendDraft() }
     }
 
-    public func attachments(_ key: DraftKey?) -> [DraftAttachment] { key.flatMap { draftAttachments[$0] } ?? [] }
+    public func attachments(_ key: DraftKey?) -> [DraftAttachment] { key.flatMap { drafts.files[$0] } ?? [] }
 
     /// Adds a file to the open chat's draft, or says why it cannot.
     public func attach(name: String, mimeType: String, data: Data) { attach(name, mimeType, data, to: draftKey) }
@@ -238,7 +256,7 @@ public final class ChatModel {
         guard let key, let attachmentLimits else { return }
         do {
             let new = try attachmentLimits.admit(name: name, mimeType: mimeType, data: data, after: attachments(key))
-            draftAttachments[key, default: []].append(new)
+            drafts.files[key, default: []].append(new)
         } catch {
             self.error = error.localizedDescription
         }
@@ -246,22 +264,22 @@ public final class ChatModel {
 
     public func detach(_ attachment: DraftAttachment, from key: DraftKey?) {
         guard let key else { return }
-        draftAttachments[key]?.removeAll { $0.id == attachment.id }
+        drafts.files[key]?.removeAll { $0.id == attachment.id }
     }
 
-    public func references(_ key: DraftKey?) -> [Attachment] { key.flatMap { references[$0] } ?? [] }
+    public func references(_ key: DraftKey?) -> [Attachment] { key.flatMap { drafts.references[$0] } ?? [] }
 
     public func drop(_ reference: Attachment, from key: DraftKey?) {
         guard let key else { return }
-        references[key]?.removeAll { $0.id == reference.id }
+        drafts.references[key]?.removeAll { $0.id == reference.id }
     }
 
     /// Puts what an earlier prompt named, beside its files, with the draft that repeats it.
     func name(_ attachments: [Attachment], with prompt: String, in key: DraftKey) {
         let paths = attachments.compactMap { $0.kind == "file_ref" ? $0.path : nil }
         let inText = Mention.paths(in: prompt, picked: paths)
-        mentions[key, default: []] += inText
-        references[key] = attachments.filter { !$0.hasBytes && !($0.path.map(inText.contains) ?? false) }
+        drafts.mentions[key, default: []] += inText
+        drafts.references[key] = attachments.filter { !$0.hasBytes && !($0.path.map(inText.contains) ?? false) }
     }
 
     /// The bytes of an attachment of an earlier prompt.
@@ -274,11 +292,7 @@ public final class ChatModel {
 
     /// Forgets what is tied to ids of the daemon this app leaves for another one.
     public func forgetDaemon() {
-        drafts = [:]
-        draftAttachments = [:]
-        mentions = [:]
-        references = [:]
-        opening = nil
+        drafts.clear()
         options.forgetDaemon()
     }
 
@@ -378,7 +392,7 @@ public final class ChatModel {
             return false
         }
         // The text already names these files: they only help the agent, and never push a real attachment out.
-        let picked = draftKey.flatMap { mentions[$0] } ?? []
+        let picked = draftKey.flatMap { drafts.mentions[$0] } ?? []
         let refs = attachmentLimits?.takesFileRefs == true ? Mention.paths(in: text, picked: picked) : []
         let named = prompt == draft(draftKey) ? references(draftKey).compactMap { AttachmentUpload(reusing: $0, of: "") } : []
         let uploads = attachments.map(AttachmentUpload.init)
@@ -709,11 +723,11 @@ public final class ChatModel {
                         self.setDraft(self.draft(.chat(chatID)) + early, for: .chat(chatID))
                         self.setDraft("", for: .task(taskID))
                     }
-                    if let chatID = self.chatID, let early = self.mentions.removeValue(forKey: .task(taskID)) {
-                        self.mentions[.chat(chatID), default: []] += early
+                    if let chatID = self.chatID, let early = drafts.mentions.removeValue(forKey: .task(taskID)) {
+                        drafts.mentions[.chat(chatID), default: []] += early
                     }
-                    if let chatID = self.chatID, let early = self.draftAttachments.removeValue(forKey: .task(taskID)) {
-                        self.draftAttachments[.chat(chatID), default: []] += early
+                    if let chatID = self.chatID, let early = drafts.files.removeValue(forKey: .task(taskID)) {
+                        drafts.files[.chat(chatID), default: []] += early
                     }
                 }
                 guard let chatID = self.chatID else {

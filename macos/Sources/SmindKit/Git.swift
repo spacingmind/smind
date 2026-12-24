@@ -136,7 +136,7 @@ public final class GitModel {
     public internal(set) var updatingPR: Set<Int64> = []
 
     @ObservationIgnored private(set) var client: RPCClient?
-    @ObservationIgnored private var taskID: Int64?
+    @ObservationIgnored private var tasks: Set<Int64> = []
 
     struct OfTask: Encodable, Sendable { var taskId: Int64 }
 
@@ -154,7 +154,7 @@ public final class GitModel {
 
     public func connected(_ client: RPCClient) {
         self.client = client
-        load()
+        load(tasks)
         if watched != nil { focus() }
     }
 
@@ -162,24 +162,28 @@ public final class GitModel {
 
     public func forgetDaemon() { byTask = [:] }
 
-    public func open(taskID: Int64?) {
-        self.taskID = taskID
-        load()
+    /// The tasks that windows show.
+    public func open(_ tasks: Set<Int64>) {
+        let new = tasks.subtracting(self.tasks)
+        self.tasks = tasks
+        load(new)
     }
 
     public func handle(_ n: DaemonNotification) {
-        if n.meansRefetch { return load() }
+        if n.meansRefetch { return load(tasks) }
         struct Payload: Decodable { var taskId: Int64; var git: TaskGit }
         guard n.topic == "task.git", let p = try? n.decode(Payload.self) else { return }
         byTask[p.taskId] = p.git
     }
 
-    private func load() {
-        guard let client, let taskID else { return }
-        Task { [weak self] in
-            // A task without git answers with an error, and then there is nothing to show.
-            let git: TaskGit? = try? await client.call("task.git", OfTask(taskId: taskID))
-            if let git { self?.byTask[taskID] = git }
+    private func load(_ tasks: Set<Int64>) {
+        guard let client else { return }
+        for task in tasks {
+            Task { [weak self] in
+                // A task without git answers with an error, and then there is nothing to show.
+                let git: TaskGit? = try? await client.call("task.git", OfTask(taskId: task))
+                if let git { self?.byTask[task] = git }
+            }
         }
     }
 

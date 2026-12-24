@@ -143,7 +143,37 @@ public final class TerminalModel {
     }
 }
 
-/// The shells that have a tab, of all tasks.
+/// The user's own names for shells, for all windows.
+@MainActor
+@Observable
+public final class ShellNames {
+    /// Oldest first.
+    private var names: [Name]
+    private struct Name: Codable { var id, name: String }
+    @ObservationIgnored private let memory: Memory
+    private static let key = "terminalNames"
+    static let most = 100
+
+    public init(memory: Memory = Memory()) {
+        self.memory = memory
+        names = memory.value(Self.key) ?? []
+    }
+
+    public subscript(_ id: String) -> String? { names.first { $0.id == id }?.name }
+
+    public func set(_ name: String, for id: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        names.removeAll { $0.id == id }
+        if !name.isEmpty { names.append(Name(id: id, name: name)) }
+        names.removeFirst(max(0, names.count - Self.most))
+        memory.set(names, for: Self.key)
+    }
+
+    /// Shells belong to one daemon.
+    public func forgetDaemon() { names = memory.value(Self.key) ?? [] }
+}
+
+/// The shells that have a tab in a window.
 @MainActor
 @Observable
 public final class Shells: DaemonModel {
@@ -153,23 +183,9 @@ public final class Shells: DaemonModel {
     private struct ByTask: Encodable, Sendable { var taskId: Int64 }
     private struct ByTerminal: Encodable, Sendable { var terminalId: String }
 
-    /// The user's own names, by shell.
-    public private(set) var names: [String: String]
-    @ObservationIgnored private let memory: Memory
-    private static let namesKey = "shellNames"
-    static let mostNames = 100
+    public let names: ShellNames
 
-    public init(memory: Memory = Memory()) {
-        self.memory = memory
-        names = memory.value(Self.namesKey) ?? [:]
-    }
-
-    public func rename(_ id: String, to name: String) {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if names.count >= Self.mostNames { names = names.filter { shells[$0.key] != nil } }
-        names[id] = name.isEmpty ? nil : name
-        memory.set(names, for: Self.namesKey)
-    }
+    public init(names: ShellNames = ShellNames()) { self.names = names }
 
     /// Every running shell of the task.
     public func running(in taskID: Int64) async throws -> [String] {
@@ -213,7 +229,6 @@ public final class Shells: DaemonModel {
     public func forgetDaemon() {
         for shell in shells.values { shell.disconnected() }
         shells = [:]
-        names = memory.value(Self.namesKey) ?? [:]
     }
 }
 

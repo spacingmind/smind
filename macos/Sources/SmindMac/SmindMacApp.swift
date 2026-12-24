@@ -13,8 +13,8 @@ struct SmindMacApp: App {
                 .environment(app)
                 .frame(minWidth: 760, minHeight: 480)
                 .task {
-                    delegate.app = app
-                    app.start()
+                    delegate.hub = app.hub
+                    app.hub.startOnce()
                 }
         }
         .defaultSize(width: 1180, height: 760)
@@ -26,10 +26,10 @@ struct SmindMacApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var app: AppModel?
+    var hub: Hub?
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        app?.mayQuit() == false ? .terminateCancel : .terminateNow
+        hub?.mayQuit() == false ? .terminateCancel : .terminateNow
     }
 
     /// The daemon lives on. A tunnel to another one has no more use.
@@ -121,7 +121,7 @@ private struct AppCommands: Commands {
             }
             // A menu has nothing of the window's environment.
             Menu("Connection") { ConnectionPicker().environment(app) }
-            Button("Reconnect to Daemon") { app.reconnect() }
+            Button("Reconnect to Daemon") { app.hub.reconnect() }
                 .keyboardShortcut("r")
         }
     }

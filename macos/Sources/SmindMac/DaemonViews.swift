@@ -21,7 +21,7 @@ struct ConnectionBanner: View {
                         Button("Update Daemon…") { app.sheet = .updateDaemon }
                     }
                     Button("Retry Now") { app.connection.retryNow() }
-                    if !app.isDaemonHere { Button("Use This Mac") { app.connect(to: app.connections.local) } }
+                    if !app.isDaemonHere { Button("Use This Mac") { app.hub.connect(to: app.connections.local) } }
                 }
             }
         } else if app.isDaemonHere, daemon.isUpdateOffered, let version = daemon.status?.version, let bundled = daemon.bundled, dismissed != "\(version.text) \(bundled.text)" {
@@ -57,7 +57,7 @@ struct DaemonStartButton: View {
     var body: some View {
         let daemon = app.localDaemon
         if daemon.running != nil { ProgressView().controlSize(.small) } else if status.canStart {
-            Button("Start Daemon") { app.runDaemon(.start) }
+            Button("Start Daemon") { app.hub.runDaemon(.start) }
         } else if daemon.bundled != nil {
             Button(status.isInstalled ? "Update Daemon…" : "Install Daemon…") { app.sheet = .updateDaemon }
         }
@@ -88,7 +88,7 @@ private struct PasswordBar: View {
         isBusy = true
         Task {
             do {
-                try await app.logIn(password)
+                try await app.hub.logIn(password)
                 error = nil
             } catch { self.error = error.localizedDescription }
             password = ""
@@ -183,7 +183,7 @@ struct UnreleasedWarning: View {
 
 struct DaemonSettings: View {
     @Environment(AppModel.self) private var app
-    @AppStorage(AppModel.startsDaemonKey) private var starts = true
+    @AppStorage(Hub.startsDaemonKey) private var starts = true
     @State private var takesOver = false
     @State private var port = ""
 
@@ -233,7 +233,7 @@ struct DaemonSettings: View {
             }
         }
         .confirmationDialog("Look after the running daemon?", isPresented: $takesOver) {
-            Button("Take Over") { app.runDaemon(.takeOver) }
+            Button("Take Over") { app.hub.runDaemon(.takeOver) }
         } message: {
             Text("It keeps running. From then on this app may restart and update it.")
         }
@@ -251,7 +251,7 @@ struct DaemonSettings: View {
     private func showPort() { port = app.connections.local.detail.split(separator: ":").last.map(String.init) ?? "" }
 
     private func setPort() {
-        if let number = Int(port.trimmingCharacters(in: .whitespaces)), (1...65535).contains(number) { app.useLocal(port: number) }
+        if let number = Int(port.trimmingCharacters(in: .whitespaces)), (1...65535).contains(number) { app.hub.useLocal(port: number) }
         // The user may have stayed, or typed what is no port.
         showPort()
     }

@@ -44,7 +44,9 @@ public final class DaemonConnection {
         case waiting(reason: String)
     }
 
-    public private(set) var phase: Phase = .connecting
+    public private(set) var phase: Phase = .connecting {
+        didSet { if phase != oldValue { onPhase(phase) } }
+    }
     /// The live client, nil while not connected. A reconnect replaces it.
     public private(set) var client: RPCClient?
 
@@ -52,6 +54,7 @@ public final class DaemonConnection {
     /// so every model reads its state again here.
     @ObservationIgnored public var onConnect: (RPCClient) -> Void = { _ in }
     @ObservationIgnored public var onDisconnect: () -> Void = {}
+    @ObservationIgnored public var onPhase: (Phase) -> Void = { _ in }
     @ObservationIgnored public var onNotification: (DaemonNotification) -> Void = { _ in }
 
     static let topics = [
@@ -116,6 +119,7 @@ public final class DaemonConnection {
     public func stop() {
         onConnect = { _ in }
         onDisconnect = {}
+        onPhase = { _ in }
         onNotification = { _ in }
         loop?.cancel()
         loop = nil
