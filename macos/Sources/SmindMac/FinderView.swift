@@ -140,6 +140,17 @@ struct FinderView: View {
                 words: action.words + [action.section.rawValue]
             ) { action.run(app) }
         }
+        rows += (app.hub.panels.all ?? []).map { panel in
+            FoundRow(id: "panel-\(panel.place.text)", group: "Plugins", title: panel.title, detail: panel.plugin, symbol: PluginIcon.symbol(panel.icon ?? "")) { app.open(panel: panel.place) }
+        }
+        if app.selectedTask != nil, let key = app.chat.draftKey {
+            // One that asks its plugin for the text runs from the prompt field.
+            rows += app.chat.completer.commands.filter { !$0.asksPlugin }.map { command in
+                FoundRow(id: "command-\(command.label)", group: "Commands", title: "/\(command.label)", detail: command.description, symbol: "text.insert", words: [command.source]) {
+                    app.write(toChat: command.text, key)
+                }
+            }
+        }
         return rows
     }
 }

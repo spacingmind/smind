@@ -5,6 +5,7 @@ import SwiftUI
 /// when the types match: with plain Int64 ids, workspace 1 and its first row were selected along with task 1.
 enum SidebarRow: Hashable {
     case page(AppModel.Page)
+    case panel(PluginPanelID)
     /// A pinned task has two rows. Only the one that was clicked is highlighted.
     case task(Int64, isPinnedRow: Bool = false)
 }
@@ -27,6 +28,13 @@ struct SidebarView: View {
                         Label(page.title, systemImage: page.symbol).badge(page == .inbox ? app.hub.inbox.unseen : 0).tag(SidebarRow.page(page))
                     }
                     if waitingSkills > 0 { WaitingSkills(count: waitingSkills) }
+                }
+            }
+            if query.isEmpty, !app.hub.panels.sidebar.isEmpty {
+                Section("Plugins") {
+                    ForEach(app.hub.panels.sidebar, id: \.place) { item in
+                        Label { Text(item.title) } icon: { PluginIcon(icon: item.icon.map { .name($0) } ?? .name("")) }.tag(SidebarRow.panel(item.place)).help("From the plugin \(item.plugin)")
+                    }
                 }
             }
             if !pinned.isEmpty {
@@ -109,10 +117,11 @@ struct SidebarView: View {
 
     private var selection: Binding<SidebarRow?> {
         Binding(get: {
-            app.selectedTaskID.map { .task($0, isPinnedRow: prefersPinnedRow && query.isEmpty && app.sidebar.pinned.contains($0)) } ?? .page(app.page)
+            app.selectedTaskID.map { .task($0, isPinnedRow: prefersPinnedRow && query.isEmpty && app.sidebar.pinned.contains($0)) } ?? app.panel.map { .panel($0) } ?? .page(app.page)
         }, set: { row in
             switch row {
             case .page(let page): app.show(page)
+            case .panel(let place): app.open(panel: place)
             case .task(let id, let isPinnedRow):
                 prefersPinnedRow = isPinnedRow
                 app.select(id)

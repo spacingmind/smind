@@ -3,7 +3,7 @@ import Observation
 
 /// Something open in a task's work area.
 public struct PaneTab: Codable, Equatable, Identifiable, Sendable {
-    public enum Kind: String, Codable, Sendable { case chat, terminal, file, diff }
+    public enum Kind: String, Codable, Sendable { case chat, terminal, file, diff, plugin }
 
     public var kind: Kind
     /// The chat's or shell's id, or the file's path in the worktree.

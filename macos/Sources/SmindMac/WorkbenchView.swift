@@ -12,6 +12,19 @@ struct WorkbenchView: View {
             .onAppear { app.openWantedTerminal() }
             .onChange(of: app.connection.phase) { app.openWantedTerminal() }
             .onChange(of: task.id) { app.openWantedTerminal() }
+            .onChange(of: Gone(task: task.id, panels: app.hub.panels.all), initial: true) { closeGonePanels() }
+    }
+}
+
+extension WorkbenchView {
+    private struct Gone: Equatable { var task: Int64; var panels: [PluginPanel]? }
+
+    /// Tabs of a plugin that was turned off. Only when the daemon has said what there is.
+    private func closeGonePanels() {
+        let panels = app.hub.panels
+        guard panels.all != nil, app.workbench.taskID == task.id else { return }
+        func isGone(_ tab: PaneTab) -> Bool { tab.kind == .plugin && PluginPanelID(tab.value).flatMap { panels[$0] } == nil }
+        if app.workbench.layout.tabs.contains(where: isGone) { app.workbench.edit { $0.close(where: isGone) } }
     }
 }
 
@@ -120,6 +133,7 @@ private struct PaneView: View {
                 case .terminal: TerminalPane(shell: app.shells.shell(tab.value, in: task.id), task: task)
                 case .file: FileTab(file: app.documents.document(tab.value, in: task.id), task: task)
                 case .diff: DiffTab(path: tab.value, task: task)
+                case .plugin: if let place = PluginPanelID(tab.value) { PluginPanelView(place: place, taskID: task.id) }
                 }
             }
             .id(tab.kind == .chat ? "chat" : "\(task.id) \(tab.id)")
@@ -232,6 +246,11 @@ private struct NewTabItems: View {
         Button("New Terminal") { app.newTerminal(in: pane.id) }
         Button("New Terminal to the Right") { app.newTerminal(in: pane.id, at: .right) }
         Button("New Terminal Below") { app.newTerminal(in: pane.id, at: .bottom) }
+        let panels = app.hub.panels.forTasks
+        if !panels.isEmpty {
+            Divider()
+            ForEach(panels, id: \.place) { panel in Button(panel.title) { app.open(panel: panel.place) } }
+        }
         if !hidden.isEmpty {
             Divider()
             Menu("Open Chat") {
@@ -295,6 +314,7 @@ private struct TabButton: View {
         case .terminal: "terminal"
         case .file: "doc.text"
         case .diff: "plus.forwardslash.minus"
+        case .plugin: PluginIcon.symbol(PluginPanelID(tab.value).flatMap { app.hub.panels[$0]?.icon } ?? "")
         }
     }
 

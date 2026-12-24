@@ -36,7 +36,7 @@ public final class Completer {
     private var token: Token?
     private var dismissed: Token.Kind?
     private var text = ""
-    private var commands: [SlashCommand] = []
+    public private(set) var commands: [SlashCommand] = []
     private var paths: [String] = []
     private var pathsTaskID: Int64?
     private var pathsLoadedAt: ContinuousClock.Instant?
@@ -278,9 +278,10 @@ public struct SlashCommand: Equatable, Sendable {
     public var description: String
     /// The plugin it comes from.
     public var source: String
-    var text: String
+    public var text: String
     /// Asks the plugin for the text.
     var rpc: String?
+    public var asksPlugin: Bool { rpc != nil }
     var qualified: String
     var names: [String]
 

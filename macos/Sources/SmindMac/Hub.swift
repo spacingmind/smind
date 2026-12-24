@@ -29,6 +29,7 @@ final class Hub {
     let inbox = Inbox()
     let care = DaemonCare()
     let changes = Changes()
+    let panels = PluginPanels()
     private var link: DaemonLink
     let shortcuts = ShortcutTable(
         AppAction.all.map { .init(id: $0.id, title: $0.title, section: $0.section.rawValue, standard: $0.standard) },
@@ -39,7 +40,7 @@ final class Hub {
     private(set) var windows: [AppModel] = []
     var main: AppModel? { windows.first { $0.isMain } }
 
-    private var models: [any DaemonModel] { [sidebar, usage, git, projects, layouts, documents, inbox, care, changes, Look.store] + windows.flatMap(\.models) }
+    private var models: [any DaemonModel] { [sidebar, usage, git, projects, layouts, documents, inbox, care, changes, panels, Look.store] + windows.flatMap(\.models) }
 
     static let startsDaemonKey = "startsDaemon"
 

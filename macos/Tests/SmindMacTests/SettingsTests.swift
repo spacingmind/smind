@@ -51,6 +51,10 @@ private let answers: [String: String] = [
     "automation.memory.get": #"{"memory":"m"}"#,
     "workflow.runs": #"{"runs":[{"id":1,"workspaceId":1,"name":"w","status":"failed","taskId":3,"origin":"agent","error":"e","startedAt":"2026-01-01T00:00:00Z"}]}"#,
     "config.get": #"{"keys":[{"key":"k","value":"true","default":"false","source":"env","env":"E","restart":true,"writable":false}]}"#,
+    "plugin.list": #"{"globalEnabled":true,"plugins":[{"id":"a","name":"A","version":"1","sourceKind":"link","enabled":true,"active":true,"consent":{"id":"a","name":"A","version":"1","description":"d","source":"/a","sourceKind":"link","hash":"h","dataOnly":false,"process":["x"],"capabilities":["c"],"skills":["s"],"profiles":[{"name":"p","provider":"q","escalations":["e"]}],"linkWarning":"files are read live","fingerprint":"f"},"pending":{"consent":{"id":"a","name":"A","version":"2","description":"d","source":"/a","sourceKind":"link","hash":"h","dataOnly":false,"process":["y"],"capabilities":["c"],"skills":["s"],"profiles":[{"name":"p","provider":"q","escalations":["e"]}],"linkWarning":"files are read live","fingerprint":"f"}},"lastError":"e","conflicts":[{"plugin":"a","kind":"skill","name":"s","reason":"r"}],"installedAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}]}"#,
+    "plugin.builtins": #"{"builtins":[{"id":"engineering","name":"E","version":"1","description":"d","skills":1,"commands":2,"profiles":3}]}"#,
+    "plugin.panels": #"{"panels":[{"plugin":"a","id":"p","title":"P","icon":"Bug","where":"task","ui":1}],"sidebar":[{"plugin":"a","id":"s","title":"S","opens":"p"}]}"#,
+    "plugin.view": #"{"view":{"ui":1,"root":{"type":"stack","children":[{"type":"heading","text":"h","level":1},{"type":"markdown","text":"[a](https://example.com)"},{"type":"row","wrap":true,"children":[{"type":"badge","text":"b","icon":"Zap","tone":"success"},{"type":"button","label":"b","icon":{"svg":"<svg viewBox=\"0 0 24 24\"><path d=\"M13 2 3 14h7l-1 8 10-12h-7l1-8z\"/></svg>"},"action":{"kind":"prompt","text":"t"}}]},{"type":"list","items":[{"title":"t","subtitle":"s","badge":"b","icon":"Bug","action":{"kind":"prompt","text":"t"}},{"title":"u"}]},{"type":"keyValue","items":[{"key":"k","value":"v","tone":"warning"}]},{"type":"table","columns":[{"key":"n","label":"N","align":"end"}],"rows":[{"n":1}]},{"type":"code","text":"c"},{"type":"diff","text":"+a"},{"type":"progress","value":0.5,"label":"p"},{"type":"form","id":"f","fields":[{"name":"t","type":"text","label":"T"},{"name":"p","type":"secret","label":"P"},{"name":"o","type":"toggle","label":"O"},{"name":"s","type":"select","label":"S","options":[{"value":"a","label":"A"}]}],"submit":{"label":"Go","action":{"kind":"rpc","rpc":"r"}}},{"type":"empty","title":"e"},{"type":"error","title":"e","text":"t"},{"type":"video"}]}}}"#,
     "learning.status": #"{"enabled":true,"workspaces":[{"id":1,"title":"one","learningMode":"propose","pendingProposals":1,"activeSkills":1,"disabledSkills":0,"budget":{"windowHours":24,"usedUsd":1,"usedTokens":5,"capUsd":1,"capTokens":10,"unreportedRuns":2}}]}"#,
     "learning.proposals.list": #"[{"id":1,"workspaceId":1,"kind":"create","source":"reflector","name":"p","status":"pending","note":"n","possibleDuplicateOf":"s","similarity":0.8,"createdAt":"2026-01-01T00:00:00Z","items":[{"action":"create","name":"p","category":"","description":"d","body":"b","oldString":"","newString":"","absorbedInto":"","reason":"r"},{"action":"patch","name":"s","category":"","description":"","body":"","oldString":"b","newString":"c","absorbedInto":"","reason":"","targetSkillId":1,"baseVersion":2},{"action":"delete","name":"x","category":"","description":"","body":"","oldString":"","newString":"","absorbedInto":"s","reason":"r"}],"evidence":[{"kind":"user_message","runId":"r","seq":1,"quote":"q"}]}]"#,
     "learning.skills.list": #"[{"id":1,"workspaceId":1,"name":"s","category":"c","description":"d","body":"b","status":"active","pinned":true,"source":"reflector","createdByRun":"r","version":2,"offeredRuns":2,"loadedRuns":1,"loads":1,"loadsViaSkill":1,"loadsViaRead":0,"patched":1,"reusedAfterPatch":0,"measured":true,"probation":true,"loadRate":0.5,"lastOfferedAt":"2026-01-01T00:00:00Z","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}]"#,
@@ -172,6 +176,35 @@ struct SettingsTests {
         try await draw("goal", GoalPage(detail: detail, source: source, open: { _ in }), in: app)
         try await draw("new", GoalEditor(goal: nil, parent: nil, source: source), in: app)
         try await draw("edit", GoalEditor(goal: detail.goal, parent: nil, source: source), in: app)
+    }
+
+    @Test func pluginsDraw() async throws {
+        let app = AppModel()
+        let client = await ScriptedDaemon.client { method, _ in answers[method] }
+        let source = PageSource(client: client, reload: {}), list = try await Plugins(client).list(), plugin = try #require(list.plugins?.first)
+        let offered = await Plugins(client).builtIns().first
+        try await draw("list", NavigationStack { PluginListView(list: list, offered: offered, source: source) }, in: app)
+        try await draw("plugin", PluginPage(plugin: plugin, areOn: true, source: source), in: app)
+        try await draw("consent", PluginConsentSheet(plugin: plugin, consent: plugin.consent, isUpdate: false, source: source), in: app)
+        try await draw("update", PluginConsentSheet(plugin: plugin, consent: try #require(plugin.pending).consent, isUpdate: true, source: source), in: app)
+        try await draw("install", PluginSourceSheet(plugin: nil, source: source), in: app)
+        try await draw("check", PluginSourceSheet(plugin: plugin, source: source), in: app)
+        try await draw("remove", PluginRemoveSheet(plugin: plugin, source: source), in: app)
+        let place = PluginPanelID(plugin: "a", panel: "p"), model = PluginPanelModel(place)
+        await model.load(client)
+        try await draw("nodes", PluginNodeView(node: try #require(model.shown)) { _, _ in }, in: app)
+        app.hub.panels.connected(client)
+        try await draw("panel", PluginPanelView(place: place, taskID: nil), in: app)
+    }
+
+    /// Names of symbols are only text to the compiler.
+    @Test func everySymbolIsThere() {
+        for name in ["Hand", "Zap", "FlaskConical", "Database", "Download", "Upload", "GitBranch", "GitPullRequest", "Rocket", "Filter", "Lightbulb", "ExternalLink", "Bug", "Wand2", ""] {
+            #expect(NSImage(systemSymbolName: PluginIcon.symbol(name), accessibilityDescription: nil) != nil, "\(name)")
+        }
+        for page in SettingsPage.allCases { #expect(NSImage(systemSymbolName: page.symbol, accessibilityDescription: nil) != nil, "\(page)") }
+        for page in AppModel.Page.allCases { #expect(NSImage(systemSymbolName: page.symbol, accessibilityDescription: nil) != nil, "\(page)") }
+        for action in AppAction.all { #expect(NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil) != nil, "\(action.id)") }
     }
 
     @Test func learnedSkillsDraw() async throws {

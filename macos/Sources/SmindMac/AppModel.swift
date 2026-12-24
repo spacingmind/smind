@@ -51,9 +51,28 @@ final class AppModel {
     /// What the main window shows while no task is open.
     enum Page: String, CaseIterable { case home, inbox, goals, automations }
     private(set) var page = Page.home
+    /// A plugin's panel in place of the page.
+    private(set) var panel: PluginPanelID?
 
     func show(_ page: Page) {
         self.page = page
+        panel = nil
+        selectedTaskID = nil
+    }
+
+    /// As a tab of the open task, or as a page when it is one or no task is open.
+    func open(panel place: PluginPanelID) {
+        guard let found = hub.panels[place], found.where != "sidebar", selectedTaskID != nil else { return showPage(of: place) }
+        open(PaneTab(.plugin, place.text), at: nil)
+    }
+
+    private func showPage(of place: PluginPanelID) {
+        guard isMain else {
+            hub.bringForward(hub.main)
+            hub.main?.showPage(of: place)
+            return
+        }
+        panel = place
         selectedTaskID = nil
     }
 
@@ -178,6 +197,7 @@ final class AppModel {
         case .chat: chat.chats.first { $0.id == tab.chatID }?.name ?? "Chat"
         case .terminal: shells.names[tab.value] ?? "Terminal"
         case .file: (tab.value as NSString).lastPathComponent
+        case .plugin: PluginPanelID(tab.value).flatMap { hub.panels[$0]?.title ?? $0.panel } ?? "Plugin"
         case .diff: tab.value.isEmpty ? "All Changes" : (tab.value as NSString).lastPathComponent
         }
     }

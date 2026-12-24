@@ -99,6 +99,12 @@ struct WorkArea: View {
         } else if app.isMain, app.selectedTaskID != nil {
             // Archived elsewhere, or of another daemon.
             Color.clear.onAppear { app.show(app.page) }
+        } else if app.isMain, let panel = app.panel {
+            PluginPanelView(place: panel, taskID: nil)
+                .id(panel)
+                .navigationTitle(app.hub.panels[panel]?.title ?? panel.panel)
+                // The plugin was turned off meanwhile.
+                .onChange(of: app.hub.panels.all) { if app.hub.panels.all != nil, app.hub.panels[panel] == nil { app.show(app.page) } }
         } else if app.isMain {
             switch app.page {
             case .home: HomeView()

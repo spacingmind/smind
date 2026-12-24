@@ -841,6 +841,64 @@ struct LiveDaemonTests {
         }
     }
 
+    /// The repository's own examples.
+    private nonisolated static let examples = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("plugin-examples")
+
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: examples.path))) func aPluginRunsAfterAYes() async throws {
+        try await withApp { app, task in
+            let client = try #require(app.connection.client), api = Plugins(client), panels = PluginPanels()
+            try await ConfigSwitch.set(client, .plugins, true)
+            panels.connected(client)
+            let copy = app.daemon.root.appendingPathComponent("plugin")
+            try FileManager.default.copyItem(at: Self.examples.appendingPathComponent("hello-process"), to: copy)
+
+            let plugin = try await api.install(copy.path)
+            #expect(!plugin.enabled && !plugin.consent.dataOnly && plugin.consent.rows.contains { $0.title == "Runs" } && !plugin.needsSource)
+            var stale = plugin.consent
+            stale.fingerprint = "other"
+            await #expect(throws: RPCError.self) { try await api.enable(plugin.id, read: stale) }
+            try await api.enable(plugin.id, read: plugin.consent)
+            panels.connected(client)
+            try await eventually("its panels are there") { panels.sidebar.count == 1 && panels.forTasks.count == 1 }
+
+            // A page that comes with it, with a button to the other panel.
+            let page = PluginPanelModel(panels.sidebar[0].place)
+            await page.load(client)
+            guard case .stack(let parts, _, _, _)? = page.shown, case .button(_, _, _, _, let action?)? = parts.last else { throw RPCError(message: "no button: \(page.error ?? "")") }
+            var opened: PluginPanelID?
+            await page.run(action, client: client, write: { _ in false }, open: { opened = $0 }, refresh: {})
+            #expect(opened == panels.forTasks[0].place)
+
+            // Its program answers the rest.
+            if ["/usr/bin/python3", "/usr/local/bin/python3", "/opt/homebrew/bin/python3"].contains(where: FileManager.default.isExecutableFile) {
+                let panel = PluginPanelModel(try #require(opened), taskID: task.id)
+                await panel.load(client)
+                #expect(panel.shown != nil && panel.error == nil, "\(panel.error ?? "")")
+                var written = ""
+                await panel.run(.command("hello-process:hello"), client: client, write: { written = $0; return true }, open: { _ in }, refresh: {})
+                #expect(!written.isEmpty && panel.trouble == nil, "\(panel.trouble ?? "")")
+            }
+
+            // What it runs changes, so the new version waits.
+            #expect(try await api.check(plugin.id, source: nil).text(before: plugin) == "\(plugin.name) is up to date.")
+            let file = copy.appendingPathComponent("smind-plugin.json")
+            try String(contentsOf: file, encoding: .utf8).replacingOccurrences(of: "\"0.1.0\"", with: "\"0.2.0\"").replacingOccurrences(of: "\"server.py\"", with: "\"-u\", \"server.py\"").write(to: file, atomically: true, encoding: .utf8)
+            #expect(try await api.check(plugin.id, source: nil).pending)
+            let waiting = try #require(try await api.list().plugins?.first?.pending)
+            #expect(plugin.consent.changes(to: waiting.consent).map(\.what) == ["Version", "Program"])
+            await #expect(throws: RPCError.self) { try await api.apply(plugin.id, read: plugin.consent) }
+            try await api.apply(plugin.id, read: waiting.consent)
+            #expect(try await api.list().plugins?.first?.version == "0.2.0")
+
+            try await api.disable(plugin.id)
+            panels.connected(client)
+            try await eventually("its panels are gone") { panels.all == [] }
+            try await api.remove(plugin.id, keepingData: false)
+            #expect(try await api.list().plugins?.isEmpty != false)
+            #expect(await api.builtIns().contains { $0.id == BuiltInPlugin.recommended })
+        }
+    }
+
     @Test func looksAreSharedAcrossDevices() async throws {
         try await withApp { app, _ in
             let client = try #require(app.connection.client)
