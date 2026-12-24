@@ -274,7 +274,7 @@ public final class RunOptions {
     private var chatID: Int64?
 
     @ObservationIgnored public let memory: Memory
-    @ObservationIgnored private var client: RPCClient?
+    @ObservationIgnored private(set) var client: RPCClient?
     private var workspaceID: Int64?
     @ObservationIgnored var onLoad: () -> Void = {}
     /// The user chose the settings here, and no turn has run with them yet.
