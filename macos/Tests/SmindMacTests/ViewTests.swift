@@ -120,6 +120,29 @@ struct ViewTests {
         #expect(content.fittingSize.height > oneLine * 2)
     }
 
+    /// What VoiceOver finds in a view: labels, titles and help texts of it and everything under it.
+    private func spoken(_ element: Any, _ depth: Int = 0) -> [String] {
+        guard depth < 40, let element = element as? NSAccessibilityProtocol else { return [] }
+        let own = [element.accessibilityLabel(), element.accessibilityTitle(), element.accessibilityHelp()].compactMap { $0 }
+        return own + (element.accessibilityChildren() ?? []).flatMap { spoken($0, depth + 1) }
+    }
+
+    /// They used to be in the accessibility tree only while the pointer was over the turn.
+    @Test func aTurnsActionsAreThereWithoutThePointer() async throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let row = #"{"ID":"r","TaskID":1,"ChatID":1,"Provider":"fake","Prompt":"hi","Status":"done","StartedAt":"2026-12-24T00:00:00Z"}"#
+        let run = RunEntry(try decoder.decode(RunSummary.self, from: Data(row.utf8)))
+        run.replace(Timeline(events: try decoder.decode([RunEvent].self, from: Data(#"[{"type":"chunk","text":"yes"}]"#.utf8))))
+        run.isLoading = false
+        let content = NSHostingView(rootView: RunView(run: run).frame(width: 500).environment(AppModel()))
+        let window = show(content, size: NSSize(width: 520, height: 300))
+        defer { window.close() }
+        try await settle()
+        let words = spoken(content).joined(separator: "\n")
+        for action in ["Copy Reply", "Fork from Here", "Edit and Retry"] { #expect(words.contains(action), "\(words)") }
+    }
+
     /// Each sheet, card and row lays out without a daemon: one that reads a model it was not given stops the app here.
     @Test func everySheetAndTurnDraws() async throws {
         let app = AppModel()
@@ -144,6 +167,17 @@ struct ViewTests {
         run.replace(Timeline(events: try decoder.decode([RunEvent].self, from: Data(events.utf8))))
         run.isLoading = false
         let chat = try decoder.decode(Chat.self, from: Data(#"{"ID":1,"TaskID":1,"Title":"c","fork":{"parentChatId":2,"forkedAtRunId":"x","mode":"seeded"}}"#.utf8))
+        let workspace = app.sidebar.sections[0].workspace
+        var blocked = task
+        blocked.setupStatus = "failed"
+        blocked.setupLog = "no"
+        var capped = task
+        capped.budgetUsd = 5
+        let boundary = try decoder.decode(ChatBoundary.self, from: Data(#"{"id":1,"fromProvider":"a","toProvider":"b"}"#.utf8))
+        let compaction = try decoder.decode(Compaction.self, from: Data("""
+        {"id":1,"createdAt":"2026-12-24T00:00:00Z","actor":"human","summary":"s","turnsSummarised":2,"turnsKept":1,
+         "tokenEstimate":9,"delivered":false,"active":true}
+        """.utf8))
         let views: [(String, AnyView)] = [
             ("new task", AnyView(TaskSheetView(sheet: .newTask(workspaceID: 1)))),
             ("new sub-task", AnyView(TaskSheetView(sheet: .newTask(workspaceID: 1, parent: task)))),
@@ -156,6 +190,19 @@ struct ViewTests {
             ("fork", AnyView(ChatSheetView(sheet: .fork(run)))),
             ("retry", AnyView(ChatSheetView(sheet: .retry(run)))),
             ("fork origin", AnyView(ForkOrigin(chat: chat, fork: try #require(chat.fork)))),
+            ("compact", AnyView(ChatSheetView(sheet: .compact))),
+            ("undo files", AnyView(ChatSheetView(sheet: .undo(run)))),
+            ("rewind", AnyView(ChatSheetView(sheet: .rewind(boundary)))),
+            ("compaction", AnyView(CompactionBanner(compaction: compaction))),
+            ("setup", AnyView(SetupBanner(task: blocked))),
+            ("budget", AnyView(TaskSheetView(sheet: .budget(capped)))),
+            ("new space", AnyView(TaskSheetView(sheet: .newSpace(workspace)))),
+            ("delete space", AnyView(TaskSheetView(sheet: .deleteSpace(Space(id: 1, workspaceID: 1, title: "s"))))),
+            ("workspace settings", AnyView(TaskSheetView(sheet: .workspace(workspace)))),
+            ("readiness", AnyView(TaskSheetView(sheet: .readiness(workspace)))),
+            ("delete workspace", AnyView(TaskSheetView(sheet: .deleteWorkspace(workspace)))),
+            ("add project", AnyView(TaskSheetView(sheet: .addProject))),
+            ("sidebar", AnyView(SidebarView())),
             ("turn", AnyView(RunView(run: run).frame(width: 500))),
             ("chat", AnyView(ChatView().frame(width: 700, height: 500))),
         ]

@@ -149,8 +149,9 @@ struct TurnActions: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
-        // Not removed: the keyboard and VoiceOver reach them all the time, and nothing moves when they appear.
-        .opacity(isVisible ? 1 : 0.0001)
+        // Dimmed, not hidden: a view that is nearly transparent leaves the accessibility tree, and then VoiceOver
+        // cannot reach these.
+        .opacity(isVisible ? 1 : 0.4)
     }
 }
 
