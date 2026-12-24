@@ -73,7 +73,7 @@ private struct PasswordBar: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "lock.fill").foregroundStyle(.orange)
-            Text(error ?? wrong ?? "\(name) wants its password.").foregroundStyle(error ?? wrong == nil ? .primary : .red)
+            Text(error ?? wrong ?? "\(name) wants its password.").foregroundStyle(error ?? wrong == nil ? Color.primary : .red)
             Spacer(minLength: 8)
             SecureField("Password", text: $password).textFieldStyle(.roundedBorder).frame(width: 200).onSubmit(logIn)
             Button("Log In", action: logIn).disabled(password.isEmpty || isBusy)
