@@ -16,7 +16,7 @@ struct ConfigToggle: View {
     private struct Trigger: Equatable { var count, round: Int }
     @State private var round = 0
 
-    var body: some View {
+    @ViewBuilder var body: some View {
         Group {
             if let saved {
                 Toggle(isOn: Binding { saved.isOn } set: { isOn in if key.warning(on: isOn) != nil { asks = true } else { turn(isOn) } }) {
@@ -35,8 +35,8 @@ struct ConfigToggle: View {
                     Text(help)
                 }
             }
-            ErrorText(doing.errors["read"] ?? doing.errors["set"])
         }
+        // Of a group, each of its views would get one: so the error stands outside.
         .task(id: Trigger(count: app.hub.changes.count(["config."]), round: round)) {
             guard let client = app.hub.changes.client else { return }
             if let now = await doing.read("read", { try await ConfigSwitch.read(client, key) }) { saved = now }
@@ -46,6 +46,7 @@ struct ConfigToggle: View {
         } message: {
             Text(key.warning(on: saved?.isOn != true) ?? "")
         }
+        ErrorText(doing.errors["read"] ?? doing.errors["set"])
     }
 
     private func turn(_ isOn: Bool) {

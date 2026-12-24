@@ -119,21 +119,21 @@ private struct RunOptionChips: View {
                 }
             }
             if let error = doing.errors["set"] { Chip(symbol: "exclamationmark.triangle", text: error, color: .trouble) }
-            // A place for the task below, also while there is no option.
+            // Of the group itself each of its views would get one.
             Color.clear.frame(width: 0, height: 0)
+                .task(id: run.optionsVersion) {
+                    guard let client = app.hub.changes.client else { return }
+                    // An agent without options, and an older daemon, have none.
+                    if let found = try? await RunControls(client).options(of: run.id), !Task.isCancelled { options = found }
+                }
+                .alert(written?.name ?? "", isPresented: Binding { written != nil } set: { if !$0 { written = nil } }, presenting: written) { option in
+                    TextField(option.name, text: $text)
+                    Button("Set") { set(option, text) }
+                    Button("Cancel", role: .cancel) {}
+                }
         }
         .disabled(doing.isBusy)
         .help("Only for this run")
-        .task(id: run.optionsVersion) {
-            guard let client = app.hub.changes.client else { return }
-            // An agent without options, and an older daemon, have none.
-            if let found = try? await RunControls(client).options(of: run.id), !Task.isCancelled { options = found }
-        }
-        .alert(written?.name ?? "", isPresented: Binding { written != nil } set: { if !$0 { written = nil } }, presenting: written) { option in
-            TextField(option.name, text: $text)
-            Button("Set") { set(option, text) }
-            Button("Cancel", role: .cancel) {}
-        }
     }
 
     /// The mode picker of the message field does this job where it has modes to offer.

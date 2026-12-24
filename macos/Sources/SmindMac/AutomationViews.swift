@@ -486,7 +486,8 @@ struct FollowUpRow: View {
     var body: some View {
         // The task's first chat.
         let chat = app.chat.taskID == task.id ? app.chat.chats.map(\.id).min() : nil
-        Group {
+        // Not a group: with nothing in it there would be no view to ask, and so never an answer.
+        VStack(alignment: .leading, spacing: 0) {
             if let found, found.task == task.id, isWatched || found.one != nil, let client = app.hub.changes.client {
                 HStack {
                     Button(found.one == nil ? "Set Up a Follow-Up…" : "Follow-Up…") { isOpen = true }.disabled(found.one == nil && chat == nil)

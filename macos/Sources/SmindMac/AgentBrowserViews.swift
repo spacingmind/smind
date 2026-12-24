@@ -127,13 +127,17 @@ struct BrowserIndicator: View {
     @State private var found: (project: Int64, browser: AgentBrowser)?
     @State private var doing = Doing()
 
+    /// The space between the parts of the message field, which nothing should not take.
+    private static let gap: CGFloat = 8
+
     private struct Watch: Equatable { var projects: [Int64]; var connection: Int }
 
     var body: some View {
         let busy = app.sidebar.busyWorkspaces
         // The open task's own first.
         let projects = (busy.contains(task.workspaceID) ? [task.workspaceID] : []) + (app.isMain ? busy.subtracting([task.workspaceID]).sorted() : [])
-        Group {
+        // Not a group: with nothing in it there would be no view to ask, and so never an answer.
+        VStack(spacing: 0) {
             if let (project, live) = found, projects.contains(project) {
                 HStack(spacing: 8) {
                     Image(systemName: "globe").accessibilityHidden(true).foregroundStyle(.caution)
@@ -155,6 +159,7 @@ struct BrowserIndicator: View {
                 .accessibilityElement(children: .contain)
             }
         }
+        .padding(.top, found.map { projects.contains($0.project) } == true ? 0 : -Self.gap)
         // Asked for only while something runs in the project: the daemon has no event for it.
         .task(id: Watch(projects: projects, connection: app.hub.changes.count([]))) {
             found = nil
