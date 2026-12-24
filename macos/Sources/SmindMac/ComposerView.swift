@@ -33,6 +33,7 @@ struct ComposerView: View {
             ForEach(chat.queued) { QueuedRow(chat: chat, item: $0) }
             QuotaBanner()
             StatusChips()
+            if let task = app.selectedTask { BrowserIndicator(task: task) }
             if let task = app.selectedTask { SpawnedBy(task: task) }
             CompletionList(completer: chat.completer) { field.pick($0) }
             VStack(alignment: .leading, spacing: 10) {

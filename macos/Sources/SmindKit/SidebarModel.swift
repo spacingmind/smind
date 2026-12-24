@@ -193,6 +193,9 @@ public final class SidebarModel {
     /// Turns that run now, in every task.
     public var runningCount: Int { liveRuns.count }
 
+    /// A turn runs in one of the workspace's tasks.
+    public func isBusy(workspace id: Int64) -> Bool { liveRuns.values.contains { task($0.task)?.workspaceID == id } }
+
     /// Chats of the task with a turn under way.
     public func runningChats(of taskID: Int64) -> Set<Int64> {
         Set(liveRuns.values.filter { $0.task == taskID }.compactMap(\.chat))

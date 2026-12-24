@@ -104,7 +104,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case general, appearance, notifications, shortcuts, terminal
     case connections, daemon
     case providers, profiles, toolServers, memory, agentContext, company, gitHub
-    case permissions, projectPolicy, grants, rules
+    case permissions, projectPolicy, grants, rules, browser
     case about
 
     var id: String { rawValue }
@@ -112,7 +112,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     static let groups: [(name: String?, pages: [SettingsPage])] = [
         (nil, [.general, .appearance, .notifications, .shortcuts, .terminal]),
         ("Agents", [.providers, .profiles, .toolServers, .memory, .agentContext, .company]),
-        ("Safety", [.permissions, .projectPolicy, .grants, .rules]),
+        ("Safety", [.permissions, .projectPolicy, .grants, .rules, .browser]),
         (nil, [.gitHub]),
         ("Daemon", [.connections, .daemon]),
         (nil, [.about]),
@@ -149,6 +149,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .projectPolicy: "line.3.horizontal.decrease.circle"
         case .grants: "checkmark.seal"
         case .rules: "list.bullet.clipboard"
+        case .browser: "globe"
         case .gitHub: "arrow.triangle.pull"
         case .about: "info.circle"
         }
@@ -201,6 +202,7 @@ struct SettingsView: View {
         case .projectPolicy: ProjectPolicyPage()
         case .grants: GrantsPage()
         case .rules: RulesPage()
+        case .browser: AgentBrowserPage()
         case .gitHub: GitHubPage()
         case .about: AboutSettings()
         }

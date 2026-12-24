@@ -680,6 +680,23 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func theBrowserOfAgentsIsSetUp() async throws {
+        try await withApp { app, _ in
+            let client = try #require(app.connection.client)
+            let project = try #require(app.sidebar.sections.first).id
+            let first = try await AgentBrowser.read(client, project: project)
+            #expect(!first.enabled && first.hosts.isEmpty && !first.keepsLogins && !first.sessionLive && first.providers?.isEmpty == false)
+            for change in [AgentBrowser.Change.enabled(true), .allow("Docs.Example.com"), .allow("192.0.2.10"), .remove("192.0.2.10"), .keepsLogins(true)] {
+                try await AgentBrowser.change(client, project: project, change)
+            }
+            await #expect(throws: (any Error).self) { try await AgentBrowser.change(client, project: project, .allow("not a host")) }
+            let after = try await AgentBrowser.read(client, project: project)
+            #expect(after.enabled && after.hosts == ["docs.example.com"] && after.keepsLogins)
+            try await AgentBrowser.clear(client, project: project)
+            #expect(try await AgentBrowser.read(client, project: project).enabled)
+        }
+    }
+
     @Test func looksAreSharedAcrossDevices() async throws {
         try await withApp { app, _ in
             let client = try #require(app.connection.client)
