@@ -430,6 +430,29 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func aFailedTurnIsSentAgain() async throws {
+        try await withApp { app, task in
+            let chat = app.chat
+            try app.script("quota-error", for: task)
+            chat.open(taskID: task.id)
+            try await eventually("the agents are known") { chat.options.hasLoaded && chat.chatID != nil }
+            chat.options.choose(provider: "fake", model: "")
+            #expect(await chat.send("one"))
+            try await eventually("why it failed is known") { chat.runs.first?.summary.failureKind != nil && chat.runs.first?.summary.finishedAt != nil }
+            let failed = try #require(chat.runs.first)
+            #expect(RunOutcome(failed.summary).way != nil, "\(failed.summary)")
+            #expect(!(try await chat.efficiency(of: failed)).rows.isEmpty)
+
+            try app.script("", for: task)
+            if chat.isCoolingDown(failed) { try await chat.endCooldown(of: failed) }
+            try await chat.again(failed)
+            try await eventually("it ran again") { chat.runs.count == 2 && chat.runs.last?.status == .done }
+            #expect(chat.runs.last?.prompt == "one")
+            chat.reveal(failed.id)
+            #expect(chat.target?.runID == failed.id && chat.outline.map(\.prompt) == ["one", "one"])
+        }
+    }
+
     @Test func aQuestionIsAnsweredOrDeclined() async throws {
         struct NewProfile: Encodable, Sendable {
             var name = "asker", provider = "asker", questions = "ask"

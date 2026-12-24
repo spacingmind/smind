@@ -55,6 +55,27 @@ struct AttachmentUpload: Encodable, Sendable {
     var mimeType: String?
     var data: Data?
     var path: String?
+    /// The earlier turn whose attachment this is.
+    var runId: String?
+    var id: String?
+    var forge: String?
+    var number: Int?
+
+    /// Nil for a kind this app does not know.
+    init?(reusing old: Attachment, of runID: String) {
+        kind = old.kind
+        switch old.kind {
+        case "image", "file":
+            kind = "reuse"
+            runId = runID
+            id = old.id
+        case "file_ref": path = old.path
+        case "pr", "issue":
+            forge = "github"
+            number = old.number
+        default: return nil
+        }
+    }
 
     init(mention path: String) {
         kind = "file_ref"

@@ -116,7 +116,7 @@ private struct ToolBody: View {
         VStack(alignment: .leading, spacing: 8) {
             switch call.intent {
             case .command where call.command != nil:
-                CodeBlock(text: call.command ?? "")
+                CodeBlock(text: call.command ?? "", language: "sh")
                 ForEach(call.heredocs, id: \.self) { heredoc in
                     HeredocView(heredoc: heredoc) { try await app.chat.reveal(heredoc, of: call, in: run) }
                 }

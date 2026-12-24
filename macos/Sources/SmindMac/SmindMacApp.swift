@@ -36,6 +36,11 @@ private struct AppCommands: Commands {
                 .keyboardShortcut("o")
                 .disabled(!app.sidebar.hasLoaded)
         }
+        CommandGroup(after: .textEditing) {
+            Button("Find in Chat") { app.findsInChat = true }
+                .keyboardShortcut("f")
+                .disabled(app.chat.chatID == nil)
+        }
         CommandGroup(after: .sidebar) {
             Toggle("Show Terminal", isOn: $app.showsTerminal)
                 .keyboardShortcut("`", modifiers: .control)

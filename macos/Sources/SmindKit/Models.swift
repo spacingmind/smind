@@ -170,6 +170,7 @@ public struct FailureAction: Decodable, Equatable, Sendable {
 struct RunLogs: Decodable, Sendable {
     var attachments: [Attachment]?
     var truncated: Bool?
+    var fallbackProfileId: Int64?
     var events: [RunEvent]?
 }
 

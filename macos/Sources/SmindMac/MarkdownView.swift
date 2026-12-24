@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MarkdownView: View {
     let source: String
+    @Environment(\.soughtText) private var sought
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -31,7 +32,7 @@ struct MarkdownView: View {
                 .foregroundStyle(.secondary)
                 .padding(.leading, 11)
                 .overlay(alignment: .leading) { Capsule().fill(.separator).frame(width: 3) }
-        case .code(_, let text): CodeBlock(text: text)
+        case .code(let language, let text): CodeBlock(text: text, language: language)
         case .rule: Divider()
         case .table(let header, let alignments, let rows): table(header, alignments, rows)
         }
@@ -63,7 +64,7 @@ struct MarkdownView: View {
 
     private func inline(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        return ((try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)).marking(sought)
     }
 }
 
@@ -85,12 +86,57 @@ private extension MarkdownBlock.Alignment {
     }
 }
 
+extension EnvironmentValues {
+    /// What the user searches for. Views mark it where it occurs.
+    @Entry var soughtText = ""
+}
+
+extension AttributedString {
+    func marking(_ sought: String) -> AttributedString {
+        guard !sought.isEmpty else { return self }
+        var marked = self
+        let text = String(characters)
+        for range in ChatFind.ranges(of: sought, in: text) {
+            let start = marked.index(marked.startIndex, offsetByCharacters: text.distance(from: text.startIndex, to: range.lowerBound))
+            let end = marked.index(start, offsetByCharacters: text.distance(from: range.lowerBound, to: range.upperBound))
+            marked[start..<end].backgroundColor = .yellow.opacity(0.45)
+        }
+        return marked
+    }
+
+    /// Code in color. A very long one stays plain, since it would hold up the window.
+    init(code: String, language: String) {
+        self.init(code)
+        guard code.utf16.count <= 60_000, let syntax = Syntax(language: language) else { return }
+        let colored = NSMutableAttributedString(string: code)
+        for token in syntax.tokens(in: code) { colored.addAttribute(.foregroundColor, value: token.kind.color, range: token.range) }
+        self = AttributedString(colored)
+    }
+}
+
+extension Syntax.Kind {
+    /// System colors, so that they suit light and dark.
+    var color: NSColor {
+        switch self {
+        case .comment: .secondaryLabelColor
+        case .string: .systemRed
+        case .number: .systemBlue
+        case .keyword: .systemPink
+        case .type: .systemTeal
+        case .function: .systemIndigo
+        case .property: .systemBrown
+        }
+    }
+}
+
 struct CodeBlock: View {
     let text: String
+    var language = ""
+    @Environment(\.soughtText) private var sought
 
     var body: some View {
         ScrollView(.horizontal) {
-            Text(text)
+            Text(AttributedString(code: text, language: language).marking(sought))
                 .font(.callout.monospaced())
                 .textSelection(.enabled)
                 .fixedSize(horizontal: true, vertical: true)

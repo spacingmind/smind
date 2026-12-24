@@ -15,6 +15,7 @@ public final class RunEntry: Identifiable {
     /// The daemon left out the oldest events of a very long run.
     public internal(set) var isTruncated = false
     public internal(set) var attachments: [Attachment]
+    var fallbackProfileID: Int64?
     /// How it ran, for its footer.
     public internal(set) var summary: RunSummary
     private(set) var timeline = Timeline()
@@ -75,6 +76,16 @@ public final class ChatModel {
     /// Newest first.
     public internal(set) var compactions: [Compaction] = []
     public internal(set) var boundaries: [ChatBoundary] = []
+    /// Failed turns of this task that went on elsewhere, by id.
+    public internal(set) var successors: [String: RunSummary] = [:]
+    /// Where the transcript should scroll next.
+    public private(set) var target: Target?
+    public struct Target: Equatable, Sendable {
+        public var runID: String
+        public var itemID: Int?
+        /// Tells a second jump to the same place from the first.
+        var serial: Int
+    }
     public private(set) var error: String?
     public private(set) var isSending = false
 
@@ -96,7 +107,7 @@ public final class ChatModel {
 
     @ObservationIgnored private var client: RPCClient?
     /// Every turn of the open chat, oldest first, also those not on screen.
-    @ObservationIgnored var history: [RunSummary] = []
+    var history: [RunSummary] = []
     @ObservationIgnored private var workspaceID: Int64?
     @ObservationIgnored private var visibleRuns = ChatModel.pageSize
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -264,6 +275,19 @@ public final class ChatModel {
         load()
     }
 
+    /// Every prompt of the chat, oldest first, also of turns that are not loaded.
+    public var outline: [(id: String, prompt: String)] { history.map { ($0.id, $0.prompt) } }
+
+    /// Scrolls to a turn, and loads the turns down from it where needed.
+    public func reveal(_ runID: String, item: Int? = nil) {
+        guard let index = history.firstIndex(where: { $0.id == runID }) else { return }
+        target = Target(runID: runID, itemID: item, serial: (target?.serial ?? 0) + 1)
+        if history.count - index > visibleRuns {
+            visibleRuns = history.count - index
+            load()
+        }
+    }
+
     public func dismissError() { error = nil }
 
     // MARK: - Actions
@@ -286,6 +310,42 @@ public final class ChatModel {
     public func send(
         _ prompt: String, _ delivery: Delivery = .queue, attachments: [DraftAttachment] = []
     ) async -> Bool {
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isSending else { return false }
+        guard client != nil, let chatID else {
+            error = "Not connected to the daemon."
+            return false
+        }
+        guard let config = options.config else {
+            error = "Choose an agent for this chat first."
+            return false
+        }
+        // The text already names these files: they only help the agent, and never push a real attachment out.
+        let picked = draftKey.flatMap { mentions[$0] } ?? []
+        let refs = attachmentLimits?.takesFileRefs == true ? Mention.paths(in: text, picked: picked) : []
+        let uploads = attachments.map(AttachmentUpload.init)
+            + refs.prefix(max(0, (attachmentLimits?.maxCount ?? 0) - attachments.count)).map(AttachmentUpload.init(mention:))
+        isSending = true
+        defer { isSending = false }
+        do {
+            try await start(
+                config, prompt: text, chatID: chatID, delivery, switches: options.switchesProvider, isCustom: options.isCustom, uploads: uploads
+            )
+            error = nil
+            options.used(config, in: chatID)
+            if self.chatID == chatID { load() }
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Hands a prompt to the daemon, which starts, steers or queues it.
+    func start(
+        _ config: RunConfig, prompt: String, chatID: Int64, _ delivery: Delivery = .queue, switches: Bool = false, isCustom: Bool = false,
+        uploads: [AttachmentUpload] = [], notBefore: Date? = nil
+    ) async throws {
         struct Params: Encodable, Sendable {
             var taskId: Int64
             var chatId: Int64
@@ -299,45 +359,20 @@ public final class ChatModel {
             var profileId: Int64?
             var switchProvider: Bool?
             var attachments: [AttachmentUpload]?
+            var notBefore: String?
         }
-        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isSending else { return false }
-        guard let client, let taskID, let chatID else {
-            error = "Not connected to the daemon."
-            return false
-        }
-        guard let config = options.config else {
-            error = "Choose an agent for this chat first."
-            return false
-        }
+        guard let taskID else { return }
         func unlessEmpty(_ text: String) -> String? { text.isEmpty ? nil : text }
-        // The text already names these files: they only help the agent, and never push a real attachment out.
-        let picked = draftKey.flatMap { mentions[$0] } ?? []
-        let refs = attachmentLimits?.takesFileRefs == true ? Mention.paths(in: text, picked: picked) : []
-        let uploads = attachments.map(AttachmentUpload.init)
-            + refs.prefix(max(0, (attachmentLimits?.maxCount ?? 0) - attachments.count)).map(AttachmentUpload.init(mention:))
-        let switches = options.switchesProvider
-        let params = Params(
-            taskId: taskID, chatId: chatID, provider: config.provider, prompt: text, whenBusy: delivery,
+        let _: RunStart = try await connected().call("run.start", Params(
+            taskId: taskID, chatId: chatID, provider: config.provider, prompt: prompt, whenBusy: delivery,
             permissionMode: unlessEmpty(config.permissionMode), autoAccept: config.autoAccept ? true : nil,
             thinkingLevel: unlessEmpty(config.thinkingLevel), model: unlessEmpty(config.model),
             // Without an id the daemon keeps the chat's earlier profile, which is right for one changed by hand. 0 says
             // there is none.
-            profileId: switches || options.isCustom ? nil : config.profileID ?? 0,
-            switchProvider: switches ? true : nil, attachments: uploads.isEmpty ? nil : uploads
-        )
-        isSending = true
-        defer { isSending = false }
-        do {
-            let _: RunStart = try await client.call("run.start", params)
-            error = nil
-            options.used(config, in: chatID)
-            if self.chatID == chatID { load() }
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            return false
-        }
+            profileId: switches || isCustom ? nil : config.profileID ?? 0,
+            switchProvider: switches ? true : nil, attachments: uploads.isEmpty ? nil : uploads,
+            notBefore: notBefore.map { $0.formatted(.iso8601) }
+        ))
     }
 
     /// Takes a prompt out of the queue. False when it was too late, since it just started.
@@ -552,6 +587,8 @@ public final class ChatModel {
         history = []
         compactions = []
         boundaries = []
+        successors = [:]
+        target = nil
         queued = []
         unsent = []
         hasEarlierRuns = false
@@ -672,6 +709,7 @@ public final class ChatModel {
             timeline.finish()
             run.replace(timeline)
             run.isTruncated = logs.truncated ?? false
+            run.fallbackProfileID = logs.fallbackProfileId
             if let attachments = logs.attachments { run.attachments = attachments }
             run.isLoading = false
         } catch is CancellationError {

@@ -85,6 +85,11 @@ extension ChatModel {
         guard self.chatID == chatID, !Task.isCancelled else { return }
         if self.compactions != compactions { self.compactions = compactions }
         if self.boundaries != boundaries { self.boundaries = boundaries }
+        guard let taskID, history.contains(where: \.hitLimit) else { return }
+        struct OfTask: Encodable, Sendable { var taskId: Int64 }
+        let all = (try? await client.list("run.list", OfTask(taskId: taskID), of: RunSummary.self)) ?? []
+        guard self.chatID == chatID, !Task.isCancelled else { return }
+        successors = Dictionary(all.compactMap { run in run.failoverOf.nonEmpty.map { ($0, run) } }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Lets a summary stand in for all but the last turns.

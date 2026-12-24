@@ -284,6 +284,8 @@ public final class RunOptions {
         if n.meansRefetch || ["provider.", "profile.", "workspace.", "config.", "plugin."].contains(where: n.topic.hasPrefix) { reload() }
     }
 
+    func refresh() { reload() }
+
     private func reload() {
         struct InWorkspace: Encodable, Sendable { var workspaceId: Int64 }
         guard let client else { return }

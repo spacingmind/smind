@@ -59,6 +59,11 @@ struct ChatBar: View {
                 .buttonStyle(.borderless)
                 .help("New chat (⌘N)")
             Spacer()
+            OutlineButton()
+            Button("Find in Chat", systemImage: "magnifyingglass") { app.findsInChat.toggle() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Find in this chat (⌘F)")
             if let open = chat.chat {
                 Menu {
                     Button("Rename…") { sheet = .rename(open) }
@@ -143,6 +148,7 @@ struct TurnActions: View {
                 Button("Undo File Changes", systemImage: "arrow.uturn.backward") { ask(.undo(run)) }
                     .help("Put the files this turn changed back as they were")
             }
+            EfficiencyButton(run: run)
             Button("Edit and Retry", systemImage: "arrow.counterclockwise") { ask(.retry(run)) }
                 .help("Change this prompt and send it in a new chat")
         }

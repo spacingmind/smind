@@ -7,10 +7,11 @@ struct RunView: View {
     let run: RunEntry
     @AppStorage("toolDetail") private var detail = ToolDetail.auto
     @State private var isHovered = false
+    @Environment(\.soughtText) private var sought
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(run.prompt)
+            Text(AttributedString(run.prompt).marking(sought))
                 .textSelection(.enabled)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -26,15 +27,17 @@ struct RunView: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(TimelineGroup.fold(run.items, detail, isRunning: run.isRunning)) { group in
-                switch group {
-                case .item(let item): TimelineRow(run: run, item: item)
-                case .tools(let items): ToolGroupRow(run: run, items: items)
+                Group {
+                    switch group {
+                    case .item(let item): TimelineRow(run: run, item: item)
+                    case .tools(let items): ToolGroupRow(run: run, items: items)
+                    }
                 }
+                .id(RowID(runID: run.id, itemID: group.id))
             }
             ForEach(run.pendingPermissions) { PermissionCard(run: run, request: $0) }
             ForEach(run.pendingQuestions) { QuestionCard(run: run, pending: $0) }
             footer
-            if !run.isRunning, !run.isLoading { TurnActions(run: run, isVisible: isHovered) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -46,34 +49,36 @@ struct RunView: View {
             if run.pendingPermissions.isEmpty, run.pendingQuestions.isEmpty { ProgressView().controlSize(.small) }
         } else if run.isLoading, run.items.isEmpty {
             ProgressView().controlSize(.small)
-        } else if run.status == .stopped {
-            Label("Stopped", systemImage: "stop.circle").foregroundStyle(.secondary)
-        } else if run.status == .interrupted {
-            Label("Interrupted by a daemon restart", systemImage: "bolt.slash").foregroundStyle(.secondary)
-        } else if let error = run.error {
-            Label(error, systemImage: "xmark.octagon")
-                .foregroundStyle(.red)
-                .textSelection(.enabled)
+        } else {
+            if run.error != nil { FailureBox(run: run) }
+            RunFooter(run: run, isVisible: isHovered)
         }
     }
+}
+
+/// A row's place in the whole chat, for scrolling to it.
+struct RowID: Hashable {
+    var runID: String
+    var itemID: Int
 }
 
 private struct TimelineRow: View {
     let run: RunEntry
     let item: TimelineItem
+    @Environment(\.soughtText) private var sought
 
     var body: some View {
         switch item.kind {
         case .assistant(let text): MarkdownView(source: text)
         case .user(let text):
-            Text(text)
+            Text(AttributedString(text).marking(sought))
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
         case .thinking(let text): ThinkingRow(text: text)
         case .tool(let call): ToolRow(run: run, call: call)
         case .plan(let entries): PlanRow(entries: entries)
         case .note(let text):
-            Text(text)
+            Text(AttributedString(text).marking(sought))
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

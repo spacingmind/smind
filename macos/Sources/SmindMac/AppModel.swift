@@ -39,6 +39,9 @@ final class AppModel {
 
     private func updateWatched() { sidebar.watched = isActive ? selectedTaskID : nil }
 
+    /// The find bar above the chat is open.
+    var findsInChat = false
+
     /// The task sheet on screen.
     var sheet: TaskSheet?
     /// Why an action without a sheet of its own failed.
