@@ -48,9 +48,9 @@ struct DeleteSpaceSheet: View {
             title: "Delete “\(space.title)”?", action: tasks.isEmpty ? "Delete" : tasks.count == 1 ? "Delete Space and Its Task" : "Delete Space and \(tasks.count) Tasks",
             isDestructive: true, isEnabled: archived != nil
         ) {
-            let holdsSelection = app.selectedTask?.spaceID == space.id
+            let gone = Set(app.sidebar.tasks(in: space).map(\.id))
             try await app.sidebar.delete(space)
-            if holdsSelection, app.selectedTask?.spaceID == space.id || app.selectedTask == nil { app.selectedTaskID = nil }
+            app.hub.leave(gone)
             return true
         } content: {
             VStack(alignment: .leading, spacing: 8) {
@@ -78,9 +78,9 @@ struct DeleteWorkspaceSheet: View {
 
     var body: some View {
         ActionSheet(title: "Remove “\(workspace.title)” from sMind?", action: "Remove", isDestructive: true) {
-            let holdsSelection = app.selectedTask?.workspaceID == workspace.id
+            let gone = Set(app.sidebar.order.filter { $0.workspaceID == workspace.id }.map(\.id))
             try await app.sidebar.delete(workspace)
-            if holdsSelection { app.selectedTaskID = nil }
+            app.hub.leave(gone)
             return true
         } content: {
             Text("Its tasks, chats and history go for good. The folder at \(workspace.path) stays as it is, and uncommitted work in task worktrees is saved to their branches first.")

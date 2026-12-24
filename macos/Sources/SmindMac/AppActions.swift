@@ -63,6 +63,9 @@ struct AppAction: Identifiable {
         AppAction(id: "panel.changes", title: "Show Changes", section: .navigation, symbol: "plus.forwardslash.minus", standard: Shortcut("g", [.command, .shift]), words: ["diff"], isEnabled: hasTask) { $0.show(.changes) },
         AppAction(id: "panel.pullRequest", title: "Show Pull Request", section: .navigation, symbol: "arrow.triangle.pull", standard: Shortcut("p", [.command, .shift]), isEnabled: hasTask) { $0.show(.pullRequest) },
         AppAction(id: "task.new", title: "New Task…", section: .navigation, symbol: "square.and.pencil", standard: Shortcut("n", [.command, .shift]), isEnabled: { !$0.sidebar.sections.isEmpty }) { $0.newTask() },
+        AppAction(id: "task.window", title: "Open Task in Its Own Window", section: .navigation, symbol: "macwindow.on.rectangle", standard: Shortcut("n", [.command, .control]), isEnabled: { $0.isMain && $0.selectedTask != nil }) { app in
+            if let task = app.selectedTask { app.hub.openWindow(for: task) }
+        },
         AppAction(id: "project.add", title: "Add Project…", section: .navigation, symbol: "folder.badge.plus", standard: Shortcut("o"), words: ["workspace", "clone", "repository"], isEnabled: { $0.sidebar.hasLoaded }) { $0.sheet = .addProject },
         AppAction(id: "task.previous", title: "Previous Task", section: .navigation, symbol: "chevron.up", standard: Shortcut("["), isEnabled: { $0.isMain }) { $0.stepTask(-1) },
         AppAction(id: "task.next", title: "Next Task", section: .navigation, symbol: "chevron.down", standard: Shortcut("]"), isEnabled: { $0.isMain }) { $0.stepTask(1) },
@@ -162,13 +165,13 @@ extension AppModel {
     func stepTask(_ by: Int) {
         let order = sidebar.order
         guard !order.isEmpty else { return }
-        guard let index = order.firstIndex(where: { $0.id == selectedTaskID }) else { return selectedTaskID = order[by > 0 ? 0 : order.count - 1].id }
-        selectedTaskID = order[(index + by + order.count) % order.count].id
+        guard let index = order.firstIndex(where: { $0.id == selectedTaskID }) else { return select(order[by > 0 ? 0 : order.count - 1].id) }
+        select(order[(index + by + order.count) % order.count].id)
     }
 
     func goToTask(_ number: Int) {
         let order = sidebar.order
-        if order.indices.contains(number - 1) { selectedTaskID = order[number - 1].id }
+        if order.indices.contains(number - 1) { select(order[number - 1].id) }
     }
 
     /// ⌘W closes a tab first, as in other apps with tabs. In another window it closes that one.
@@ -207,6 +210,6 @@ extension AppModel {
     func canGo(_ step: Int) -> Bool { visits.canGo(step, exists: exists) }
 
     func go(_ step: Int) {
-        if let task = visits.go(step, exists: exists) { selectedTaskID = task }
+        if let task = visits.go(step, exists: exists) { select(task) }
     }
 }

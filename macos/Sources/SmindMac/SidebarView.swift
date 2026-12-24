@@ -77,7 +77,7 @@ struct SidebarView: View {
             }
         }, set: { row in
             prefersPinnedRow = row?.isPinnedRow == true
-            app.selectedTaskID = row?.id
+            app.select(row?.id)
         })
     }
 }

@@ -235,6 +235,12 @@ struct ViewTests {
             ("base", AnyView(BaseSheet(task: task))),
             ("a pull request", AnyView(PullRequestPanel(task: task))),
             ("a diff", AnyView(DiffTab(path: "", task: task))),
+            ("palette", AnyView(FinderView(kind: .commands))),
+            ("quick open", AnyView(FinderView(kind: .files))),
+            ("shortcuts", AnyView(ShortcutSheet())),
+            ("changing shortcuts", AnyView(ShortcutList(isEditable: true))),
+            ("notifications", AnyView(NoticePreferences())),
+            ("the whole window", AnyView(RootView().frame(width: 700, height: 500))),
             ("turn", AnyView(RunView(run: run).frame(width: 500))),
             ("chat", AnyView(ChatView().frame(width: 700, height: 500))),
         ]
@@ -367,6 +373,56 @@ struct ViewTests {
         }
         let lines = app.worktree.diffs["a.swift"]?.hunks.flatMap(\.lines).map(\.text) ?? []
         #expect(lines.contains("let b"))
+    }
+
+    /// A task is open in one window only, and takes along what was typed.
+    @Test func aTaskMovesToItsOwnWindowAndBack() async throws {
+        let app = makeApp(tasks: 1...3), hub = app.hub
+        defer { app.selectedTaskID = nil }
+        app.selectedTaskID = 1
+        app.chat.setDraft("half a thought", for: app.chat.draftKey)
+        app.worktree.message = "fix: it"
+        hub.openWindow(for: try #require(app.selectedTask))
+        let other = try #require(hub.windows.last)
+        #expect(hub.windows.count == 2 && !other.isMain && other.selectedTaskID == 1 && app.selectedTaskID == nil)
+        #expect(other.chat.draft(other.chat.draftKey) == "half a thought" && other.worktree.message == "fix: it")
+        _ = try await wait(for: "it is on screen") { other.window?.isVisible == true ? true : nil }
+
+        app.select(1)
+        #expect(app.selectedTaskID == nil, "its own window has it")
+        app.select(2)
+        other.select(3)
+        #expect(app.selectedTaskID == 3 && other.selectedTaskID == 1, "a task window keeps its task")
+        hub.openWindow(for: try #require(app.sidebar.task(1)))
+        #expect(hub.windows.count == 2)
+
+        other.worktree.message = "fix: that"
+        other.window?.performClose(nil)
+        _ = try await wait(for: "it closes") { hub.windows.count == 1 ? true : nil }
+        app.select(1)
+        #expect(app.selectedTaskID == 1 && app.worktree.message == "fix: that")
+
+        hub.openWindow(for: try #require(app.sidebar.task(2)))
+        hub.leave([1, 2])
+        #expect(hub.windows.count == 1 && app.selectedTaskID == nil, "a task that is gone has no window")
+    }
+
+    @Test func thePaletteTakesTheArrowKeys() async throws {
+        let app = makeApp(tasks: 1...3)
+        app.finder = .commands
+        let content = NSHostingView(rootView: Color.clear.modifier(FinderOverlay()).environment(app))
+        let window = show(content, size: NSSize(width: 800, height: 600))
+        defer { window.close() }
+        let field = try await wait(for: "the field shows") { find(NSTextField.self, in: content) }
+        window.makeFirstResponder(field)
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        type("task", into: editor)
+        try await settle()
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        try await settle()
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(app.finder == nil && app.selectedTaskID == 2, "the second task, newest first")
+        app.selectedTaskID = nil
     }
 
     private final class Told { var texts: [String] = [] }

@@ -71,6 +71,7 @@ struct TaskMenu: View {
         let hasSubtasks = sidebar.hasSubtasks(task)
         let spaces = sidebar.spaces(in: task.workspaceID)
         Button("New Sub-task…") { app.sheet = .newTask(workspaceID: task.workspaceID, spaceID: task.spaceID, parent: task) }
+        Button("Open in New Window") { app.hub.openWindow(for: task) }
         Divider()
         Button(isPinned ? "Unpin" : "Pin") { sidebar.togglePin(task) }
         Button("Mark as Unread") { sidebar.markUnread(task.id) }.disabled(sidebar.unread.contains(task.id))
@@ -251,7 +252,7 @@ private struct ArchiveSheet: View {
         ) {
             // A branch is deleted only as this sheet showed it: by force only where it said what that costs.
             try await app.sidebar.archive(task, deletingBranch: deletesBranch, force: preview?.canDeleteBranch == false)
-            if app.selectedTaskID == task.id { app.selectedTaskID = nil }
+            app.hub.leave([task.id])
             return true
         } content: {
             Text(explanation).fixedSize(horizontal: false, vertical: true)
@@ -350,7 +351,7 @@ private struct ArchivedTasksSheet: View {
             do {
                 try await app.sidebar.restore(task)
                 tasks?.removeAll { $0.id == task.id }
-                app.selectedTaskID = task.id
+                app.hub.open(task: task.id)
             } catch {
                 self.error = error.localizedDescription
             }

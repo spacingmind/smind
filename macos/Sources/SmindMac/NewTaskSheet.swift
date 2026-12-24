@@ -272,7 +272,7 @@ struct NewTaskSheet: View {
         } else if let origin {
             app.chat.setDraft(origin, for: .task(task.id))
         }
-        app.selectedTaskID = task.id
+        app.hub.open(task: task.id)
     }
 }
 

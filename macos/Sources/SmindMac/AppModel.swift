@@ -14,11 +14,10 @@ final class AppModel {
     let shells: Shells
     let workbench: Workbench
     let worktree = Worktree()
-    let documents = Documents()
     let pullRequest = PullRequestPage()
-    var models: [any DaemonModel] { [chat, shells, worktree, documents, pullRequest] }
+    var models: [any DaemonModel] { [chat, shells, worktree, pullRequest] }
 
-    /// The window with the sidebar, of which there is one.
+    /// The window with the sidebar, of which there is one. Every other window shows one task.
     let isMain: Bool
     @ObservationIgnored weak var window: NSWindow? {
         didSet { if isMain, let window, let new = HidingWindowDelegate.adopt(window) { closing = new } }
@@ -31,6 +30,7 @@ final class AppModel {
     var git: GitModel { hub.git }
     var projects: ProjectAdder { hub.projects }
     var review: Review { hub.review }
+    var documents: Documents { hub.documents }
     var connections: ConnectionList { hub.connections }
     var localDaemon: LocalDaemon { hub.localDaemon }
     var relay: RelayHelper? { hub.relay }
@@ -261,16 +261,16 @@ final class AppModel {
         static let showsSidePanel = "showsSidePanel"
     }
 
-    /// The main window, with a hub of its own unless it is given one.
-    init(hub: Hub = Hub()) {
+    /// The main window, with a hub of its own unless it is given one, or a window for one task.
+    init(hub: Hub = Hub(), task: Int64? = nil) {
         self.hub = hub
-        isMain = true
+        isMain = task == nil
         chat = ChatModel(memory: hub.memory, drafts: hub.drafts)
         shells = Shells(names: hub.shellNames)
         workbench = Workbench(layouts: hub.layouts, chat: chat)
         opensTerminal = UserDefaults.standard.bool(forKey: Keys.showsTerminal)
         // Come back to the task that was open last time.
-        selectedTaskID = UserDefaults.standard.object(forKey: Keys.selectedTask) as? Int64
+        selectedTaskID = task ?? UserDefaults.standard.object(forKey: Keys.selectedTask) as? Int64
         if let selectedTaskID { visits.visit(selectedTaskID) }
         hub.add(self)
         openSelection()
@@ -285,5 +285,13 @@ final class AppModel {
         worktree.open(taskID: selectedTaskID)
     }
 
-    func leave(_ task: Int64) { if selectedTaskID == task { selectedTaskID = nil } }
+    /// Goes to a task as the user asked: in this window, or in the one that has it already. A task is never open twice,
+    /// so what is typed for it is in one place.
+    func select(_ task: Int64?) {
+        guard let task, task != selectedTaskID else {
+            if isMain, task == nil { selectedTaskID = nil }
+            return
+        }
+        if isMain, !hub.windows.contains(where: { $0.selectedTaskID == task }) { selectedTaskID = task } else { hub.open(task: task) }
+    }
 }

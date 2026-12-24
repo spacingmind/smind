@@ -13,43 +13,66 @@ struct RootView: View {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 270, max: 420)
         } detail: {
-            detail
-                .safeAreaInset(edge: .top, spacing: 0) { ConnectionBanner() }
+            WorkArea()
         }
-        .navigationTitle(app.selectedTask?.title ?? "sMind")
-        .navigationSubtitle(app.selectedTask?.branch ?? "")
-        .background(WindowReader { app.window = $0 })
         .onAppear {
             app.hub.openMainWindow = { openWindow(id: "main") }
             app.hub.openSettings = { openSettings() }
-        }
-        .modifier(FinderOverlay())
-        .sheet(item: $app.sheet) { TaskSheetView(sheet: $0) }
-        .sheet(isPresented: $app.showsShortcuts) { ShortcutSheet() }
-        .alert("That did not work", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(app.alert ?? "")
         }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Button("Back", systemImage: "chevron.left") { app.go(-1) }.disabled(!app.canGo(-1)).help("Back to the task before")
                 Button("Forward", systemImage: "chevron.right") { app.go(1) }.disabled(!app.canGo(1)).help("Forward")
             }
-            if let task = app.selectedTask, task.worktreePath != nil, app.isDaemonHere {
-                ToolbarItem(placement: .primaryAction) { OpenInButton(task: task) }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Toggle(isOn: Binding(get: { app.showsTerminal }, set: { _ in app.toggleTerminal() })) { Label("Terminal", systemImage: "terminal") }
-                    .help("Show or hide the task's terminal")
-                    .disabled(app.selectedTask == nil)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Toggle(isOn: $app.showsSidePanel) { Label("Files and Changes", systemImage: "sidebar.right") }
-                    .help("Show or hide the task's files and changes")
-                    .disabled(app.selectedTask == nil)
-            }
         }
+        .modifier(WindowParts())
+    }
+}
+
+/// What every window has around its content: its sheets, alerts and the palette.
+struct WindowParts: ViewModifier {
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        @Bindable var app = app
+        content
+            .navigationTitle(app.selectedTask?.title ?? "sMind")
+            .navigationSubtitle(app.selectedTask?.branch ?? "")
+            .background(WindowReader { app.window = $0 })
+            .modifier(FinderOverlay())
+            .sheet(item: $app.sheet) { TaskSheetView(sheet: $0) }
+            .sheet(isPresented: $app.showsShortcuts) { ShortcutSheet() }
+            .alert("That did not work", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } })) {
+                Button("OK") {}
+            } message: {
+                Text(app.alert ?? "")
+            }
+    }
+}
+
+/// The open task with its panel and toolbar.
+struct WorkArea: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var app = app
+        detail
+            .safeAreaInset(edge: .top, spacing: 0) { ConnectionBanner() }
+            .toolbar {
+                if let task = app.selectedTask, task.worktreePath != nil, app.isDaemonHere {
+                    ToolbarItem(placement: .primaryAction) { OpenInButton(task: task) }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Toggle(isOn: Binding(get: { app.showsTerminal }, set: { _ in app.toggleTerminal() })) { Label("Terminal", systemImage: "terminal") }
+                        .help("Show or hide the task's terminal")
+                        .disabled(app.selectedTask == nil)
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Toggle(isOn: $app.showsSidePanel) { Label("Files and Changes", systemImage: "sidebar.right") }
+                        .help("Show or hide the task's files and changes")
+                        .disabled(app.selectedTask == nil)
+                }
+            }
     }
 
     @ViewBuilder private var detail: some View {
@@ -61,10 +84,12 @@ struct RootView: View {
                 }
                 // Whatever may have touched the files, open ones look again.
                 .onChange(of: app.worktree.version) { Task { await app.documents.check(task: task.id) } }
-        } else {
+        } else if app.isMain {
             ContentUnavailableView(
                 "No Task Selected", systemImage: "sidebar.left", description: Text("Choose a task to see its chat.")
             )
+        } else {
+            ContentUnavailableView("This task is not there any more", systemImage: "archivebox")
         }
     }
 }

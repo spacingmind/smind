@@ -90,6 +90,8 @@ private struct AppCommands: Commands {
             Divider()
             item("project.add")
             item("file.open")
+            Divider()
+            item("task.window")
         }
         CommandGroup(replacing: .saveItem) {
             Button("Save") { if let file = hub.front?.focusedFile { Task { await file.save() } } }

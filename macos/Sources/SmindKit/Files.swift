@@ -107,6 +107,11 @@ public final class Worktree: DaemonModel {
         delay?.cancel()
     }
 
+    /// The task moves to another window, with what was typed and opened for it.
+    public func adopt(_ task: Int64, from other: Worktree) {
+        (messages[task], commits[task], open[task]) = (other.messages[task], other.commits[task], other.open[task])
+    }
+
     public func forgetDaemon() {
         (open, messages, commits) = ([:], [:], [:])
         clear()

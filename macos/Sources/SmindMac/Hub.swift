@@ -14,6 +14,7 @@ final class Hub {
     let projects = ProjectAdder()
     let review: Review
     let drafts = Drafts()
+    let documents = Documents()
     let layouts: Layouts
     let shellNames: ShellNames
     let connections: ConnectionList
@@ -32,7 +33,7 @@ final class Hub {
     private(set) var windows: [AppModel] = []
     var main: AppModel? { windows.first { $0.isMain } }
 
-    private var models: [any DaemonModel] { [sidebar, usage, git, projects, layouts] + windows.flatMap(\.models) }
+    private var models: [any DaemonModel] { [sidebar, usage, git, projects, layouts, documents] + windows.flatMap(\.models) }
 
     static let startsDaemonKey = "startsDaemon"
 
@@ -74,6 +75,45 @@ final class Hub {
         windows.append(window)
         if let client = connection.client { for model in window.models { model.connected(client) } }
         focusChanged()
+    }
+
+    // MARK: - Windows for one task
+
+    static let mostTaskWindows = 8
+    @ObservationIgnored private var controllers: [TaskWindowController] = []
+
+    /// Gives a task a window of its own, or shows the one it has.
+    func openWindow(for task: TaskItem) {
+        if let app = windows.first(where: { !$0.isMain && $0.selectedTaskID == task.id }) { return bringForward(app) }
+        guard controllers.count < Self.mostTaskWindows, let slot = (1...Self.mostTaskWindows).first(where: { slot in !controllers.contains { $0.slot == slot } }) else {
+            front?.alert = "\(Self.mostTaskWindows) task windows are open already. Close one first."
+            return
+        }
+        // The main window lets go of it first, so that the task is never open twice.
+        if main?.selectedTaskID == task.id { main?.selectedTaskID = nil }
+        let app = AppModel(hub: self, task: task.id)
+        if let main { app.worktree.adopt(task.id, from: main.worktree) }
+        let controller = TaskWindowController(app, slot: slot)
+        controllers.append(controller)
+        controller.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// The window closes. What was typed in it is there when the task opens again.
+    func closed(_ controller: TaskWindowController) {
+        controllers.removeAll { $0 === controller }
+        let app = controller.app
+        if let task = app.selectedTaskID { main?.worktree.adopt(task, from: app.worktree) }
+        windows.removeAll { $0 === app }
+        for model in app.models { model.disconnected() }
+        if front === app { front = main }
+        focusChanged()
+    }
+
+    /// These tasks are archived or deleted: no window goes on showing one.
+    func leave(_ tasks: Set<Int64>) {
+        for controller in controllers where controller.app.selectedTaskID.map(tasks.contains) == true { controller.close() }
+        if let task = main?.selectedTaskID, tasks.contains(task) { main?.selectedTaskID = nil }
     }
 
     // MARK: - What the user looks at
@@ -231,10 +271,11 @@ final class Hub {
     func reconnect() { connect(to: connections.selected) }
 
     /// Asks once about every unsaved file, in all windows.
-    func mayQuit(_ anyway: String = "Quit without Saving") -> Bool { AppModel.mayLose(windows.flatMap(\.documents.unsaved), anyway) }
+    func mayQuit(_ anyway: String = "Quit without Saving") -> Bool { AppModel.mayLose(documents.unsaved, anyway) }
 
     private func leaveDaemon() {
-        for window in windows { window.selectedTaskID = nil }
+        for controller in controllers { controller.close() }
+        main?.selectedTaskID = nil
         memory.daemon = connections.selectedID
         for model in models { model.forgetDaemon() }
         review.forgetDaemon()
