@@ -388,11 +388,11 @@ struct ViewTests {
         documents.connected(await ScriptedDaemon.client(Self.files))
         let (one, two) = (documents.document("a.txt", in: 1), documents.document("a.txt", in: 2))
         _ = try await wait(for: "both are read") { one.phase == .text && two.phase == .text ? true : nil }
-        let content = NSHostingView(rootView: CodeEditor(file: one) { _, _ in }.frame(width: 400, height: 300))
+        let content = NSHostingView(rootView: CodeEditor(file: one, theme: nil, scale: 1) { _, _ in }.frame(width: 400, height: 300))
         let window = show(content, size: NSSize(width: 400, height: 300))
         defer { window.close() }
         let view = try await wait(for: "the editor shows") { find(CodeTextView.self, in: content) }
-        content.rootView = CodeEditor(file: two) { _, _ in }.frame(width: 400, height: 300)
+        content.rootView = CodeEditor(file: two, theme: nil, scale: 1) { _, _ in }.frame(width: 400, height: 300)
         try await settle()
         #expect(view.string == "of task 2")
         type("?", into: view)

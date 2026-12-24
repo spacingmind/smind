@@ -22,6 +22,17 @@ private let answers: [String: String] = [
     """,
     "mcp.list": #"[{"id":1,"name":"web","transport":"http","url":"https://x","headers":{"A":"[redacted]"},"enabled":true},{"id":2,"name":"p","transport":"stdio","command":"c","enabled":false,"owner":"tool"}]"#,
     "forge.status": #"{"status":{"provider":"github","canSetToken":false,"cli":{"installed":true,"version":"2"},"hosts":[{"host":"github.com","authenticated":true,"login":"me","source":"env"}]}}"#,
+    "workspace.permissions.get": """
+    {"workspaceId":1,"mode":"steward","preset":"managed","configured":true,"rules":"r","ruleCount":1,
+     "presets":[{"name":"managed","title":"Managed","description":"d","mode":"steward","mergeRule":"rule","supervisor":true,"sentinel":true}],
+     "scopes":[{"id":"read","title":"Read","covers":"c","values":["allow","ask"],"defaults":{"steward":"allow","supervised":"ask"},"value":"allow","stored":true}],
+     "floors":[{"id":"no-merge","covers":"c","level":"human-only"}]}
+    """,
+    "workspace.mode.get": #"{"decisions":[{"requestId":"r","taskId":1,"at":"2026-01-01T00:00:00Z","decision":"allow","tool":"t","target":"x","reason":"y","overridden":false}]}"#,
+    "workspace.policy.get": #"{"dataClass":"odd","allowProfiles":[9],"denyProviders":["glm"],"allowModels":["m"],"defaultProfileId":8,"defaultModel":"m"}"#,
+    "permission.grants.list": #"{"grants":[{"id":1,"workspaceId":1,"command":"make","folder":"/one","class":"runner","runnerOptIn":true,"createdAt":"2026-01-01T00:00:00Z","expiresAt":"2030-01-01T00:00:00Z","useCount":2,"status":"active"}]}"#,
+    "policy.get": #"{"enabled":false,"valid":false,"exists":true,"error":"e","path":"/p","rules":[{"id":"a","action":"deny","why":"w","seats":["x"]}]}"#,
+    "policy.audit": #"{"rows":[{"id":1,"createdAt":"2026-01-01T00:00:00Z","decision":"steward_allow","tool":"t","target":"x","ruleId":"","seat":"s"}]}"#,
     "workspace.list": #"[{"ID":1,"Title":"One","Path":"/one"}]"#,
     "memory.list": #"{"entries":[{"id":1,"workspaceId":1,"scope":"task","taskId":4,"kind":"odd","body":"b","status":"pending","version":2,"author":"agent:task:4","updatedAt":"2026-01-01T00:00:00Z"}]}"#,
     "workspace.agentContext.get": #"{"workspaceId":1,"context":{"snapshot":true,"git":true,"tree":true,"commands":true,"byteCap":2048,"notes":"n"},"preview":"p","snapshot":"s","maxNotesBytes":4096,"minByteCap":256,"maxByteCap":8192,"previewDir":"/one"}"#,

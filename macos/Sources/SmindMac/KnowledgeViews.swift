@@ -24,7 +24,7 @@ struct LongField: View {
 }
 
 /// Saves what was typed, or lets go of it.
-private struct SaveRow: View {
+struct SaveRow: View {
     let doing: Doing
     let isChanged: Bool
     let problem: String?
@@ -46,7 +46,7 @@ private struct SaveRow: View {
 }
 
 /// Word for word what an agent gets.
-private struct PromptPreview: View {
+struct PromptPreview: View {
     let text: String
     let empty: String
 

@@ -104,6 +104,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case general, appearance, notifications, shortcuts, terminal
     case connections, daemon
     case providers, profiles, toolServers, memory, agentContext, company, gitHub
+    case permissions, projectPolicy, grants, rules
     case about
 
     var id: String { rawValue }
@@ -111,6 +112,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     static let groups: [(name: String?, pages: [SettingsPage])] = [
         (nil, [.general, .appearance, .notifications, .shortcuts, .terminal]),
         ("Agents", [.providers, .profiles, .toolServers, .memory, .agentContext, .company]),
+        ("Safety", [.permissions, .projectPolicy, .grants, .rules]),
         (nil, [.gitHub]),
         ("Daemon", [.connections, .daemon]),
         (nil, [.about]),
@@ -121,6 +123,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .toolServers: "Tool Servers"
         case .agentContext: "Project Notes"
         case .company: "Company Profile"
+        case .projectPolicy: "What May Run"
+        case .grants: "Always Allowed"
         case .gitHub: "GitHub"
         default: rawValue.capitalized
         }
@@ -141,6 +145,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .memory: "brain"
         case .agentContext: "note.text"
         case .company: "building.2"
+        case .permissions: "checkmark.shield"
+        case .projectPolicy: "line.3.horizontal.decrease.circle"
+        case .grants: "checkmark.seal"
+        case .rules: "list.bullet.clipboard"
         case .gitHub: "arrow.triangle.pull"
         case .about: "info.circle"
         }
@@ -189,6 +197,10 @@ struct SettingsView: View {
         case .memory: MemoryPage()
         case .agentContext: AgentContextPage()
         case .company: CompanyPage()
+        case .permissions: PermissionsPage()
+        case .projectPolicy: ProjectPolicyPage()
+        case .grants: GrantsPage()
+        case .rules: RulesPage()
         case .gitHub: GitHubPage()
         case .about: AboutSettings()
         }

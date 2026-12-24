@@ -29,6 +29,15 @@ struct ConnectionBanner: View {
                 Button("Update…") { app.sheet = .updateDaemon }
                 Button("Not Now") { dismissed = "\(version.text) \(bundled.text)" }
             }
+        } else if app.isMain, let project = app.hub.newProject {
+            bar("checkmark.shield", "Choose what agents may do in \(project.title) without asking.") {
+                Button("Set Up…") {
+                    app.hub.settingsWorkspace = project.id
+                    app.hub.newProject = nil
+                    app.hub.show(.permissions)
+                }
+                Button("Not Now") { app.hub.newProject = nil }
+            }
         } else if app.isMain, app.hub.crashes.latest != nil {
             bar("exclamationmark.triangle", "sMind Native quit unexpectedly the last time. A report is on this Mac. Nothing was sent.") {
                 Button("Show Report") {

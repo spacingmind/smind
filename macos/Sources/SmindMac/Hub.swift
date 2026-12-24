@@ -210,6 +210,9 @@ final class Hub {
         show(.profiles)
     }
 
+    /// A project that was just added, whose agents nobody has told yet what they may do.
+    var newProject: Workspace?
+
     func show(_ page: SettingsPage) {
         settingsPage = page
         openSettings()

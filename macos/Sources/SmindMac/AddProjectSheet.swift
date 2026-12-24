@@ -91,12 +91,13 @@ struct AddProjectSheet: View {
     private func open(_ path: String) async throws {
         // Adding a folder twice means going to it.
         let same = { (a: String, b: String) in (a as NSString).standardizingPath == (b as NSString).standardizingPath }
-        if let known = app.sidebar.sections.map(\.workspace).first(where: { same($0.path, path) }) { return finish(known) }
+        if let known = app.sidebar.sections.map(\.workspace).first(where: { same($0.path, path) }) { return finish(known, isNew: false) }
         finish(try await app.projects.open(path, title: trim(title)))
     }
 
     /// The project is there: go on to its first task.
-    private func finish(_ workspace: Workspace) {
+    private func finish(_ workspace: Workspace, isNew: Bool = true) {
+        if isNew { app.hub.newProject = workspace }
         app.sidebar.reload()
         app.sheet = .newTask(workspaceID: workspace.id)
     }

@@ -649,6 +649,37 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func permissionsOfAProjectCanBeSetUp() async throws {
+        try await withApp { app, _ in
+            let settings = PermissionSettings(try #require(app.connection.client))
+            let project = try #require(app.sidebar.sections.first).id
+            let first = try await settings.permissions(of: project)
+            #expect(!first.configured && first.presets.count == 3 && !first.scopes.isEmpty && !first.floors.isEmpty)
+
+            var answers = PermissionAnswers(first)
+            answers.choose(try #require(first.presets.first { $0.name == "team" }))
+            let scope = try #require(first.scopes.first { $0.values.count > 1 })
+            let other = try #require(scope.values.first { $0 != answers.value(of: scope) })
+            answers.choose(other, for: scope)
+            _ = try await settings.permissions(of: project, with: answers)
+            #expect(try await settings.permissions(of: project) == first)
+            let saved = try await settings.save(answers, over: first, in: project)
+            #expect(saved.configured && saved.preset == "team" && saved.scopes.first { $0.id == scope.id }?.value == other)
+            #expect(!PermissionAnswers(saved).isChange(of: saved))
+            #expect(try await settings.decisions(in: project).isEmpty)
+
+            var policy = try await settings.policy(of: project)
+            ProjectPolicy.set(.deny, for: "fake", &policy.allowProviders, &policy.denyProviders)
+            policy.defaultModel = "m"
+            try await settings.save(policy, in: project)
+            #expect(try await settings.policy(of: project) == policy)
+
+            #expect(try await settings.grants().isEmpty)
+            #expect(try await settings.policyFile().valid)
+            #expect(try await settings.log().isEmpty)
+        }
+    }
+
     @Test func looksAreSharedAcrossDevices() async throws {
         try await withApp { app, _ in
             let client = try #require(app.connection.client)
