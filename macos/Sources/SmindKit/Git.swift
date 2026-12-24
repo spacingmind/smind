@@ -112,7 +112,7 @@ public struct PullRequest: Decodable, Equatable, Sendable {
 }
 
 extension Optional where Wrapped == String {
-    var nonEmpty: String? { flatMap { $0.isEmpty ? nil : $0 } }
+    public var nonEmpty: String? { flatMap { $0.isEmpty ? nil : $0 } }
 }
 
 /// Git state of the tasks on screen, kept up to date by the daemon's events.
