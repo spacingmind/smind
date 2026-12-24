@@ -117,7 +117,8 @@ final class Hub {
 
     func bringForward(_ app: AppModel? = nil) {
         NSApp.activate(ignoringOtherApps: true)
-        if let window = (app ?? main)?.window, window.isVisible || window.isMiniaturized {
+        if let window = (app ?? main)?.window {
+            if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
         } else {
             openMainWindow()

@@ -19,7 +19,10 @@ final class AppModel {
 
     /// The window with the sidebar, of which there is one.
     let isMain: Bool
-    @ObservationIgnored weak var window: NSWindow?
+    @ObservationIgnored weak var window: NSWindow? {
+        didSet { if isMain, let window, let new = HidingWindowDelegate.adopt(window) { closing = new } }
+    }
+    @ObservationIgnored private var closing: HidingWindowDelegate?
 
     var connection: DaemonConnection { hub.connection }
     var sidebar: SidebarModel { hub.sidebar }

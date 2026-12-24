@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct SmindMacApp: App {
     @State private var app = AppModel()
+    @AppStorage(MenuBarItems.isShownKey) private var showsMenuBarItem = true
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
@@ -21,6 +22,8 @@ struct SmindMacApp: App {
         .commands { AppCommands(app: app) }
 
         Settings { SettingsView().environment(app) }
+
+        MenuBarExtra(isInserted: $showsMenuBarItem) { MenuBarItems(hub: app.hub) } label: { MenuBarLabel(hub: app.hub) }
     }
 }
 
@@ -30,6 +33,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         hub?.mayQuit() == false ? .terminateCancel : .terminateNow
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// The Dock icon was clicked.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { hub?.bringForward() }
+        return hasVisibleWindows
+    }
+
+    /// The Dock icon's own menu.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        guard let hub, !hub.sidebar.waiting.isEmpty else { return nil }
+        let menu = NSMenu()
+        for run in hub.sidebar.waiting.suffix(8).reversed() {
+            let item = NSMenuItem(title: hub.sidebar.task(run.taskID)?.title ?? "A task", action: #selector(openWaiting), keyEquivalent: "")
+            (item.target, item.representedObject) = (self, run)
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func openWaiting(_ item: NSMenuItem) {
+        if let run = item.representedObject as? SidebarModel.WaitingRun { hub?.open(task: run.taskID, chat: run.chatID) }
     }
 
     /// The daemon lives on. A tunnel to another one has no more use.

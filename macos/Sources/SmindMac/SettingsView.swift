@@ -4,12 +4,29 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
+            GeneralPreferences().tabItem { Label("General", systemImage: "gearshape") }
             NoticePreferences().tabItem { Label("Notifications", systemImage: "bell.badge") }
             TerminalPreferences().tabItem { Label("Terminal", systemImage: "terminal") }
             DaemonSettings().tabItem { Label("Daemon", systemImage: "gearshape.2") }
             ConnectionSettings().tabItem { Label("Connections", systemImage: "network") }
         }
         .frame(width: 520, height: 420)
+    }
+}
+
+private struct GeneralPreferences: View {
+    @AppStorage(MenuBarItems.isShownKey) private var showsMenuBarItem = true
+
+    var body: some View {
+        Form {
+            Section("App") {
+                Toggle(isOn: $showsMenuBarItem) {
+                    Text("Show in the menu bar")
+                    Text("How many runs wait for you. The Dock icon shows the number either way. Closing the window leaves the app open.")
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
