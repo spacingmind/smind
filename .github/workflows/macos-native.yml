@@ -90,15 +90,13 @@ jobs:
           macos/scripts/build-app.sh
           "macos/build/sMind Native.app/Contents/MacOS/smind" version
 
-      # ditto keeps the executable bit and the signature, which a plain artifact upload would lose.
       - name: Package app
-        working-directory: macos/build
-        run: ditto -c -k --keepParent "sMind Native.app" smind-native-macos.zip
+        run: macos/scripts/package.sh
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: smind-native-macos
-          path: macos/build/smind-native-macos.zip
+          path: macos/build/dist/*
           if-no-files-found: error
           retention-days: 30
 

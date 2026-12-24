@@ -5,10 +5,9 @@ growing toward the Tauri app in `desktop/`, which it does not change or replace.
 
 ## Open a build
 
-1. Download `smind-native-macos` from the latest run of the `macos-native` workflow and unzip it twice (GitHub wraps the
-   app's own zip).
-2. The app is not signed by an Apple developer account, so macOS blocks it the first time. Move it to Applications, then
-   run `xattr -dr com.apple.quarantine "/Applications/sMind Native.app"`, or open it once and allow it in System
+1. Download `smind-native-macos` from the latest run of the `macos-native` workflow and unzip it. Open the DMG inside
+   and drag the app to Applications. (The zip beside it is the same app, in the form that updates use.)
+2. The app is not signed by an Apple developer account, so macOS blocks it the first time. Run `xattr -dr com.apple.quarantine "/Applications/sMind Native.app"`, or open it once and allow it in System
    Settings > Privacy & Security.
 3. It connects to the daemon at `127.0.0.1:4648`. When none runs it starts the installed one, or offers to install the
    one inside of the app. It does not start or use a daemon before 0.25.0, which lacks events it needs. Daemons
@@ -40,6 +39,7 @@ cd macos && swift run SmindMac            # or run it without a bundle
 | `link` | `smind-link`, a small Rust program that lends the app the desktop app's encrypted relay client |
 | `scripts/build-helpers.sh` | Builds the daemon and `smind-link` for inside of the app |
 | `scripts/build-app.sh` | Assembles and ad-hoc signs the `.app` |
+| `scripts/package.sh` | Makes the DMG and, for a release, the signed zip and the feed for updates |
 | `scripts/smoke.sh` | CI only: opens the app against a real daemon and reads its window |
 
 The daemon owns all state. After every (re)connect the models read it again; between reads they follow
@@ -60,6 +60,25 @@ cd macos && SMIND_TEST_DAEMON=/tmp/smind SMIND_TEST_AGENT=/tmp/fakeagent SMIND_T
 On a Mac this builds the app as well, and also tests its views in a real window. Without these variables the tests
 against a real daemon or relay are skipped. The `macos-native` workflow runs all of them on macOS, builds the app for Apple
 silicon and Intel, and opens it.
+
+## Release it
+
+Releases do not ship this app yet. What the release workflow would do, on a macOS runner:
+
+```sh
+macos/scripts/build-helpers.sh
+SMIND_RELEASE=1 macos/scripts/build-app.sh
+npm ci --prefix desktop --ignore-scripts
+macos/scripts/package.sh --release vX.Y.Z notes.md   # with TAURI_SIGNING_PRIVATE_KEY, the desktop updater's key
+```
+
+and then attach `macos/build/dist/*` to the release, `native-macos.json` last. From then on the app offers later releases
+by itself, and refuses any that this key has not signed for that very version. A DMG that opens without the step above
+needs an Apple developer account (#1066).
+
+A short report of each crash is kept in `~/Library/Application Support/dev.spacingmind.native/crashes`, in the shape of
+[docs/crash-reports.md](../docs/crash-reports.md). It is made from the one that macOS writes, never holds its message, and
+goes nowhere.
 
 ## Not there yet
 
