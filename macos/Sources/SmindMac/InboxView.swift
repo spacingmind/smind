@@ -61,6 +61,10 @@ struct InboxView: View {
             }
         }
         .listStyle(.inset)
+        .onChange(of: app.hub.inboxItem, initial: true) { _, key in
+            guard let key else { return }
+            (selected, open, app.hub.inboxItem) = (key, key, nil)
+        }
         .overlay {
             if inbox.items.isEmpty, inbox.hasLoaded {
                 ContentUnavailableView(

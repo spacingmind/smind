@@ -194,6 +194,8 @@ final class Hub {
     /// Set by the main window. It can open that window again after it was closed.
     @ObservationIgnored var openMainWindow: () -> Void = {}
     @ObservationIgnored var openSettings: () -> Void = {}
+    /// The item that the inbox opens with, by its key.
+    var inboxItem: String?
     /// The page that the settings show.
     var settingsPage = SettingsPage.general
 

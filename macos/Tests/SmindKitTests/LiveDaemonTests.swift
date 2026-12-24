@@ -755,6 +755,31 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func goalsAreWritten() async throws {
+        try await withApp { app, _ in
+            let goals = Goals(try #require(app.connection.client))
+            var draft = GoalDraft()
+            (draft.title, draft.criteria, draft.budget, draft.deadline) = (" Ten customers ", "Count them.", 25, .now.addingTimeInterval(86400 * 30))
+            let goal: Goal
+            do { goal = try await goals.create(draft, under: nil) } catch let error as RPCError where error.isUnknownMethod { return }
+            #expect(goal.title == "Ten customers" && goal.state == "draft" && goal.budgetUsd == 25 && goal.deadline != nil)
+            var child = GoalDraft()
+            child.title = "One customer"
+            try await goals.create(child, under: goal.id)
+            #expect(try await goals.roots().goals.map(\.id) == [goal.id])
+
+            var next = GoalDraft(goal)
+            (next.budget, next.criteria, next.weight) = (nil, "", 3)
+            try await goals.edit(goal, next)
+            try await goals.set(.l1, of: goal.id)
+            _ = try await goals.move(goal.id, to: "active")
+            let detail = try await goals.detail(goal.id)
+            #expect(detail.goal.budgetUsd == nil && detail.goal.criteria?.isEmpty != false && detail.goal.weight == 3 && detail.goal.deadline == goal.deadline)
+            #expect(detail.goal.autonomy == "L1" && detail.autonomyChanges?.count == 1 && detail.children?.count == 1 && detail.goal.state == "active")
+            #expect(try await goals.move(goal.id, to: "stopped") == 1)
+        }
+    }
+
     @Test func looksAreSharedAcrossDevices() async throws {
         try await withApp { app, _ in
             let client = try #require(app.connection.client)

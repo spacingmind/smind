@@ -103,6 +103,7 @@ struct WorkArea: View {
             switch app.page {
             case .home: HomeView()
             case .inbox: InboxView()
+            case .goals: GoalsPage()
             case .automations: AutomationsPage()
             }
         } else {

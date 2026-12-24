@@ -51,6 +51,15 @@ private let answers: [String: String] = [
     "automation.memory.get": #"{"memory":"m"}"#,
     "workflow.runs": #"{"runs":[{"id":1,"workspaceId":1,"name":"w","status":"failed","taskId":3,"origin":"agent","error":"e","startedAt":"2026-01-01T00:00:00Z"}]}"#,
     "config.get": #"{"keys":[{"key":"k","value":"true","default":"false","source":"env","env":"E","restart":true,"writable":false}]}"#,
+    "goal.list": #"{"goals":[{"id":1,"title":"g","state":"active"}],"summaries":[{"goalId":1,"spendUsd":2,"usedPct":20,"level":"under","openDecisions":2,"criteria":{"state":"pass","value":2,"ranAt":"2026-01-01T00:00:00Z"}}]}"#,
+    "goal.get": """
+    {"goal":{"id":1,"title":"g","state":"active","autonomy":"L2","connections":["mail=send_private"],"budgetUsd":10,"deadline":"2027-01-01T00:00:00Z"},"children":[{"id":2,"title":"c","state":"draft"}],
+     "autonomyChanges":[{"id":1,"from":"L0","to":"L2","changedAt":"2026-01-01T00:00:00Z"}],"decisions":[{"id":1,"kind":"budget","question":"q","state":"open","budgetUsd":3,"createdAt":"2026-01-01T00:00:00Z"},{"id":2,"kind":"x","question":"q","state":"answered","answer":"yes","createdAt":"2026-01-01T00:00:00Z"}],
+     "links":[{"taskId":5,"taskTitle":"t","linkedAt":"2026-01-01T00:00:00Z"}],"planItems":[{"planId":1,"itemIndex":0,"issueNumber":3,"issueUrl":"https://github.com/a/b/issues/3","linked":true}],
+     "passes":[{"id":1,"trigger":"tick","outcome":"idle","reason":"r","next":"n","at":"2026-01-01T00:00:00Z"}],"outbound":[{"id":1,"tool":"t","class":"money","outcome":"refused","at":"2026-01-01T00:00:00Z"}],
+     "drafts":[{"id":1,"channel":"changelog","target":"t","subject":"s","body":"b","state":"waiting","createdAt":"2026-01-01T00:00:00Z"}],
+     "evidence":{"reviewedTasks":2,"firstPassTasks":1,"firstPassPct":50,"draftsApproved":1,"draftsRejected":0,"revertsMeasured":true}}
+    """,
     "workspace.list": #"[{"ID":1,"Title":"One","Path":"/one"}]"#,
     "memory.list": #"{"entries":[{"id":1,"workspaceId":1,"scope":"task","taskId":4,"kind":"odd","body":"b","status":"pending","version":2,"author":"agent:task:4","updatedAt":"2026-01-01T00:00:00Z"}]}"#,
     "workspace.agentContext.get": #"{"workspaceId":1,"context":{"snapshot":true,"git":true,"tree":true,"commands":true,"byteCap":2048,"notes":"n"},"preview":"p","snapshot":"s","maxNotesBytes":4096,"minByteCap":256,"maxByteCap":8192,"previewDir":"/one"}"#,
@@ -138,6 +147,17 @@ struct SettingsTests {
         try await draw("history", AutomationHistory(automation: one, source: source), in: app)
         try await draw("delete", DeleteAutomationSheet(automation: one, source: source), in: app)
         try await draw("follow-up", FollowUpSheet(saved: nil, draft: FollowUp.definition(for: 1, in: 1, chat: 1, pr: 1), isWatched: false, areOn: false, source: source), in: app)
+    }
+
+    @Test func goalsDraw() async throws {
+        let app = AppModel()
+        let client = await ScriptedDaemon.client { method, _ in answers[method] }
+        app.hub.changes.connected(client)
+        let source = PageSource(client: client, reload: {}), detail = try await Goals(client).detail(1)
+        try await draw("list", GoalsPage(), in: app)
+        try await draw("goal", GoalPage(detail: detail, source: source, open: { _ in }), in: app)
+        try await draw("new", GoalEditor(goal: nil, parent: nil, source: source), in: app)
+        try await draw("edit", GoalEditor(goal: detail.goal, parent: nil, source: source), in: app)
     }
 
     @Test func everyProviderAndItsSheetsDraw() async throws {

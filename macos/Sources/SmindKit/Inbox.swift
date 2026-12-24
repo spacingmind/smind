@@ -64,11 +64,15 @@ public struct InboxItem: Decodable, Identifiable, Equatable, Sendable {
         }
     }
 
+    /// What a decision about a goal is about.
+    public static func title(ofDecision kind: String?) -> String {
+        ["plan_approval": "Plan", "budget": "Budget", "stalled": "Goal stalled", "draft_approval": "Draft", "regressed": "Goal regressed",
+         "priority": "Priority", "quota": "Quota", "cancel_window": "Runs soon"][kind ?? ""] ?? "Goal decision"
+    }
+
     public var label: String {
         switch kind {
-        case "goal_decision":
-            ["plan_approval": "Plan", "budget": "Budget", "stalled": "Goal stalled", "draft_approval": "Draft", "regressed": "Goal regressed",
-             "priority": "Priority", "quota": "Quota", "cancel_window": "Runs soon"][subKind ?? ""] ?? "Goal decision"
+        case "goal_decision": Self.title(ofDecision: subKind)
         case "pr": links.prNumber.map { "PR #\($0)" } ?? "Pull request"
         case "verdict": isUrgent ? "Needs a decision" : "Passed"
         default:

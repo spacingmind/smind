@@ -17,6 +17,9 @@ public final class Changes: DaemonModel {
         counts.reduce(connection) { sum, entry in prefixes.contains { entry.key.hasPrefix($0) } ? sum + entry.value : sum }
     }
 
+    /// As if the daemon had said that something changed. For what it does not announce.
+    public func poke(_ topic: String) { counts[topic, default: 0] += 1 }
+
     public func connected(_ client: RPCClient) {
         self.client = client
         connection += 1

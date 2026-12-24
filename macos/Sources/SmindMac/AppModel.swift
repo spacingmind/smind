@@ -49,7 +49,7 @@ final class AppModel {
     var visits = Visits<Int64>()
 
     /// What the main window shows while no task is open.
-    enum Page: String, CaseIterable { case home, inbox, automations }
+    enum Page: String, CaseIterable { case home, inbox, goals, automations }
     private(set) var page = Page.home
 
     func show(_ page: Page) {
