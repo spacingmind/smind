@@ -80,6 +80,7 @@ struct WorkArea: View {
         @Bindable var app = app
         if let task = app.selectedTask {
             WorkbenchView(task: task)
+                .safeAreaInset(edge: .top, spacing: 0) { RelatedBar() }
                 .inspector(isPresented: $app.showsSidePanel) {
                     SidePanel(task: task).inspectorColumnWidth(min: 240, ideal: 320, max: 620)
                 }

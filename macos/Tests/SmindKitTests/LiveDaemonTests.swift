@@ -403,6 +403,11 @@ struct LiveDaemonTests {
             try await app.family.stop(run)
             try await eventually("it stopped") { app.family.children.first?.state == "Stopped" }
 
+            var linked = NewTask(workspaceID: parent.workspaceID, title: "Fix #77")
+            linked.parentID = parent.id
+            _ = try await app.sidebar.create(linked)
+            #expect(try await app.sidebar.work(onIssue: 77, in: parent.workspaceID).tasks.map(\.title) == ["Fix #77"])
+
             app.family.disconnected()
             #expect(app.family.isStale && app.family.tree != nil)
             app.family.open(taskID: child.id)

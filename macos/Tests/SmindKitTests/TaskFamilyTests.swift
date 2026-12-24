@@ -42,6 +42,17 @@ struct TaskFamilyTests {
         #expect(groups[4].active[0].label == "Brand new")
     }
 
+    @Test func aPullRequestOfSeveralTasksIsListedOnce() throws {
+        let tasks = try Wire.decoder().decode([IssueTask].self, from: Data("""
+        [{"ID":1,"Title":"a","Status":"done","validations":[{"id":5,"taskId":1,"commitSha":"abc","status":"pass"}],"prSummary":{"number":3,"repo":"O/r"}},
+         {"ID":2,"Title":"b","Status":"created","ArchivedAt":"2026-12-24T00:00:00Z","prSummary":{"number":3,"repo":"o/R","title":"PR","url":"file:///etc"}},
+         {"ID":3,"Title":"c","Status":"created","prSummary":{"number":1,"repo":"o/r","url":"https://x.test/1"}}]
+        """.utf8))
+        let work = IssueWork(tasks)
+        #expect(work.pullRequests.map(\.number) == [1, 3] && work.pullRequests[1].title == "PR" && work.pullRequests[1].page == nil && work.pullRequests[0].page != nil)
+        #expect(work.checks.map(\.task.id) == [1])
+    }
+
     @Test func aValidationFallsBehindItsBranch() throws {
         let check = try Wire.decoder().decode(Validation.self, from: Data(#"{"id":1,"taskId":2,"commitSha":"abcdef0123","status":"pass","verdict":null}"#.utf8))
         #expect(!check.isBehind("abcdef0") && !check.isBehind("abcdef0123") && !check.isBehind(nil) && check.isBehind("1234567"))

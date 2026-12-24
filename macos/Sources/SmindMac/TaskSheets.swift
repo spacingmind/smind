@@ -22,6 +22,7 @@ enum TaskSheet: Identifiable {
     case firstRun
     case appUpdate
     case agents
+    case issue(Int, workspaceID: Int64)
     case newSpace(Workspace)
     case deleteSpace(Space)
     case workspace(Workspace)
@@ -48,6 +49,7 @@ enum TaskSheet: Identifiable {
         case .firstRun: "firstRun"
         case .appUpdate: "appUpdate"
         case .agents: "agents"
+        case .issue(let number, let workspace): "issue-\(workspace)-\(number)"
         case .newSpace(let workspace): "space-\(workspace.id)"
         case .deleteSpace(let space): "deleteSpace-\(space.id)"
         case .workspace(let workspace): "workspace-\(workspace.id)"
@@ -126,6 +128,7 @@ struct TaskSheetView: View {
         case .firstRun: FirstRunSheet()
         case .appUpdate: AppUpdateSheet()
         case .agents: AgentsSheet()
+        case .issue(let number, let workspaceID): IssueSheet(number: number, workspaceID: workspaceID)
         case .newSpace(let workspace): NewSpaceSheet(workspace: workspace)
         case .deleteSpace(let space): DeleteSpaceSheet(space: space)
         case .workspace(let workspace): WorkspaceSettingsSheet(workspace: workspace)
