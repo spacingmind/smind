@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SmindKit
 
-/// The app's state: one connection, and the three models fed by it.
+/// The app's state: one connection, and the models fed by it.
 @MainActor
 @Observable
 final class AppModel {
@@ -10,6 +10,9 @@ final class AppModel {
     let sidebar: SidebarModel
     let chat: ChatModel
     let terminal = TerminalModel()
+    let git = GitModel()
+    let usage: UsageModel
+    private var models: [any DaemonModel] { [sidebar, chat, terminal, git, usage] }
 
     private(set) var endpoint: Endpoint
     private let memory: Memory
@@ -53,6 +56,7 @@ final class AppModel {
         memory.daemon = endpoint.label
         chat = ChatModel(memory: memory)
         sidebar = SidebarModel(memory: memory)
+        usage = UsageModel(memory: memory)
         connection = DaemonConnection(endpoint: endpoint)
         showsTerminal = UserDefaults.standard.bool(forKey: Keys.showsTerminal)
         // Come back to the task that was open last time.
@@ -63,24 +67,14 @@ final class AppModel {
     private func openSelection() {
         chat.open(taskID: selectedTaskID)
         terminal.open(taskID: selectedTaskID)
+        git.open(taskID: selectedTaskID)
     }
 
     func start() {
-        let sidebar = sidebar, chat = chat, terminal = terminal
-        connection.onConnect = { client in
-            sidebar.connected(client)
-            chat.connected(client)
-            terminal.connected(client)
-        }
-        connection.onDisconnect = {
-            sidebar.disconnected()
-            chat.disconnected()
-            terminal.disconnected()
-        }
-        connection.onNotification = { notification in
-            sidebar.handle(notification)
-            chat.handle(notification)
-        }
+        let models = models
+        connection.onConnect = { client in for model in models { model.connected(client) } }
+        connection.onDisconnect = { for model in models { model.disconnected() } }
+        connection.onNotification = { notification in for model in models { model.handle(notification) } }
         connection.start()
     }
 
@@ -92,15 +86,11 @@ final class AppModel {
             selectedTaskID = nil
             self.endpoint = endpoint
             memory.daemon = endpoint.label
-            sidebar.forgetDaemon()
-            chat.forgetDaemon()
-            terminal.forgetDaemon()
+            for model in models { model.forgetDaemon() }
             UserDefaults.standard.set(endpoint.label, forKey: Keys.endpoint)
         }
         connection.stop()
-        sidebar.disconnected()
-        chat.disconnected()
-        terminal.disconnected()
+        for model in models { model.disconnected() }
         connection = DaemonConnection(endpoint: endpoint)
         start()
     }

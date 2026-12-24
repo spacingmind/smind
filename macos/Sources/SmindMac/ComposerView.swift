@@ -31,6 +31,8 @@ struct ComposerView: View {
                 .font(.callout)
             }
             ForEach(chat.queued) { QueuedRow(chat: chat, item: $0) }
+            QuotaBanner()
+            StatusChips()
             CompletionList(completer: chat.completer) { field.pick($0) }
             VStack(alignment: .leading, spacing: 10) {
                 AttachmentTray(chat: chat)

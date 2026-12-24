@@ -29,8 +29,9 @@ public final class SidebarModel {
     public private(set) var pinned: [Int64]
 
     private var tasksByID: [Int64: TaskItem] = [:]
-    /// Task of each live run, and which of those runs wait for an answer.
-    private var liveRuns: [String: Int64] = [:]
+    private struct LiveRun { var task: Int64; var chat: Int64? }
+    /// The live runs, and which of them wait for an answer.
+    private var liveRuns: [String: LiveRun] = [:]
     private var waiting: Set<String> = []
 
     @ObservationIgnored private(set) var client: RPCClient?
@@ -81,11 +82,16 @@ public final class SidebarModel {
 
     public func activity(of taskID: Int64) -> TaskActivity {
         var result = TaskActivity.idle
-        for (run, task) in liveRuns where task == taskID {
+        for (run, live) in liveRuns where live.task == taskID {
             if waiting.contains(run) { return .needsYou }
             result = .running
         }
         return result
+    }
+
+    /// Chats of the task with a turn under way.
+    public func runningChats(of taskID: Int64) -> Set<Int64> {
+        Set(liveRuns.values.filter { $0.task == taskID }.compactMap(\.chat))
     }
 
     public func sections(matching query: String) -> [Section] {
@@ -116,20 +122,22 @@ public final class SidebarModel {
             reload()
             return
         }
+        // These come often and change no row.
+        if n.topic == "task.git" || n.topic.hasPrefix("workspace.clone.") { return }
         // A read under way may have seen the state before this event: read once more after it.
         if loading != nil { reloadAgain = true }
         switch n.topic {
         case "run.status":
             guard let p = try? n.decode(RunStatusPayload.self) else { return }
             if p.status == .running {
-                liveRuns[p.runId] = p.taskId
+                liveRuns[p.runId] = LiveRun(task: p.taskId, chat: p.chatId)
             } else {
                 liveRuns[p.runId] = nil
                 waiting.remove(p.runId)
             }
         case "permission.pending", "question.pending":
             guard let p = try? n.decode(RequestPayload.self) else { return }
-            liveRuns[p.runId] = p.taskId
+            liveRuns[p.runId] = LiveRun(task: p.taskId, chat: p.chatId ?? liveRuns[p.runId]?.chat)
             waiting.insert(p.runId)
         case "permission.resolved", "question.resolved":
             guard let p = try? n.decode(RequestPayload.self) else { return }
@@ -166,8 +174,8 @@ public final class SidebarModel {
     func apply(_ snapshot: Snapshot) {
         sections = snapshot.sections
         tasksByID = Dictionary(snapshot.tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        liveRuns = Dictionary(snapshot.running.map { ($0.id, $0.taskID) }, uniquingKeysWith: { first, _ in first })
-        waiting = Set(snapshot.running.filter { $0.pendingPermission == true }.map(\.id))
+        liveRuns = Dictionary(snapshot.running.map { ($0.id, LiveRun(task: $0.taskID, chat: $0.chatID)) }, uniquingKeysWith: { first, _ in first })
+        waiting = Set(snapshot.running.filter { $0.pendingPermission == true }.map(\.id)).union(snapshot.asking)
         hasLoaded = true
         error = nil
     }
@@ -176,6 +184,8 @@ public final class SidebarModel {
         var sections: [Section]
         var tasks: [TaskItem]
         var running: [RunSummary]
+        /// Runs that wait for an answer to a question.
+        var asking: Set<String> = []
 
         static func read(_ client: RPCClient) async throws -> Snapshot {
             struct InWorkspace: Encodable, Sendable { var workspaceId: Int64 }
@@ -193,7 +203,12 @@ public final class SidebarModel {
                 tasks += t
             }
             let running = try await client.list("run.list", ByStatus(status: "running"), of: RunSummary.self)
-            return Snapshot(sections: sections, tasks: tasks, running: running)
+            // Older daemons have no questions.
+            struct Questions: Decodable, Sendable { struct Entry: Decodable, Sendable { var runId: String }; var questions: [Entry]? }
+            let asking: Questions? = try? await client.call("run.pendingQuestions", NoParams())
+            return Snapshot(
+                sections: sections, tasks: tasks, running: running, asking: Set((asking?.questions ?? []).map(\.runId))
+            )
         }
     }
 }

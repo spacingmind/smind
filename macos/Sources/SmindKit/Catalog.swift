@@ -6,6 +6,8 @@ import Observation
 public struct Provider: Decodable, Identifiable, Equatable, Sendable {
     public var id: String
     public var label: String
+    /// The account kind its plan usage belongs to.
+    public var accountProvider: String?
     /// "claude-native", "codex-native" or "acp".
     public var runner: String?
     /// "hidden" when the endpoint cannot turn thinking off.

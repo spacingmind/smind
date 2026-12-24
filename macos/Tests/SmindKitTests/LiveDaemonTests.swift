@@ -351,7 +351,11 @@ struct LiveDaemonTests {
             let start = Start(taskId: task.id, chatId: try #require(app.chat.chatID), profileId: profile.ID)
             let _: Ignored = try await app.call("run.start", start)
             try await eventually("the question shows") { app.chat.liveRun?.pendingQuestions.isEmpty == false }
-            #expect(app.sidebar.activity(of: task.id) == .needsYou)
+            // The sidebar's event and the run's own stream come in either order.
+            try await eventually("the task needs the user") { app.sidebar.activity(of: task.id) == .needsYou }
+            app.sidebar.reload()
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(app.sidebar.activity(of: task.id) == .needsYou, "reading everything again keeps the mark")
             var run = try #require(app.chat.liveRun)
             var question = try #require(run.pendingQuestions.first)
             var form = QuestionForm(question.request)

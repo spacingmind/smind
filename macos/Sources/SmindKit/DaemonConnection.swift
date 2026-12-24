@@ -14,6 +14,26 @@ struct Backoff {
     mutating func reset() { attempt = 0 }
 }
 
+/// State read from the daemon: again after each (re)connect, and by its events in between.
+@MainActor
+public protocol DaemonModel: AnyObject {
+    func connected(_ client: RPCClient)
+    func disconnected()
+    func handle(_ n: DaemonNotification)
+    /// Drops what is tied to ids of the daemon this app leaves for another one.
+    func forgetDaemon()
+}
+
+extension DaemonModel {
+    public func handle(_ n: DaemonNotification) {}
+}
+
+extension SidebarModel: DaemonModel {}
+extension ChatModel: DaemonModel {}
+extension TerminalModel: DaemonModel {}
+extension GitModel: DaemonModel {}
+extension UsageModel: DaemonModel {}
+
 /// Keeps one connection to the daemon alive and tells the models when to read their state again.
 @MainActor
 @Observable
@@ -40,6 +60,9 @@ public final class DaemonConnection {
         "space.created", "space.deleted", "workspace.created", "workspace.deleted",
         "chat.created", "chat.updated", "chat.archived", "chat.queueUpdated",
         "run.status", "permission.pending", "permission.resolved", "question.pending", "question.resolved",
+        "provider.updated", "profile.created", "profile.updated", "profile.deleted", "config.updated", "plugin.updated",
+        // Asking for this one also makes the daemon look at git from time to time.
+        "task.git", "account.usage", "workspace.clone.progress", "workspace.clone.done", "workspace.clone.failed",
     ]
 
     /// A connection that stayed up this long starts the delays over when it drops.
