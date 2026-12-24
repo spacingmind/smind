@@ -22,6 +22,7 @@ struct FirstRunSheet: View {
                     Picker("How", selection: $way) { ForEach(ConnectionForm.Way.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
                     ConnectionForm(way: $way) { isConnected = true }
                 }
+                if choice == .here, action == "Install", app.localDaemon.isBundledUnreleased { UnreleasedWarning().font(.callout) }
                 if let error = app.localDaemon.error, choice == .here { ErrorText(error) }
             }
             HStack {

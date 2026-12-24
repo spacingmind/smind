@@ -115,18 +115,24 @@ struct UpdateDaemonSheet: View {
                     Label(running == 1 ? "One turn is running. It will be stopped." : "\(running) turns are running. They will be stopped.", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 }
-                if daemon.isBundledUnreleased {
-                    Label(
-                        "This is a build from a branch and not a release. It may change your sMind database so that the released sMind app can no longer open it. Make a copy of the .smind folder first if you use that app too.",
-                        systemImage: "exclamationmark.triangle.fill"
-                    )
-                    .foregroundStyle(.orange)
-                }
+                if daemon.isBundledUnreleased { UnreleasedWarning() }
                 Text("The daemon keeps running when you quit this app. The sMind desktop app uses the same one.").foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
         .task { await daemon.refresh() }
+    }
+}
+
+/// Shown wherever the user can install the daemon of such a build.
+struct UnreleasedWarning: View {
+    var body: some View {
+        Label(
+            "This is a build from a branch and not a release. Its daemon may change your sMind database so that the released sMind app can no longer open it. Make a copy of the .smind folder first if you use that app too.",
+            systemImage: "exclamationmark.triangle.fill"
+        )
+        .foregroundStyle(.orange)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
