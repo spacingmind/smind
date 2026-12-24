@@ -7,6 +7,15 @@ struct NewTaskSheet: View {
     @State private var workspaceID: Int64
     @State private var spaceID: Int64?
     @State private var title = ""
+    @State private var prompt = ""
+    @State private var profileID: Int64?
+    @State private var hosts: [HostTarget] = []
+    @State private var hostID: String?
+    @State private var projects: [RemoteProject]?
+    @State private var projectID: Int64?
+    @State private var provider = ""
+    @State private var model = ""
+    @State private var remoteError: String?
     @State private var usesWorktree = true
     @State private var start = Start.head
     @State private var branch: Branch?
@@ -32,11 +41,21 @@ struct NewTaskSheet: View {
         ActionSheet(
             title: parent.map { "New sub-task of “\($0.title)”" } ?? "New task", action: "Create Task", isEnabled: isComplete
         ) {
-            try await create(hasGit: hasGit)
+            if let parent, let host { try await create(on: host, under: parent) } else { try await create(hasGit: hasGit) }
             return true
         } content: {
             Form {
                 TextField("Title", text: $title).focused($isTitleFocused)
+                TextField("First message", text: $prompt, prompt: Text(host == nil ? "Optional" : "What the task should do"), axis: .vertical)
+                    .lineLimit(3...8)
+                if parent != nil, !hosts.isEmpty { hostPicker }
+                if let host { remoteFields(host) }
+                if host == nil, !app.chat.options.profiles.isEmpty {
+                    Picker("Profile", selection: $profileID) {
+                        Text("As last used").tag(Int64?.none)
+                        ForEach(app.chat.options.profiles.filter { $0.available != false }) { Text($0.name).tag(Optional($0.id)) }
+                    }
+                }
                 if parent == nil, app.sidebar.sections.count > 1 {
                     Picker("Workspace", selection: $workspaceID) {
                         ForEach(app.sidebar.sections) { Text($0.workspace.title).tag($0.id) }
@@ -48,13 +67,15 @@ struct NewTaskSheet: View {
                         issue = nil
                     }
                 }
-                if !spaces.isEmpty {
+                if host == nil, !spaces.isEmpty {
                     Picker("Space", selection: $spaceID) {
                         Text("No Space").tag(Int64?.none)
                         ForEach(spaces) { Text($0.title).tag(Optional($0.id)) }
                     }
                 }
-                if hasGit {
+                if host != nil {
+                    EmptyView()
+                } else if hasGit {
                     if usesWorktree {
                         if let parent { base(parent) } else { startPicker }
                     }
@@ -64,13 +85,64 @@ struct NewTaskSheet: View {
                     note("Runs directly in the workspace's folder.")
                 }
             }
-            if hasGit, usesWorktree, parent == nil { choice }
+            if hasGit, usesWorktree, parent == nil, host == nil { choice }
         }
         .onAppear { isTitleFocused = true }
+        .task { if parent != nil { hosts = await app.sidebar.hosts() } }
         .task(id: workspaceID) {
             branches = nil
             branches = try? await app.sidebar.branches(in: workspaceID)
         }
+    }
+
+    private var host: HostTarget? { hosts.first { $0.hostId == hostID } }
+
+    private var hostPicker: some View {
+        Picker("Runs on", selection: $hostID) {
+            Text("This Mac").tag(String?.none)
+            ForEach(hosts) { host in
+                Text(host.create ? host.alias : "\(host.alias) (\(host.reason ?? "cannot start tasks there"))")
+                    .tag(Optional(host.hostId))
+                    .selectionDisabled(!host.create)
+            }
+        }
+    }
+
+    /// Another computer starts the task at once, so it needs everything up front.
+    @ViewBuilder private func remoteFields(_ host: HostTarget) -> some View {
+        Picker("Project on \(host.alias)", selection: $projectID) {
+            Text(projects == nil ? "Loading…" : "Choose…").tag(Int64?.none)
+            ForEach(projects ?? []) { Text($0.name).tag(Optional($0.id)) }
+        }
+        .task(id: host.hostId) {
+            projects = nil
+            projectID = nil
+            remoteError = nil
+            do { projects = try await app.sidebar.projects(on: host) } catch { remoteError = error.localizedDescription }
+            if provider.isEmpty, let first = app.chat.options.provider ?? app.chat.options.providers.first { choose(first) }
+        }
+        if let remoteError { Text(remoteError).foregroundStyle(.red) }
+        Picker("Agent", selection: Binding(get: { provider }, set: { id in
+            if let found = app.chat.options.provider(id) { choose(found) }
+        })) {
+            ForEach(app.chat.options.providers) { Text($0.label).tag($0.id) }
+        }
+        TextField("Model", text: $model)
+        note("\(host.alias) runs it straight away under its own permission rules. It shows under this task, read-only.")
+    }
+
+    private func choose(_ new: Provider) {
+        provider = new.id
+        model = new.defaultModel ?? new.models?.first { $0.default == true }?.id ?? new.models?.first?.id ?? ""
+    }
+
+    private func create(on host: HostTarget, under parent: TaskItem) async throws {
+        guard let projectID else { return }
+        try await app.sidebar.create(RemoteTask(
+            host: host.hostId, workspaceId: projectID, provider: provider, model: model.trimmingCharacters(in: .whitespaces),
+            title: title.trimmingCharacters(in: .whitespacesAndNewlines), prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
+            parentTaskId: parent.id
+        ))
     }
 
     private func note(_ text: String) -> some View {
@@ -156,6 +228,10 @@ struct NewTaskSheet: View {
 
     private var isComplete: Bool {
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if host != nil {
+            return projectID != nil && !provider.isEmpty && !model.trimmingCharacters(in: .whitespaces).isEmpty
+                && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
         guard parent == nil, usesWorktree, app.sidebar.workspace(workspaceID)?.hasGit != false else { return true }
         return switch start {
         case .head: true
@@ -189,7 +265,13 @@ struct NewTaskSheet: View {
             }
         }
         let task = try await app.sidebar.create(new)
-        if start == .issue, parent == nil, let issue { app.chat.setDraft(issue.prompt, for: .task(task.id)) }
+        let message = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let origin = start == .issue && parent == nil ? issue?.prompt : nil
+        if !message.isEmpty {
+            app.chat.start([origin, message].compactMap { $0 }.joined(separator: "\n\n"), in: task.id, profileID: profileID)
+        } else if let origin {
+            app.chat.setDraft(origin, for: .task(task.id))
+        }
         app.selectedTaskID = task.id
     }
 }

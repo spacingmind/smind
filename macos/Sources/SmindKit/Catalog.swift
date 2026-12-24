@@ -261,6 +261,7 @@ public final class RunOptions {
     @ObservationIgnored public let memory: Memory
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var workspaceID: Int64?
+    @ObservationIgnored var onLoad: () -> Void = {}
 
     /// How many chats keep settings of their own.
     static let rememberedChats = 300
@@ -298,6 +299,7 @@ public final class RunOptions {
             self.policy = policy
             self.hasLoaded = self.hasLoaded || list != nil
             self.settle()
+            self.onLoad()
         }
     }
 

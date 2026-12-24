@@ -165,6 +165,43 @@ public struct StopTree: Decodable, Equatable, Sendable {
     public var failed: [TreeItem]?
 }
 
+/// Another computer of the user's that can run tasks.
+public struct HostTarget: Decodable, Identifiable, Equatable, Sendable {
+    public var hostId: String
+    public var alias: String
+    /// Whether this computer may start tasks there.
+    public var create: Bool
+    public var reason: String?
+    public var projectRoots: [String]?
+    public var id: String { hostId }
+}
+
+public struct RemoteProject: Decodable, Identifiable, Equatable, Sendable {
+    public var id: Int64
+    public var title: String?
+    public var repoUrl: String?
+    public var name: String { title.nonEmpty ?? repoUrl.nonEmpty ?? "Project \(id)" }
+}
+
+/// A sub-task that another computer starts at once.
+public struct RemoteTask: Encodable, Equatable, Sendable {
+    var op = "create"
+    public var host: String
+    public var workspaceId: Int64
+    public var provider, model, title, prompt: String
+    public var parentTaskId: Int64
+
+    public init(host: String, workspaceId: Int64, provider: String, model: String, title: String, prompt: String, parentTaskId: Int64) {
+        self.host = host
+        self.workspaceId = workspaceId
+        self.provider = provider
+        self.model = model
+        self.title = title
+        self.prompt = prompt
+        self.parentTaskId = parentTaskId
+    }
+}
+
 /// Actions on tasks. Each throws the daemon's own words, for the sheet that asked.
 extension SidebarModel {
     private struct InWorkspace: Encodable, Sendable { var workspaceId: Int64; var archived: Bool? }
@@ -221,6 +258,25 @@ extension SidebarModel {
         let task: TaskItem = try await daemon().call("task.create", params)
         add(task)
         return task
+    }
+
+    public func hosts() async -> [HostTarget] {
+        struct Reply: Decodable, Sendable { var hosts: [HostTarget]? }
+        // Off, or an older daemon: then there are none.
+        let reply: Reply? = try? await client?.call("remote.targets", NoParams())
+        return reply?.hosts ?? []
+    }
+
+    public func projects(on host: HostTarget) async throws -> [RemoteProject] {
+        struct Params: Encodable, Sendable { var host: String; var op = "workspaces" }
+        struct Reply: Decodable, Sendable { struct Inner: Decodable, Sendable { var workspaces: [RemoteProject]? }; var data: Inner? }
+        let reply: Reply = try await daemon().call("remote.read", Params(host: host.hostId))
+        return reply.data?.workspaces ?? []
+    }
+
+    public func create(_ task: RemoteTask) async throws {
+        try await daemon().send("remote.write", task)
+        reload()
     }
 
     public func archivePreview(of task: TaskItem) async throws -> ArchivePreview {

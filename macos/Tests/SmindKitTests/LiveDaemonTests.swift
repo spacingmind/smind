@@ -337,6 +337,20 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func aNewTaskStartsWithItsFirstMessage() async throws {
+        try await withApp { app, first in
+            app.chat.open(taskID: first.id)
+            try await eventually("the agents are known") { app.chat.options.hasLoaded && app.chat.chatID != nil }
+            app.chat.options.choose(provider: "fake", model: "")
+            let new = try await app.sidebar.create(NewTask(workspaceID: first.workspaceID, title: "Second"))
+            app.chat.start("begin", in: new.id)
+            app.chat.open(taskID: new.id)
+            try await eventually("it ran") { app.chat.runs.first?.prompt == "begin" && app.chat.runs.first?.status == .done }
+            #expect(app.chat.runs.first?.provider == "fake", "what was last used")
+            #expect(app.chat.draft(app.chat.draftKey) == "")
+        }
+    }
+
     @Test func aQuestionIsAnsweredOrDeclined() async throws {
         struct NewProfile: Encodable, Sendable {
             var name = "asker", provider = "asker", questions = "ask"

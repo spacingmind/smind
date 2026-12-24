@@ -83,6 +83,8 @@ public final class ChatModel {
     /// Files picked from the "@" list.
     private var mentions: [DraftKey: [String]] = [:]
     public let completer = Completer()
+    /// A new task's first message, sent as soon as its chat knows what to run with.
+    @ObservationIgnored private var opening: (taskID: Int64, profileID: Int64?)?
     /// Nil when the daemon takes no attachments.
     public private(set) var attachmentLimits: AttachmentLimits?
 
@@ -133,6 +135,20 @@ public final class ChatModel {
         if case .file(let path) = picked { mentions[key, default: []].append(path) }
         setDraft(edit.text, for: key)
         return key == draftKey ? edit : nil
+    }
+
+    /// Writes a new task's first message and sends it once its chat is open. Where no agent can run it stays a draft.
+    public func start(_ prompt: String, in taskID: Int64, profileID: Int64? = nil) {
+        setDraft(prompt, for: .task(taskID))
+        opening = (taskID, profileID)
+    }
+
+    private func sendOpening() {
+        guard let opening, opening.taskID == taskID, let chatID, options.hasLoaded else { return }
+        self.opening = nil
+        if let id = opening.profileID, let profile = options.profiles.first(where: { $0.id == id }) { options.choose(profile: profile) }
+        guard options.config != nil, !draft(.chat(chatID)).isEmpty else { return }
+        Task { await sendDraft() }
     }
 
     public func attachments(_ key: DraftKey?) -> [DraftAttachment] { key.flatMap { draftAttachments[$0] } ?? [] }
@@ -188,6 +204,7 @@ public final class ChatModel {
         drafts = [:]
         draftAttachments = [:]
         mentions = [:]
+        opening = nil
         options.forgetDaemon()
     }
 
@@ -215,6 +232,7 @@ public final class ChatModel {
 
     public func connected(_ client: RPCClient) {
         self.client = client
+        options.onLoad = { [weak self] in self?.sendOpening() }
         options.connected(client)
         completer.connected(client)
         load()
@@ -585,6 +603,7 @@ public final class ChatModel {
                 self.show(rows.filter { $0.chatID == chatID }, client)
                 self.refreshOptions()
                 self.isLoading = false
+                self.sendOpening()
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 self.isLoading = false
