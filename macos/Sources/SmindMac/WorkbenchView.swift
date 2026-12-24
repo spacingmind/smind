@@ -302,9 +302,19 @@ private struct TabButton: View {
         Button("Close") { app.closeTab(tab) }
         Button("Close Others") { for other in pane.tabs where other.id != tab.id { app.closeTab(other) } }
             .disabled(pane.tabs.count < 2)
+        let index = pane.tabs.firstIndex(of: tab) ?? 0
+        Button("Close to the Left") { for other in pane.tabs.prefix(index) { app.closeTab(other) } }.disabled(index == 0)
+        Button("Close to the Right") { for other in pane.tabs.dropFirst(index + 1) { app.closeTab(other) } }.disabled(index == pane.tabs.count - 1)
+        if let chat = app.chat.chats.first(where: { $0.id == tab.chatID }) {
+            Divider()
+            Button("Rename…") { app.chatSheet = .rename(chat) }
+            Button("Archive…") { app.chatSheet = .archive(chat) }.disabled(app.sidebar.runningChats(of: chat.taskID).contains(chat.id))
+        }
         if tab.kind != .chat {
             Divider()
+            Button("Move to the Left") { app.workbench.edit { $0.open(tab, beside: pane.id, at: .left) } }
             Button("Move to the Right") { app.workbench.edit { $0.open(tab, beside: pane.id, at: .right) } }
+            Button("Move Above") { app.workbench.edit { $0.open(tab, beside: pane.id, at: .top) } }
             Button("Move Below") { app.workbench.edit { $0.open(tab, beside: pane.id, at: .bottom) } }
             if pane.id != TaskLayout.mainPane { Button("Move to the Main Pane") { app.workbench.edit { $0.move(tab.id, to: TaskLayout.mainPane) } } }
         }

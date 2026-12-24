@@ -4,13 +4,12 @@ import SwiftUI
 struct ChatView: View {
     @Environment(AppModel.self) private var app
     @State private var isDropTarget = false
-    @State private var sheet: ChatSheet?
     @State private var query = ""
 
     var body: some View {
         let chat = app.chat
         VStack(spacing: 0) {
-            if !chat.chats.isEmpty { ChatBar(sheet: $sheet) }
+            if !chat.chats.isEmpty { ChatBar(sheet: Bindable(app).chatSheet) }
             if let task = app.selectedTask { SetupBanner(task: task) }
             if let compaction = chat.compaction { CompactionBanner(compaction: compaction) }
             if app.findsInChat { FindBar(query: $query) }
@@ -27,8 +26,7 @@ struct ChatView: View {
                     .allowsHitTesting(false)
             }
         }
-        .sheet(item: $sheet) { ChatSheetView(sheet: $0) }
-        .environment(\.askChat) { sheet = $0 }
+        .environment(\.askChat) { app.chatSheet = $0 }
         // An agent's text is untrusted: only web links may leave the app.
         .environment(\.openURL, OpenURLAction { url in
             ["http", "https"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded

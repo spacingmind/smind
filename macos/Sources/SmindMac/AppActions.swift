@@ -100,6 +100,7 @@ struct AppAction: Identifiable {
 
     private static let agent: [AppAction] = [
         AppAction(id: "composer.focus", title: "Write to the Agent", section: .agent, symbol: "character.cursor.ibeam", standard: Shortcut("l"), words: ["composer", "focus", "message"], isEnabled: hasTask) { $0.focusComposer() },
+        AppAction(id: "composer.quote", title: "Quote Selection in Message", section: .agent, symbol: "text.quote", standard: Shortcut("l", [.command, .shift]), words: ["add to chat", "send selection"], isEnabled: hasTask) { $0.quoteSelection() },
         AppAction(id: "run.stop", title: "Stop the Running Turn", section: .agent, symbol: "stop.circle", standard: Shortcut("."), words: ["interrupt", "cancel"], isEnabled: { $0.chat.liveRun != nil }) { app in
             if let run = app.chat.liveRun { Task { await app.chat.stop(run) } }
         },
@@ -201,6 +202,22 @@ extension AppModel {
     func focusComposer() {
         if let chatID = chat.chatID, workbench.layout.main.activeTab?.kind != .chat { workbench.show(chat: chatID) }
         promptField.focus()
+    }
+
+    /// Whatever text is selected, wherever it is: the view that has it copies it, and the clipboard gets back what it had.
+    func quoteSelection() {
+        let board = NSPasteboard.general, before = board.changeCount
+        let kept = (board.pasteboardItems ?? []).map { item in
+            let copy = NSPasteboardItem()
+            for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
+            return copy
+        }
+        NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+        guard board.changeCount != before, let text = board.string(forType: .string) else { return NSSound.beep() }
+        board.clearContents()
+        board.writeObjects(kept)
+        send(toChat: text, about: "")
+        focusComposer()
     }
 
     // MARK: - Back and forward

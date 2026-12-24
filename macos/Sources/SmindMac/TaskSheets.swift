@@ -1,3 +1,4 @@
+import AppKit
 import SmindKit
 import SwiftUI
 
@@ -87,6 +88,9 @@ struct TaskMenu: View {
         }
         if task.setupStatus.nonEmpty != nil { Button("Setup Output…") { app.sheet = .setup(task) } }
         if task.parentID == nil { Button("Budget…") { app.sheet = .budget(task) } }
+        Divider()
+        Button("Copy Link") { if let url = DeepLink(taskID: task.id, workspaceID: task.workspaceID).url { NSPasteboard.general.copy(url.absoluteString) } }
+        if let branch = task.branch.nonEmpty { Button("Copy Branch Name") { NSPasteboard.general.copy(branch) } }
         Divider()
         Button("Stop All in Tree…") { app.sheet = .stopTree(task) }
         Button("Archive Finished Sub-tasks…") { app.sheet = .archiveFinished(task) }.disabled(!hasSubtasks)

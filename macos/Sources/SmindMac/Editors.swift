@@ -42,6 +42,15 @@ extension AppModel {
             NSWorkspace.shared.activateFileViewerSelecting([try OpenWith.url(path, in: root)])
         }
     }
+
+    /// A workspace's own folder.
+    func open(folder: String, in editor: Editor) {
+        perform { _ = try await NSWorkspace.shared.open([OpenWith.url("", in: folder)], withApplicationAt: editor.url, configuration: .init()) }
+    }
+
+    func revealInFinder(folder: String) {
+        perform { NSWorkspace.shared.activateFileViewerSelecting([try OpenWith.url("", in: folder)]) }
+    }
 }
 
 /// "Open in" for a file, or for the whole worktree.

@@ -40,6 +40,7 @@ final class AppModel {
             guard selectedTaskID != oldValue else { return }
             if isMain { UserDefaults.standard.set(selectedTaskID, forKey: Keys.selectedTask) }
             if let selectedTaskID { visits.visit(selectedTaskID) }
+            chatSheet = nil
             hub.focusChanged()
             openSelection()
         }
@@ -62,6 +63,8 @@ final class AppModel {
             if sheet != nil { window?.makeKeyAndOrderFront(nil) }
         }
     }
+    /// The chat sheet on screen, which is about the open task.
+    var chatSheet: ChatSheet?
     /// Why an action without a sheet of its own failed.
     var alert: String?
 

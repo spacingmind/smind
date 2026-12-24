@@ -1,3 +1,4 @@
+import AppKit
 import SmindKit
 import SwiftUI
 
@@ -42,6 +43,8 @@ struct RunView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .onHover { isHovered = $0 }
+        // Beside its text, which has the system's menu.
+        .contextMenu { if !run.isRunning { TurnMenu(run: run) } else { Button("Copy Prompt") { NSPasteboard.general.copy(run.prompt) } } }
     }
 
     @ViewBuilder private var footer: some View {

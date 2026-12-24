@@ -153,6 +153,25 @@ struct TurnActions: View {
     }
 }
 
+/// The same with words, for a right click.
+struct TurnMenu: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.askChat) private var ask
+    let run: RunEntry
+
+    var body: some View {
+        Button("Copy Prompt") { NSPasteboard.general.copy(run.prompt) }
+        if !run.reply.isEmpty {
+            Button("Copy Reply") { NSPasteboard.general.copy(run.reply) }
+            Button("Quote Reply in Message") { app.send(toChat: run.reply, about: "") }
+        }
+        Divider()
+        if run.status == .done { Button("Fork from Here…") { ask(.fork(run)) } }
+        Button("Edit and Retry…") { ask(.retry(run)) }
+        if app.selectedTask?.hasGit == true { Button("Undo File Changes…") { ask(.undo(run)) } }
+    }
+}
+
 extension EnvironmentValues {
     /// Opens a chat sheet.
     @Entry var askChat: @MainActor (ChatSheet) -> Void = { _ in }

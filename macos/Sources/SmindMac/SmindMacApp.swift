@@ -101,7 +101,10 @@ private struct AppCommands: Commands {
             Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
         }
-        CommandGroup(after: .textEditing) { item("pane.find") }
+        CommandGroup(after: .textEditing) {
+            item("pane.find")
+            item("composer.quote")
+        }
         CommandGroup(replacing: .sidebar) {
             item("palette.open")
             Divider()

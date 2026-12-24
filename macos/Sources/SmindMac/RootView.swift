@@ -41,6 +41,7 @@ struct WindowParts: ViewModifier {
             .background(WindowReader { app.window = $0 })
             .modifier(FinderOverlay())
             .sheet(item: $app.sheet) { TaskSheetView(sheet: $0) }
+            .sheet(item: $app.chatSheet) { ChatSheetView(sheet: $0) }
             .sheet(isPresented: $app.showsShortcuts) { ShortcutSheet() }
             .alert("That did not work", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } })) {
                 Button("OK") {}

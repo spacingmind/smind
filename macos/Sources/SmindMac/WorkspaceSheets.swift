@@ -1,3 +1,4 @@
+import AppKit
 import SmindKit
 import SwiftUI
 
@@ -11,6 +12,12 @@ struct WorkspaceMenu: View {
         Button("New Space…") { app.sheet = .newSpace(workspace) }
         Button("Archived Tasks…") { app.sheet = .archived(workspace) }
         Divider()
+        if app.isDaemonHere, !workspace.path.isEmpty {
+            ForEach(Editor.installed) { editor in Button("Open in \(editor.name)") { app.open(folder: workspace.path, in: editor) } }
+            Button("Reveal in Finder") { app.revealInFinder(folder: workspace.path) }
+            Button("Copy Path") { NSPasteboard.general.copy(workspace.path) }
+            Divider()
+        }
         Button("Workspace Settings…") { app.sheet = .workspace(workspace) }
         Button("Check Readiness…") { app.sheet = .readiness(workspace) }
         Divider()
