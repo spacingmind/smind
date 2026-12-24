@@ -57,7 +57,10 @@ public final class ChatModel {
     public private(set) var runs: [RunEntry] = []
     public private(set) var hasEarlierRuns = false
     public private(set) var isLoading = false
+    /// In the order they will start.
     public private(set) var queued: [QueueItem] = []
+    /// Queued prompts the daemon gave up on while this chat was open.
+    public private(set) var unsent: [QueueItem] = []
     /// What the next prompt starts with.
     public let options: RunOptions
     public private(set) var error: String?
@@ -96,10 +99,10 @@ public final class ChatModel {
 
     /// Sends the open chat's draft and clears it. It stays until the daemon has accepted it, and so does anything
     /// typed meanwhile.
-    public func sendDraft() async {
+    public func sendDraft(_ delivery: Delivery = .queue) async {
         let key = draftKey
         let prompt = draft(key)
-        if await send(prompt), draft(key) == prompt { setDraft("", for: key) }
+        if await send(prompt, delivery), draft(key) == prompt { setDraft("", for: key) }
     }
 
     /// Forgets what is tied to ids of the daemon this app leaves for another one.
@@ -153,15 +156,28 @@ public final class ChatModel {
 
     // MARK: - Actions
 
-    /// Sends a prompt. While a run is live the daemon queues it. Returns false when it was not accepted, so the
-    /// composer can keep the text.
-    public func send(_ prompt: String) async -> Bool {
+    /// What happens to a prompt while a turn is running.
+    public enum Delivery: String, Encodable, Sendable {
+        case queue
+        /// Stops the turn and starts this one.
+        case interrupt
+        /// Goes into the running turn, where the agent can take it.
+        case steer
+    }
+
+    public var canSteer: Bool {
+        guard let liveRun else { return false }
+        return options.provider(liveRun.provider)?.supportsSteer == true
+    }
+
+    /// Returns false when the prompt was not accepted, so the composer can keep the text.
+    public func send(_ prompt: String, _ delivery: Delivery = .queue) async -> Bool {
         struct Params: Encodable, Sendable {
             var taskId: Int64
             var chatId: Int64
             var provider: String
             var prompt: String
-            var whenBusy = "queue"
+            var whenBusy: Delivery
             var permissionMode: String?
             var autoAccept: Bool?
             var thinkingLevel: String?
@@ -182,7 +198,7 @@ public final class ChatModel {
         func unlessEmpty(_ text: String) -> String? { text.isEmpty ? nil : text }
         let switches = options.switchesProvider
         let params = Params(
-            taskId: taskID, chatId: chatID, provider: config.provider, prompt: text,
+            taskId: taskID, chatId: chatID, provider: config.provider, prompt: text, whenBusy: delivery,
             permissionMode: unlessEmpty(config.permissionMode), autoAccept: config.autoAccept ? true : nil,
             thinkingLevel: unlessEmpty(config.thinkingLevel), model: unlessEmpty(config.model),
             // Without an id the daemon keeps the chat's earlier profile, which is right for one changed by hand. 0 says
@@ -203,6 +219,31 @@ public final class ChatModel {
             return false
         }
     }
+
+    /// Takes a prompt out of the queue. False when it was too late, since it just started.
+    @discardableResult
+    public func cancel(_ item: QueueItem) async -> Bool {
+        struct Params: Encodable, Sendable { var itemId: Int64 }
+        guard let client else { return false }
+        do {
+            try await client.send("chat.queueCancel", Params(itemId: item.id))
+            queued.removeAll { $0.id == item.id }
+            return true
+        } catch {
+            load()
+            return false
+        }
+    }
+
+    /// Puts a queued prompt back into the composer, after anything already there.
+    public func edit(_ item: QueueItem) async {
+        let key = draftKey
+        guard await cancel(item) else { return }
+        let old = draft(key)
+        setDraft(old.isEmpty ? item.prompt : old + "\n" + item.prompt, for: key)
+    }
+
+    public func dismiss(_ item: QueueItem) { unsent.removeAll { $0.id == item.id } }
 
     public func stop(_ run: RunEntry) async {
         struct Params: Encodable, Sendable { var runId: String }
@@ -335,7 +376,7 @@ public final class ChatModel {
             }
         case "chat.queueUpdated":
             guard let p = try? n.decode(QueuePayload.self), p.chatId == chatID else { return }
-            queued = (p.items ?? []).filter { $0.status == "queued" }
+            show(queue: p.items ?? [])
         case "chat.created", "chat.updated", "chat.archived":
             guard let p = try? n.decode(ChatPayload.self), p.chat.taskID == taskID else { return }
             if p.chat.archivedAt != nil {
@@ -365,6 +406,7 @@ public final class ChatModel {
         cancelStreams()
         runs = []
         queued = []
+        unsent = []
         hasEarlierRuns = false
         visibleRuns = Self.pageSize
         error = nil
@@ -414,7 +456,7 @@ public final class ChatModel {
                 async let queueRows: QueueList = client.call("chat.queueList", OfChat(chatId: chatID))
                 let (rows, queue) = try await (runRows, queueRows)
                 guard !Task.isCancelled else { return }
-                self.queued = (queue.items ?? []).filter { $0.status == "queued" }
+                self.show(queue: queue.items ?? [])
                 self.show(rows.filter { $0.chatID == chatID }, client)
                 self.refreshOptions()
                 self.isLoading = false
@@ -424,6 +466,13 @@ public final class ChatModel {
                 self.error = error.localizedDescription
             }
         }
+    }
+
+    /// The daemon sends every item the chat ever queued.
+    private func show(queue items: [QueueItem]) {
+        let known = Set(queued.map(\.id))
+        unsent += items.filter { $0.status == "cancelled" && $0.cancelKind == "auto" && known.contains($0.id) }
+        queued = items.filter { $0.status == "queued" }.sorted { ($1.priority ?? 0, $0.id) < ($0.priority ?? 0, $1.id) }
     }
 
     private func show(_ rows: [RunSummary], _ client: RPCClient) {

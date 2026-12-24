@@ -20,7 +20,7 @@ public struct NoParams: Codable, Sendable {
 }
 
 /// Decodes any object (or null) and ignores it, for calls whose result carries nothing.
-public struct Ignored: Decodable, Sendable {
+public struct Ignored: Decodable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {}
 }
 

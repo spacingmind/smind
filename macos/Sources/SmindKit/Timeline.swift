@@ -112,7 +112,8 @@ struct Timeline: Equatable, Sendable {
         case "tool_call": mergeTool(event)
         case "raw": applyRaw(event)
         case "user_steer":
-            append(.note(event.steerState == "queued" ? "You steered: queued instead" : "You steered"))
+            let what = event.text.flatMap { $0.isEmpty ? nil : ": " + $0 } ?? ""
+            append(.note((event.steerState == "queued" ? "Queued instead of steering" : "You steered") + what))
         case "permission_request":
             guard let id = event.requestId else { return }
             let options = event.options ?? []

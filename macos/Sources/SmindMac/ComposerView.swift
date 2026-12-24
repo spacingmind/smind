@@ -21,13 +21,17 @@ struct ComposerView: View {
                 }
                 .font(.callout)
             }
-            ForEach(chat.queued) { item in
-                Label(item.prompt, systemImage: "clock")
-                    .lineLimit(1)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .help("Queued: starts when the current turn ends")
+            ForEach(chat.unsent) { item in
+                HStack(alignment: .firstTextBaseline) {
+                    Label("Not sent: \(item.prompt)", systemImage: "exclamationmark.triangle")
+                        .lineLimit(1)
+                    if let reason = item.cancelReason { Text(reason).foregroundStyle(.secondary) }
+                    Spacer()
+                    Button("Dismiss") { chat.dismiss(item) }.buttonStyle(.link)
+                }
+                .font(.callout)
             }
+            ForEach(chat.queued) { QueuedRow(chat: chat, item: $0) }
             VStack(alignment: .leading, spacing: 10) {
                 // Return sends and Option-Return starts a new line, as in other Mac chat apps. An input method that is
                 // still composing (Vietnamese Telex, for one) keeps Return for itself.
@@ -35,11 +39,20 @@ struct ComposerView: View {
                     .textFieldStyle(.plain)
                     .lineLimit(1...10)
                     .focused($isFocused)
-                    .onSubmit(send)
+                    .onSubmit { send() }
                 HStack(spacing: 8) {
                     RunOptionsBar(chat: chat)
                     Spacer(minLength: 0)
                     if let run = chat.liveRun {
+                        if canSend {
+                            if chat.canSteer {
+                                Button("Steer") { send(.steer) }
+                                    .help("Add this to the running turn")
+                            }
+                            Button("Send Now") { send(.interrupt) }
+                                .keyboardShortcut(.return, modifiers: .command)
+                                .help("Stop the running turn and send this (⌘Return)")
+                        }
                         Button { Task { await chat.stop(run) } } label: {
                             Image(systemName: "stop.circle.fill").imageScale(.large)
                         }
@@ -47,11 +60,11 @@ struct ComposerView: View {
                         .help("Stop the current turn")
                         .accessibilityLabel("Stop")
                     }
-                    Button(action: send) { Image(systemName: "arrow.up.circle.fill").imageScale(.large) }
+                    Button { send() } label: { Image(systemName: "arrow.up.circle.fill").imageScale(.large) }
                         .buttonStyle(.plain)
                         .foregroundStyle(canSend ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                         .disabled(!canSend)
-                        .help("Send")
+                        .help(chat.liveRun == nil ? "Send" : "Send when the running turn ends")
                         .accessibilityLabel("Send")
                 }
             }
@@ -74,8 +87,36 @@ struct ComposerView: View {
             && !chat.isSending && chat.chatID != nil && chat.options.config != nil
     }
 
-    private func send() {
+    private func send(_ delivery: ChatModel.Delivery = .queue) {
         guard canSend else { return }
-        Task { await app.chat.sendDraft() }
+        Task { await app.chat.sendDraft(delivery) }
+    }
+}
+
+private struct QueuedRow: View {
+    let chat: ChatModel
+    let item: QueueItem
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Label(item.isChildUpdate ? "Child updates" : item.prompt, systemImage: "clock")
+                    .lineLimit(1)
+                    .help(item.isChildUpdate ? "News from child tasks" : item.prompt)
+                if let note = item.note { Text(note).font(.caption) }
+            }
+            .foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            if !item.isChildUpdate {
+                Button("Edit", systemImage: "pencil") { Task { await chat.edit(item) } }
+                    .labelStyle(.iconOnly)
+                    .help("Take it back into the message field")
+            }
+            Button("Cancel", systemImage: "xmark") { Task { await chat.cancel(item) } }
+                .labelStyle(.iconOnly)
+                .help("Remove it from the queue")
+        }
+        .buttonStyle(.borderless)
+        .font(.callout)
     }
 }

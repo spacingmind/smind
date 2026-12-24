@@ -179,6 +179,33 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func aQueuedPromptCanBeTakenBackOrGoFirst() async throws {
+        try await withApp { app, task in
+            app.chat.open(taskID: task.id)
+            try await eventually("the chat opens") { app.chat.chatID != nil }
+            app.chat.options.choose(provider: "fake", model: "")
+            try app.script("hang", for: task)
+            #expect(await app.chat.send("first"))
+            try await eventually("it runs") { app.chat.liveRun?.items.isEmpty == false }
+            #expect(await app.chat.send("second"))
+            #expect(await app.chat.send("third"))
+            try await eventually("two wait") { app.chat.queued.map(\.prompt) == ["second", "third"] }
+            app.chat.setDraft("typed", for: app.chat.draftKey)
+            await app.chat.edit(try #require(app.chat.queued.first))
+            #expect(app.chat.draft(app.chat.draftKey) == "typed\nsecond")
+            await app.chat.cancel(try #require(app.chat.queued.first))
+            try await eventually("none waits") { app.chat.queued.isEmpty }
+            #expect(app.chat.unsent.isEmpty, "the user's own cancel is no news")
+
+            app.chat.setDraft("now", for: app.chat.draftKey)
+            await app.chat.sendDraft(.interrupt)
+            try await eventually("the running turn gives way") {
+                app.chat.runs.first?.isRunning == false && app.chat.liveRun?.prompt == "now"
+            }
+            await app.chat.stop(try #require(app.chat.liveRun))
+        }
+    }
+
     @Test func aQuestionIsAnsweredOrDeclined() async throws {
         struct NewProfile: Encodable, Sendable {
             var name = "asker", provider = "asker", questions = "ask"

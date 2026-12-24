@@ -99,12 +99,39 @@ struct TerminalSession: Decodable, Identifiable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey { case id = "ID", status = "Status" }
 }
 
+/// A prompt the daemon starts when the chat is free.
 public struct QueueItem: Decodable, Identifiable, Equatable, Sendable {
     public var id: Int64
     public var prompt: String
     public var status: String
+    public var source: String?
+    public var priority: Int?
+    public var cancelReason: String?
+    /// "auto" when the daemon gave up on it, rather than the user.
+    public var cancelKind: String?
+    public var notBefore: Date?
+    public var heldFor: Ignored?
+    public var waitingFor: WaitingFor?
 
-    enum CodingKeys: String, CodingKey { case id = "ID", prompt = "Prompt", status = "Status" }
+    public struct WaitingFor: Decodable, Equatable, Sendable { public var title: String }
+
+    enum CodingKeys: String, CodingKey {
+        case id = "ID", prompt = "Prompt", status = "Status", source = "Source", priority = "Priority"
+        case cancelReason = "CancelReason", cancelKind = "CancelKind", notBefore = "NotBefore", heldFor, waitingFor
+    }
+
+    /// The daemon's own summary of news from child tasks, not something the user wrote.
+    public var isChildUpdate: Bool { source == "child_event" }
+
+    /// Why it does not simply wait for the current turn.
+    public var note: String? {
+        if heldFor != nil {
+            return "On hold: the last turn was interrupted and may have changed things. Send a message to go on, or remove this one."
+        }
+        if let waitingFor { return "Waiting for \(waitingFor.title), which is using this folder." }
+        if let notBefore, notBefore > .now { return "Starts at \(notBefore.formatted(date: .omitted, time: .shortened))." }
+        return nil
+    }
 }
 
 struct QueueList: Decodable, Sendable { var items: [QueueItem]? }
