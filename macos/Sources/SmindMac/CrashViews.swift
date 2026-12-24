@@ -57,7 +57,7 @@ struct CrashSettings: View {
 
     var body: some View {
         let crashes = app.hub.crashes
-        Section("Crash Reports") {
+        Section {
             Toggle(isOn: $isOn) {
                 Text("Keep a short report when this app crashes")
                 Text("On this Mac only. Nothing is sent. It says where in the code it happened, without any text of yours.")
@@ -67,12 +67,14 @@ struct CrashSettings: View {
                 Button("Delete All…") { asks = true }
             }
             .disabled(crashes.count == 0)
-        }
-        .onAppear { crashes.recount() }
-        .confirmationDialog("Delete the crash reports of this app?", isPresented: $asks) {
-            Button("Delete All", role: .destructive) { crashes.deleteAll() }
-        } message: {
-            Text("The reports that macOS and the daemon keep stay.")
+        } header: {
+            Text("Crash Reports")
+                .onAppear { crashes.recount() }
+                .confirmationDialog("Delete the crash reports of this app?", isPresented: $asks) {
+                    Button("Delete All", role: .destructive) { crashes.deleteAll() }
+                } message: {
+                    Text("The reports that macOS and the daemon keep stay.")
+                }
         }
     }
 }

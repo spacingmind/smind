@@ -401,16 +401,16 @@ struct WorkflowSection: View {
             ErrorText(doing.errors["start"] ?? doing.errors["list"])
         } header: {
             Text("Workflows")
+                .task(id: "\(chosen ?? 0) \(app.hub.changes.count(["workflow."]))") {
+                    // Those of another project go at once. The same ones stay while they are read again, and so does what is typed beside them.
+                    if listed != chosen { (workflows, listed, inputs) = (nil, chosen, [:]) }
+                    guard let chosen else { return }
+                    if let now = await doing.read("list", { try await Workflows(source.client).list(in: chosen) }) { workflows = now }
+                }
         } footer: {
             Text("A workflow runs its steps one after another on one task.").foregroundStyle(.secondary)
         }
-        .task(id: "\(chosen ?? 0) \(app.hub.changes.count(["workflow."]))") {
-            // Those of another project go at once. The same ones stay while they are read again, and so does what is typed beside them.
-            if listed != chosen { (workflows, listed, inputs) = (nil, chosen, [:]) }
-            guard let chosen else { return }
-            if let now = await doing.read("list", { try await Workflows(source.client).list(in: chosen) }) { workflows = now }
-        }
-        Section("Workflow Runs") {
+        Section {
             ForEach(runs) { run in
                 DisclosureGroup(isExpanded: Binding { open.contains(run.id) } set: { if $0 { open.insert(run.id) } else { open.remove(run.id) } }) {
                     WorkflowSteps(run: run, source: source)
@@ -418,10 +418,12 @@ struct WorkflowSection: View {
             }
             if runs.isEmpty { Text("None yet.").foregroundStyle(.secondary) }
             ErrorText(doing.errors["run"])
+        } header: {
+            Text("Workflow Runs")
+                .confirmationDialog(stopping.map { "Stop \($0.name)?" } ?? "", isPresented: Binding { stopping != nil } set: { if !$0 { stopping = nil } }, presenting: stopping) { run in
+                    Button("Stop", role: .destructive) { act("run") { try await Workflows(source.client).stop(run.id) } }
+                } message: { _ in Text("The step that runs now stops. You can go on from it later.") }
         }
-        .confirmationDialog(stopping.map { "Stop \($0.name)?" } ?? "", isPresented: Binding { stopping != nil } set: { if !$0 { stopping = nil } }, presenting: stopping) { run in
-            Button("Stop", role: .destructive) { act("run") { try await Workflows(source.client).stop(run.id) } }
-        } message: { _ in Text("The step that runs now stops. You can go on from it later.") }
     }
 
     private func row(_ run: WorkflowRun) -> some View {

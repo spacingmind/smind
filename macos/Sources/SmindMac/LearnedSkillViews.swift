@@ -376,22 +376,24 @@ struct ProbeSection: View {
                 Button("Stop") { act("stop") { try await LearnedSkills(source.client).cancelProbe(proposal) } }.disabled(doing.isBusy)
                 ErrorText(doing.errors["stop"])
             } else { start }
-        } header: { Text("Try It") } footer: {
-            Text("This runs what it was learned from once more, with and without it. It costs money, and it says only whether the skill helps there. The decision stays yours.").foregroundStyle(.secondary)
-        }
-        .task(id: "\(isQuick) \(isRunning)") {
-            guard !isRunning else {
-                // The daemon does not announce every step.
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(5))
-                    if !Task.isCancelled { source.reload() }
+        } header: {
+            Text("Try It")
+                .task(id: "\(isQuick) \(isRunning)") {
+                    guard !isRunning else {
+                        // The daemon does not announce every step.
+                        while !Task.isCancelled {
+                            try? await Task.sleep(for: .seconds(5))
+                            if !Task.isCancelled { source.reload() }
+                        }
+                        return
+                    }
+                    do {
+                        let value = try await LearnedSkills(source.client).estimate(proposal, quick: isQuick)
+                        if !Task.isCancelled { (estimate, error) = ((isQuick, value), nil) }
+                    } catch { if !Task.isCancelled { (estimate, self.error) = (nil, error.localizedDescription) } }
                 }
-                return
-            }
-            do {
-                let value = try await LearnedSkills(source.client).estimate(proposal, quick: isQuick)
-                if !Task.isCancelled { (estimate, error) = ((isQuick, value), nil) }
-            } catch { if !Task.isCancelled { (estimate, self.error) = (nil, error.localizedDescription) } }
+        } footer: {
+            Text("This runs what it was learned from once more, with and without it. It costs money, and it says only whether the skill helps there. The decision stays yours.").foregroundStyle(.secondary)
         }
     }
 

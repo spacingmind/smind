@@ -75,14 +75,14 @@ struct ScratchSettings: View {
             }
         } header: {
             Text("Scratch Space")
+                .task(id: app.connection.phase == .connected) { await care.readScratch() }
+                .confirmationDialog("Delete the scratch files of closed tasks?", isPresented: $asks) {
+                    Button("Delete", role: .destructive) { Task { await care.cleanScratch() } }
+                } message: {
+                    Text("They are gone for good. Worktrees, chats and branches are not touched.")
+                }
         } footer: {
             Text("Temporary files that agents write for a task, outside of its worktree.").foregroundStyle(.secondary)
-        }
-        .task(id: app.connection.phase == .connected) { await care.readScratch() }
-        .confirmationDialog("Delete the scratch files of closed tasks?", isPresented: $asks) {
-            Button("Delete", role: .destructive) { Task { await care.cleanScratch() } }
-        } message: {
-            Text("They are gone for good. Worktrees, chats and branches are not touched.")
         }
     }
 }
@@ -112,10 +112,10 @@ struct PushSettings: View {
             if let error = care.errors[.push] { ErrorText(error) }
         } header: {
             Text("Phones")
+                .task(id: app.connection.phase == .connected) { await care.readDevices() }
         } footer: {
             Text("The daemon tells your paired phones when a task finishes or needs you.").foregroundStyle(.secondary)
         }
-        .task(id: app.connection.phase == .connected) { await care.readDevices() }
     }
 }
 
