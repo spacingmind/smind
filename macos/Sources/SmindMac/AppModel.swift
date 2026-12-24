@@ -62,7 +62,12 @@ final class AppModel {
     var findsInChat = false
 
     /// The task sheet on screen.
-    var sheet: TaskSheet?
+    var sheet: TaskSheet? {
+        didSet {
+            // It opens in the main window, which the settings window may cover.
+            if sheet != nil { NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true }?.makeKeyAndOrderFront(nil) }
+        }
+    }
     /// Why an action without a sheet of its own failed.
     var alert: String?
 
@@ -185,13 +190,13 @@ final class AppModel {
     }
 
     /// Asks once about every unsaved file before the app quits. True when it may.
-    func mayQuit() -> Bool {
+    func mayQuit(_ anyway: String = "Quit without Saving") -> Bool {
         let files = documents.unsaved
         guard !files.isEmpty else { return true }
         let box = NSAlert()
         box.messageText = files.count == 1 ? "\(files[0].name) has unsaved changes." : "\(files.count) files have unsaved changes."
         box.informativeText = files.prefix(8).map(\.path).joined(separator: "\n")
-        for title in ["Go Back", "Quit without Saving"] { box.addButton(withTitle: title) }
+        for title in ["Go Back", anyway] { box.addButton(withTitle: title) }
         return box.runModal() == .alertSecondButtonReturn
     }
 
@@ -350,7 +355,7 @@ final class AppModel {
     /// Leaves one daemon for another. Everything that is tied to the old one's ids goes.
     func connect(to new: SavedConnection, session: String? = nil) {
         // Edits belong to files of the daemon that is left.
-        if new.id != connections.selectedID, !mayQuit() { return }
+        if new.id != connections.selectedID, !mayQuit("Switch without Saving") { return }
         connections.add(new)
         if new.id != connections.selectedID {
             selectedTaskID = nil
