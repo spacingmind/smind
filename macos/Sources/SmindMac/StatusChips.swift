@@ -10,7 +10,7 @@ struct StatusChips: View {
         let other = otherRunningChat
         let task = app.selectedTask
         let budget = task.flatMap(Budget.init)
-        if chat.liveRun != nil || other != nil || git?.hasChanges == true || git?.pr != nil || git?.hasConflicts == true || budget != nil {
+        if chat.liveRun != nil || other != nil || git?.hasChanges == true || git?.pr != nil || git?.hasConflicts == true || budget != nil || !app.family.validations.isEmpty {
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     if let run = chat.liveRun { working(run) }
@@ -21,6 +21,7 @@ struct StatusChips: View {
                         .help("Another chat is running in this worktree")
                     }
                     if let git { gitChips(git) }
+                    ValidationChip()
                     if let budget, let task {
                         Button { app.sheet = .budget(task) } label: {
                             Chip(symbol: "dollarsign.circle", text: budget.text, color: budget.isOver ? .red : budget.isNear ? .orange : nil)

@@ -55,6 +55,7 @@ private struct AgentRow: View {
             HStack(spacing: 6) {
                 Text(node.name).fontWeight(.medium).lineLimit(2)
                 Spacer(minLength: 4)
+                if node.id == app.family.taskID, let newest = app.family.validations.first { Pill(text: newest.label, symbol: "checkmark.seal", tone: newest.tone) }
                 Pill(text: node.state, tone: node.tone)
             }
             let about = [node.tier, run?.profileID.flatMap { id in app.chat.options.profiles.first { $0.id == id }?.name }, run?.usage?.model.nonEmpty ?? run?.model.nonEmpty]

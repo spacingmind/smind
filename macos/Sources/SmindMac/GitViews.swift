@@ -315,6 +315,7 @@ struct PullRequestPanel: View {
                     VStack(alignment: .leading, spacing: 18) {
                         head(details, page)
                         checks(details)
+                        if !app.family.validations.isEmpty { ValidationList() }
                         reviews(details)
                         threads(details)
                     }

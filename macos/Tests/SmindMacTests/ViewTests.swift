@@ -244,6 +244,10 @@ struct ViewTests {
             """.utf8)), open: {}))),
             ("issue", AnyView(IssueSheet(number: 7, workspaceID: 1))),
             ("related", AnyView(RelatedBar())),
+            ("a validation", AnyView(ValidationCard(validation: try decoder.decode(Validation.self, from: Data("""
+            {"id":1,"taskId":1,"commitSha":"abcdef0123","status":"fail","verdict":{"status":"fail","summary":"s"},"notReadyReason":"r","validatorTaskId":3,"evidenceDir":"/tmp"}
+            """.utf8)), head: "1234567"))),
+            ("validations", AnyView(ValidationList())),
             ("agents panel", AnyView(AgentsPanel(task: task))),
             ("work rail", AnyView(VStack { WorkRail(); SpawnedBy(task: TaskItem(id: 2, workspaceID: 1, spaceID: nil, parentID: 1, title: "c", status: "created")) })),
             ("news of children", AnyView(ChildUpdateView(prompt: "- task #2 \"c\" run r: done\n<child-response task=\"2\">x</child-response>"))),
