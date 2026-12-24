@@ -16,6 +16,8 @@ struct LiveDaemonTests {
         let shells = Shells()
         let workbench: Workbench
         let projects = ProjectAdder()
+        let worktree = Worktree()
+        let documents = Documents()
         let screen = RecordingScreen()
 
         init(_ daemon: LiveDaemon) {
@@ -24,7 +26,7 @@ struct LiveDaemonTests {
                 try await Task.sleep(for: .milliseconds(100))
             })
             workbench = Workbench(chat: chat)
-            let models: [any DaemonModel] = [sidebar, chat, shells, projects, workbench]
+            let models: [any DaemonModel] = [sidebar, chat, shells, projects, workbench, worktree, documents]
             connection.onConnect = { client in models.forEach { $0.connected(client) } }
             connection.onDisconnect = { models.forEach { $0.disconnected() } }
             connection.onNotification = { n in models.forEach { $0.handle(n) } }
@@ -583,6 +585,73 @@ struct LiveDaemonTests {
             other.open(taskID: task.id)
             other.connected(try #require(app.connection.client))
             try await eventually("a Mac that forgot gets it from the daemon") { other.layout == bench.layout }
+        }
+    }
+
+    @Test func filesAreBrowsedEditedStagedAndCommitted() async throws {
+        try await withApp { app, task in
+            let root = URL(fileURLWithPath: try #require(task.worktreePath))
+            func write(_ text: String, _ path: String) throws {
+                let url = root.appendingPathComponent(path)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            }
+            try write("one\ntwo\n", "src/deep/a10.txt")
+            try write("x", "src/deep/a9.txt")
+            let tree = app.worktree
+            tree.open(taskID: task.id)
+            try await eventually("the tree and the changes are read") { tree.changes == .loaded && tree.rows.contains { $0.path == "src" } }
+            #expect(tree.rows.first { $0.path == "src" }?.status == "added")
+            #expect(!tree.rows.contains { $0.name == ".git" })
+            tree.reveal("src/deep/a10.txt")
+            try await eventually("the folders above open") { tree.rows.contains { $0.path == "src/deep/a10.txt" } }
+            #expect(tree.rows.filter { $0.depth == 2 }.map(\.name) == ["a9.txt", "a10.txt"])
+            #expect(tree.diffs["src/deep/a10.txt"]?.added == 2)
+            tree.toggle("src")
+            #expect(tree.rows.contains { $0.path == "src" } && !tree.rows.contains { $0.path == "src/deep" })
+
+            let file = app.documents.document("src/deep/a10.txt", in: task.id)
+            try await eventually("the file opens") { file.phase == .text }
+            file.text = "one\n2\n"
+            #expect(file.isDirty && app.documents.unsaved.count == 1)
+            #expect(await file.save())
+            #expect(!file.isDirty)
+            file.text = "one\n2\n3\n"
+            #expect(await file.save(), "again, on top of its own save")
+            // Someone else writes. An unedited file follows, an edited one asks.
+            try await Task.sleep(for: .milliseconds(20))
+            try write("theirs", "src/deep/a10.txt")
+            await app.documents.check(task: task.id)
+            #expect(file.text == "theirs" && file.conflict == nil)
+            file.text = "mine"
+            try await Task.sleep(for: .milliseconds(20))
+            try write("theirs again", "src/deep/a10.txt")
+            #expect(await !file.save())
+            #expect(file.conflict == .changed && file.text == "mine")
+            #expect(await file.save(overwriting: true))
+            #expect(try String(contentsOf: root.appendingPathComponent(file.path), encoding: .utf8) == "mine")
+            #expect(file.conflict == nil)
+            file.text = "edited"
+            try FileManager.default.removeItem(at: root.appendingPathComponent(file.path))
+            await file.check()
+            #expect(file.conflict == .deleted)
+            #expect(await file.save(overwriting: true))
+
+            // A picture longer than one piece.
+            let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data(count: 700_000)
+            try png.write(to: root.appendingPathComponent("p.png"))
+            let picture = app.documents.document("p.png", in: task.id)
+            try await eventually("the picture opens") { if case .preview(let stat, let data) = picture.phase { stat.kind == "image" && data == png } else { false } }
+
+            tree.refresh()
+            try await eventually("every change shows") { tree.changed.contains { $0.path == "p.png" } }
+            await #expect(throws: RPCError.self) { try await tree.commit("nothing is staged") }
+            try await tree.stage(["src/deep/a10.txt"], true)
+            try await eventually("it is staged") { tree.changed.first { $0.path == "src/deep/a10.txt" }?.staged == true }
+            let commit = try await tree.commit("feat: a file\n\nMore.")
+            #expect(commit.subject == "feat: a file" && commit.files == 1)
+            try await eventually("nothing is staged now") { !tree.changed.contains(where: \.staged) }
+            #expect(tree.changed.contains { $0.path == "src/deep/a10.txt" }, "still differs from the base")
         }
     }
 

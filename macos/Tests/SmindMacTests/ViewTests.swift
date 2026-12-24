@@ -182,6 +182,9 @@ struct ViewTests {
             ("sidebar", AnyView(SidebarView())),
             ("panes", AnyView(WorkbenchView(task: task).frame(width: 700, height: 500))),
             ("settings", AnyView(SettingsView())),
+            ("files", AnyView(SidePanel(task: task))),
+            ("a file", AnyView(FileTab(file: app.documents.document("a.md", in: 1), task: task))),
+            ("a diff", AnyView(DiffTab(path: "", task: task))),
             ("turn", AnyView(RunView(run: run).frame(width: 500))),
             ("chat", AnyView(ChatView().frame(width: 700, height: 500))),
         ]

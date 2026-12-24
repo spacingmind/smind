@@ -59,12 +59,12 @@ struct StatusChips: View {
 
     @ViewBuilder private func gitChips(_ git: TaskGit) -> some View {
         if git.hasChanges, let diff = git.diff {
-            HStack(spacing: 5) {
+            Button { app.openDiff("") } label: { HStack(spacing: 5) {
                 Image(systemName: "plus.forwardslash.minus").foregroundStyle(.secondary)
                 Text("+\(diff.insertions.formatted(.number.notation(.compactName)))").foregroundStyle(.green)
                 Text("−\(diff.deletions.formatted(.number.notation(.compactName)))").foregroundStyle(.red)
             }
-            .modifier(ChipShape())
+            .modifier(ChipShape()) }
             .help(diff.files == 1 ? "1 changed file" : "\(diff.files) changed files")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(diff.insertions) lines added, \(diff.deletions) deleted")

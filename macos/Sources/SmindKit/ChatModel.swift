@@ -152,6 +152,14 @@ public final class ChatModel {
         setDraft(old.isEmpty ? block : old + "\n\n" + block, for: key)
     }
 
+    /// Names a file of the task in the open chat's draft.
+    public func mention(_ path: String) {
+        guard let key = draftKey else { return }
+        let old = draft(key)
+        mentions[key, default: []].append(path)
+        setDraft(old + (old.isEmpty || old.last?.isWhitespace == true ? "" : " ") + Mention.token(path) + " ", for: key)
+    }
+
     /// Sends the open chat's draft and clears it. It stays until the daemon has accepted it, and so does anything
     /// typed meanwhile.
     public func sendDraft(_ delivery: Delivery = .queue) async {

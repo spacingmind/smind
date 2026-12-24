@@ -40,6 +40,8 @@ final class LiveDaemon: @unchecked Sendable {
 
         """.write(to: home.appendingPathComponent("config.yaml"), atomically: true, encoding: .utf8)
         try git("init", "-q", "-b", "main")
+        try git("config", "user.name", "t")
+        try git("config", "user.email", "t@example.com")
         try git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init")
     }
 

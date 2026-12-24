@@ -5,18 +5,31 @@ import SwiftUI
 @main
 struct SmindMacApp: App {
     @State private var app = AppModel()
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
         Window("sMind Native", id: "main") {
             RootView()
                 .environment(app)
                 .frame(minWidth: 760, minHeight: 480)
-                .task { app.start() }
+                .task {
+                    delegate.app = app
+                    app.start()
+                }
         }
         .defaultSize(width: 1180, height: 760)
         .commands { AppCommands(app: app) }
 
         Settings { SettingsView().environment(app) }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var app: AppModel?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        app?.mayQuit() == false ? .terminateCancel : .terminateNow
     }
 }
 
@@ -57,6 +70,9 @@ private struct AppCommands: Commands {
         }
         // ⌘W closes a tab first, as in other apps with tabs.
         CommandGroup(replacing: .saveItem) {
+            Button("Save") { if let file = app.focusedFile { Task { await file.save() } } }
+                .keyboardShortcut("s")
+                .disabled(app.focusedFile?.isDirty != true)
             Button("Close Tab") {
                 if NSApp.keyWindow?.identifier?.rawValue.contains("main") == false || app.workbench.layout.tabs.isEmpty {
                     NSApp.keyWindow?.performClose(nil)
@@ -91,6 +107,9 @@ private struct AppCommands: Commands {
             Toggle("Show Terminal", isOn: Binding(get: { app.showsTerminal }, set: { _ in app.toggleTerminal() }))
                 .disabled(app.selectedTask == nil)
                 .keyboardShortcut("`", modifiers: .control)
+            Button("Show Files") { app.show(.files) }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(app.selectedTask == nil)
+            Button("Show Changes") { app.show(.changes) }.keyboardShortcut("g", modifiers: [.command, .shift]).disabled(app.selectedTask == nil)
+            Toggle("Side Panel", isOn: $app.showsSidePanel).keyboardShortcut("0", modifiers: [.command, .option]).disabled(app.selectedTask == nil)
             Picker("Tool Calls", selection: $toolDetail) {
                 Text("Fold in Finished Turns").tag(ToolDetail.auto)
                 Text("Show Each").tag(ToolDetail.detailed)

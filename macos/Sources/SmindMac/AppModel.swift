@@ -16,7 +16,10 @@ final class AppModel {
     let git = GitModel()
     let usage: UsageModel
     let projects = ProjectAdder()
-    private var models: [any DaemonModel] { [sidebar, chat, shells, git, usage, projects, workbench] }
+    let worktree = Worktree()
+    let documents = Documents()
+    let review: Review
+    private var models: [any DaemonModel] { [sidebar, chat, shells, git, usage, projects, workbench, worktree, documents] }
 
     private(set) var endpoint: Endpoint
     private let memory: Memory
@@ -136,6 +139,10 @@ final class AppModel {
     func closeTab(_ tab: Tab? = nil) {
         guard let tab = tab ?? workbench.layout.focusedPane.activeTab else { return }
         if tab.kind == .terminal { opensTerminal = workbench.layout.tabs.count { $0.kind == .terminal } > 1 }
+        if tab.kind == .file, let task = workbench.taskID {
+            if let file = documents.opened(tab.value, in: task), file.isDirty { return ask(aboutUnsaved: file, tab) }
+            documents.close(tab.value, in: task)
+        }
         workbench.edit { $0.close(tab.id) }
     }
 
@@ -143,8 +150,81 @@ final class AppModel {
         switch tab.kind {
         case .chat: chat.chats.first { $0.id == tab.chatID }?.name ?? "Chat"
         case .terminal: shells.names[tab.value] ?? "Terminal"
-        case .file, .diff: (tab.value as NSString).lastPathComponent
+        case .file: (tab.value as NSString).lastPathComponent
+        case .diff: tab.value.isEmpty ? "All Changes" : (tab.value as NSString).lastPathComponent
         }
+    }
+
+    private func ask(aboutUnsaved file: FileDocument, _ tab: Tab) {
+        let box = NSAlert()
+        box.messageText = "Save the changes to \(file.name)?"
+        box.informativeText = "They are lost if you do not save them."
+        for title in ["Save", "Cancel", "Don’t Save"] { box.addButton(withTitle: title) }
+        let answer = box.runModal()
+        guard answer != .alertSecondButtonReturn else { return }
+        Task {
+            if answer == .alertFirstButtonReturn, await !file.save() { return }
+            documents.close(file.path, in: file.taskID)
+            workbench.edit(file.taskID) { $0.close(tab.id) }
+        }
+    }
+
+    /// Asks once about every unsaved file before the app quits. True when it may.
+    func mayQuit() -> Bool {
+        let files = documents.unsaved
+        guard !files.isEmpty else { return true }
+        let box = NSAlert()
+        box.messageText = files.count == 1 ? "\(files[0].name) has unsaved changes." : "\(files.count) files have unsaved changes."
+        box.informativeText = files.prefix(8).map(\.path).joined(separator: "\n")
+        for title in ["Go Back", "Quit without Saving"] { box.addButton(withTitle: title) }
+        return box.runModal() == .alertSecondButtonReturn
+    }
+
+    // MARK: - Files
+
+    /// The page of the panel beside the panes, and whether it shows.
+    var sidePage = SidePanel.Page(rawValue: UserDefaults.standard.string(forKey: Keys.sidePage) ?? "") ?? .files {
+        didSet { UserDefaults.standard.set(sidePage.rawValue, forKey: Keys.sidePage) }
+    }
+    var showsSidePanel = UserDefaults.standard.bool(forKey: Keys.showsSidePanel) {
+        didSet { UserDefaults.standard.set(showsSidePanel, forKey: Keys.showsSidePanel) }
+    }
+
+    /// The daemon's files are this Mac's files.
+    var isDaemonHere: Bool { true }
+
+    private func open(_ tab: Tab, at edge: TaskLayout.Edge?) {
+        workbench.edit { layout in
+            if let edge, layout.open(tab, beside: layout.focused, at: edge) { return }
+            layout.open(tab)
+        }
+    }
+
+    func openFile(_ path: String, line: Int? = nil, at edge: TaskLayout.Edge? = nil) {
+        guard let task = selectedTaskID else { return }
+        documents.document(path, in: task).line = line
+        open(Tab(.file, path), at: edge)
+    }
+
+    /// An empty path stands for all of the task's changes.
+    func openDiff(_ path: String) { open(Tab(.diff, path), at: nil) }
+
+    func show(_ page: SidePanel.Page) { (sidePage, showsSidePanel) = (page, true) }
+
+    func revealInTree(_ path: String) {
+        show(.files)
+        worktree.reveal(path)
+    }
+
+    func mention(_ path: String) {
+        chat.mention(path)
+        if let id = chat.chatID { workbench.show(chat: id) }
+    }
+
+    /// The file whose tab has the focus.
+    var focusedFile: FileDocument? {
+        guard let task = selectedTaskID, let tab = workbench.layout.focusedPane.activeTab, tab.kind == .file else { return nil }
+        return documents.opened(tab.value, in: task)
     }
 
     /// Text from a terminal or a file goes to the agent as part of the next message.
@@ -159,6 +239,8 @@ final class AppModel {
         static let endpoint = "daemonAddress"
         static let showsTerminal = "showsTerminal"
         static let selectedTask = "selectedTask"
+        static let sidePage = "sidePage"
+        static let showsSidePanel = "showsSidePanel"
     }
 
     init() {
@@ -170,6 +252,7 @@ final class AppModel {
         sidebar = SidebarModel(memory: memory)
         usage = UsageModel(memory: memory)
         shells = Shells(memory: memory)
+        review = Review(memory: memory)
         workbench = Workbench(memory: memory, chat: chat)
         connection = DaemonConnection(endpoint: endpoint)
         opensTerminal = UserDefaults.standard.bool(forKey: Keys.showsTerminal)
@@ -185,6 +268,7 @@ final class AppModel {
         chat.open(taskID: selectedTaskID)
         if isNew, opensTerminal { wantsTerminal = selectedTaskID } else { wantsTerminal = nil }
         git.open(taskID: selectedTaskID)
+        worktree.open(taskID: selectedTaskID)
     }
 
     func start() {
@@ -204,6 +288,7 @@ final class AppModel {
             self.endpoint = endpoint
             memory.daemon = endpoint.label
             for model in models { model.forgetDaemon() }
+            review.forgetDaemon()
             UserDefaults.standard.set(endpoint.label, forKey: Keys.endpoint)
         }
         connection.stop()

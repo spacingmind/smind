@@ -118,7 +118,8 @@ private struct PaneView: View {
                 switch tab.kind {
                 case .chat: ChatView()
                 case .terminal: TerminalPane(shell: app.shells.shell(tab.value, in: task.id), task: task)
-                case .file, .diff: ContentUnavailableView("Not available yet", systemImage: "doc")
+                case .file: FileTab(file: app.documents.document(tab.value, in: task.id), task: task)
+                case .diff: DiffTab(path: tab.value, task: task)
                 }
             }
             .id(tab.kind == .chat ? "chat" : tab.id)
@@ -253,6 +254,9 @@ private struct TabButton: View {
         let isFocused = app.workbench.layout.focused == pane.id
         HStack(spacing: 5) {
             Image(systemName: symbol).imageScale(.small).foregroundStyle(.secondary)
+            if tab.kind == .file, app.documents.opened(tab.value, in: app.workbench.taskID ?? 0)?.isDirty == true {
+                Circle().fill(.secondary).frame(width: 6, height: 6).accessibilityLabel("Edited")
+            }
             Text(app.name(of: tab)).lineLimit(1).frame(maxWidth: 180, alignment: .leading).fixedSize()
             Button("Close \(app.name(of: tab))", systemImage: "xmark") { app.closeTab(tab) }
                 .labelStyle(.iconOnly)
@@ -296,13 +300,17 @@ private struct TabButton: View {
 
     @ViewBuilder private var menu: some View {
         Button("Close") { app.closeTab(tab) }
-        Button("Close Others") { app.workbench.edit { layout in for other in pane.tabs where other.id != tab.id { layout.close(other.id) } } }
+        Button("Close Others") { for other in pane.tabs where other.id != tab.id { app.closeTab(other) } }
             .disabled(pane.tabs.count < 2)
         if tab.kind != .chat {
             Divider()
             Button("Move to the Right") { app.workbench.edit { $0.open(tab, beside: pane.id, at: .right) } }
             Button("Move Below") { app.workbench.edit { $0.open(tab, beside: pane.id, at: .bottom) } }
             if pane.id != TaskLayout.mainPane { Button("Move to the Main Pane") { app.workbench.edit { $0.move(tab.id, to: TaskLayout.mainPane) } } }
+        }
+        if tab.kind == .file, let task = app.selectedTask {
+            Divider()
+            FileActions(path: tab.value, task: task)
         }
         if tab.kind == .terminal {
             Divider()

@@ -33,12 +33,23 @@ struct RootView: View {
                     .help("Show or hide the task's terminal")
                     .disabled(app.selectedTask == nil)
             }
+            ToolbarItem(placement: .primaryAction) {
+                Toggle(isOn: $app.showsSidePanel) { Label("Files and Changes", systemImage: "sidebar.right") }
+                    .help("Show or hide the task's files and changes")
+                    .disabled(app.selectedTask == nil)
+            }
         }
     }
 
     @ViewBuilder private var detail: some View {
+        @Bindable var app = app
         if let task = app.selectedTask {
             WorkbenchView(task: task)
+                .inspector(isPresented: $app.showsSidePanel) {
+                    SidePanel(task: task).inspectorColumnWidth(min: 240, ideal: 320, max: 620)
+                }
+                // Whatever may have touched the files, open ones look again.
+                .onChange(of: app.worktree.version) { Task { await app.documents.check(task: task.id) } }
         } else {
             ContentUnavailableView(
                 "No Task Selected", systemImage: "sidebar.left", description: Text("Choose a task to see its chat.")

@@ -16,7 +16,7 @@ struct TerminalPane: View {
     var body: some View {
         TerminalHost(
             shell: shell, looks: TerminalLooks(usesGPU: usesGPU, font: fontName, fontSize: fontSize, theme: theme, scrollback: scrollback),
-            open: { place in app.workbench.edit { $0.open(Tab(.file, place.path)) } },
+            open: { app.openFile($0.path, line: $0.line) },
             send: { app.send(toChat: $0, about: "From the terminal:") }, worktree: task.worktreePath
         )
         .padding(.leading, 6)
