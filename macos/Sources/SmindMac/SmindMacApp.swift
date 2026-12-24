@@ -119,7 +119,8 @@ private struct AppCommands: Commands {
                 Text("Show Each").tag(ToolDetail.detailed)
                 Text("Always Fold").tag(ToolDetail.overview)
             }
-            Menu("Connection") { ConnectionPicker() }
+            // A menu has nothing of the window's environment.
+            Menu("Connection") { ConnectionPicker().environment(app) }
             Button("Reconnect to Daemon") { app.reconnect() }
                 .keyboardShortcut("r")
         }
