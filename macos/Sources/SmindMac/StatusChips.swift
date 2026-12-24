@@ -14,10 +14,14 @@ struct StatusChips: View {
         let budget = task.flatMap(Budget.init)
         // The limit is one for the whole tree, so only its root can get one.
         let offers = offersBudget && budget == nil && task?.parentID == nil && task != nil
-        if offers || chat.liveRun != nil || other != nil || git?.hasChanges == true || git?.pr != nil || git?.hasConflicts == true || budget != nil || !app.family.validations.isEmpty {
+        if offers || chat.liveRun != nil || chat.runs.last?.toolServers.isEmpty == false || other != nil || git?.hasChanges == true || git?.pr != nil || git?.hasConflicts == true || budget != nil || !app.family.validations.isEmpty {
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
-                    if let run = chat.liveRun { working(run) }
+                    if let run = chat.liveRun {
+                        working(run)
+                        RunOptionChips(run: run).id(run.id)
+                    }
+                    if let servers = chat.runs.last?.toolServers, !servers.isEmpty { ToolServerChip(servers: servers) }
                     if let other {
                         Button { chat.open(chatID: other.id) } label: {
                             Chip(symbol: "arrow.triangle.branch", text: "Also running: \(other.name)")
@@ -87,6 +91,85 @@ struct StatusChips: View {
         if git.hasConflicts {
             Chip(symbol: "exclamationmark.triangle", text: "Conflicts with \(git.baseName)", color: .caution)
                 .help(git.conflict?.files?.prefix(12).joined(separator: "\n") ?? "")
+        }
+    }
+}
+
+/// What the running agent lets the user change now.
+private struct RunOptionChips: View {
+    @Environment(AppModel.self) private var app
+    let run: RunEntry
+    @State private var options: [RunOption] = []
+    @State private var doing = Doing()
+    @State private var written: RunOption?
+    @State private var text = ""
+
+    var body: some View {
+        Group {
+            ForEach(shown) { option in
+                if option.isSwitch {
+                    Button { set(option, option.value == "true" ? "false" : "true") } label: { Chip(symbol: "slider.horizontal.3", text: "\(option.name): \(option.value == "true" ? "On" : "Off")") }
+                } else if let choices = option.options, !choices.isEmpty {
+                    Menu {
+                        Picker(option.name, selection: Binding { option.value } set: { set(option, $0) }) { ForEach(choices) { Text($0.name).tag($0.value) } }.pickerStyle(.inline)
+                    } label: { Text("\(option.name): \(choices.first { $0.value == option.value }?.name ?? option.value)") }
+                    .menuStyle(.button).buttonStyle(.plain).fixedSize().modifier(ChipShape())
+                } else {
+                    Button { (written, text) = (option, option.value) } label: { Chip(symbol: "slider.horizontal.3", text: "\(option.name): \(option.value.isEmpty ? "Not set" : option.value)") }
+                }
+            }
+            if let error = doing.errors["set"] { Chip(symbol: "exclamationmark.triangle", text: error, color: .trouble) }
+            // A place for the task below, also while there is no option.
+            Color.clear.frame(width: 0, height: 0)
+        }
+        .disabled(doing.isBusy)
+        .help("Only for this run")
+        .task(id: run.optionsVersion) {
+            guard let client = app.hub.changes.client else { return }
+            // An agent without options, and an older daemon, have none.
+            if let found = try? await RunControls(client).options(of: run.id), !Task.isCancelled { options = found }
+        }
+        .alert(written?.name ?? "", isPresented: Binding { written != nil } set: { if !$0 { written = nil } }, presenting: written) { option in
+            TextField(option.name, text: $text)
+            Button("Set") { set(option, text) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    /// The mode picker of the message field does this job where it has modes to offer.
+    private var shown: [RunOption] {
+        let hasModes = (app.chat.options.provider(run.provider)?.modes ?? []).count > 1
+        return options.filter { !($0.isMode && hasModes) }
+    }
+
+    private func set(_ option: RunOption, _ value: String) {
+        guard let client = app.hub.changes.client else { return }
+        Task { await doing.run("set") { options = try await RunControls(client).set(option.id, to: value, in: run.id) } }
+    }
+}
+
+private struct ToolServerChip: View {
+    let servers: [RunToolServer]
+    @State private var isOpen = false
+
+    var body: some View {
+        let active = servers.count { $0.isActive }
+        Button { isOpen.toggle() } label: {
+            Chip(symbol: "wrench.and.screwdriver", text: active == servers.count ? "\(active)" : "\(active) of \(servers.count)", color: active == servers.count ? nil : .caution)
+        }
+        .accessibilityLabel("Tool servers: \(active) of \(servers.count) active")
+        .help("Tool servers of the last run")
+        .popover(isPresented: $isOpen) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Tool Servers").font(.ui(.headline))
+                ForEach(servers, id: \.name) { server in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(server.name) + Text("  \(server.transport)").foregroundStyle(.secondary)
+                        Text(server.state).font(.ui(.callout)).foregroundStyle(server.isActive ? Color.secondary : .caution)
+                    }
+                }
+            }
+            .padding(14)
         }
     }
 }

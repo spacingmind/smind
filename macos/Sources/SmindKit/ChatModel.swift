@@ -25,6 +25,8 @@ public final class RunEntry: Identifiable {
     public var items: [TimelineItem] { timeline.items }
     public var pendingPermissions: [PendingPermission] { timeline.pendingPermissions }
     public var pendingQuestions: [PendingQuestion] { timeline.pendingQuestions }
+    public var toolServers: [RunToolServer] { timeline.toolServers }
+    public var optionsVersion: Int { timeline.optionsVersion }
     public var isRunning: Bool { status == .running }
     /// What the agent wrote, without its tool calls and thoughts.
     public var reply: String {

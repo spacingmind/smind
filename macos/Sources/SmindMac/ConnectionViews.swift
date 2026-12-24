@@ -6,6 +6,7 @@ struct ConnectionSettings: View {
     @State private var renamed: SavedConnection?
     @State private var name = ""
     @State private var removed: SavedConnection?
+    @State private var hosts: [ProviderHost] = []
 
     var body: some View {
         let list = app.connections
@@ -30,9 +31,30 @@ struct ConnectionSettings: View {
                 }
                 Button("Add Connection…") { app.sheet = .addConnection }
             }
+            if !hosts.isEmpty {
+                Section("From the Daemon to the Agents' Makers") {
+                    ForEach(hosts) { host in
+                        LabeledContent {
+                            Pill(text: host.isFine ? "Reachable" : host.state == "degraded" ? "Shaky" : "Not reachable", tone: host.isFine ? .good : host.state == "degraded" ? .warning : .bad)
+                        } label: {
+                            Text(host.name)
+                            if !host.isFine {
+                                if let since = host.since { Text("Since \(since.formatted(date: .abbreviated, time: .shortened))") }
+                                if let error = host.lastErr, !error.isEmpty { Text(error).lineLimit(3) }
+                            }
+                        }
+                    }
+                }
+            }
             Text("Passwords and sessions are not saved. After this app has quit, a connection with a password asks for it again.").font(.ui(.callout)).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
+        .task(id: app.hub.changes.connection) {
+            while !Task.isCancelled {
+                hosts = if let client = app.hub.changes.client { await ProviderHost.all(client) } else { [] }
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
         .alert("Rename connection", isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } })) {
             TextField("Name", text: $name)
             Button("Rename") { if let renamed { list.rename(renamed.id, to: name) } }

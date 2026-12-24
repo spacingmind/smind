@@ -154,4 +154,21 @@ struct TimelineTests {
             .note("You steered: stop that"), .assistant("ok"), .note("Queued instead of steering: later"),
         ])
     }
+
+    @Test func toolServersAndOptionsAreNotRows() throws {
+        let log = #"""
+        [{"type":"mcp_servers","mcpServers":[{"name":"files","transport":"stdio","status":"failed","reason":"command_not_found"}]},
+         {"type":"raw","kind":"config_option_update","payload":{}},
+         {"type":"mcp_servers","mcpServers":[{"name":"files","transport":"stdio","status":"active"},{"name":"web","transport":"sse","status":"dropped","reason":"new"}]}]
+        """#
+        let timeline = Timeline(events: try JSONDecoder().decode([RunEvent].self, from: Data(log.utf8)))
+        #expect(timeline.items.isEmpty)
+        #expect(timeline.optionsVersion == 1)
+        #expect(timeline.toolServers.map(\.state) == ["Active", "Not active: no reason given"])
+    }
+
+    @Test func providerHostsAreRead() throws {
+        let host = try Wire.decoder().decode(ProviderHost.self, from: Data(#"{"host":"api.example.com","provider":"Example","state":"degraded","since":"2026-01-02T03:04:05Z","lastErr":"timeout"}"#.utf8))
+        #expect(host.name == "Example (api.example.com)" && !host.isFine && host.since != nil)
+    }
 }

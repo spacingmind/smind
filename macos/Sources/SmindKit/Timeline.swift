@@ -50,6 +50,7 @@ struct RunEvent: Decodable, Sendable {
     var payload: JSONValue?
     var steerState: String?
     var steerId: String?
+    var mcpServers: Lossy<[RunToolServer]>?
 }
 
 public struct PlanEntry: Equatable, Sendable {
@@ -78,6 +79,11 @@ struct Timeline: Equatable, Sendable {
     private(set) var items: [TimelineItem] = []
     private(set) var pendingPermissions: [PendingPermission] = []
     private(set) var pendingQuestions: [PendingQuestion] = []
+
+    /// The run's tool servers. The newest event wins.
+    private(set) var toolServers: [RunToolServer] = []
+    /// Grows when the agent may have other options now.
+    private(set) var optionsVersion = 0
 
     private var toolRow: [String: Int] = [:]
     private var steerRow: [String: Int] = [:]
@@ -129,6 +135,7 @@ struct Timeline: Equatable, Sendable {
             guard let id = event.requestId else { return }
             pendingPermissions.removeAll { $0.id == id }
             append(.note(resolutionText(event, options: permissionOptions[id] ?? [])))
+        case "mcp_servers": toolServers = event.mcpServers?.value ?? toolServers
         case "question_request":
             guard let id = event.requestId else { return }
             // One this app cannot read still shows, without questions: the agent waits, and the user can decline.
@@ -141,7 +148,7 @@ struct Timeline: Equatable, Sendable {
             pendingQuestions.removeAll { $0.id == id }
             append(.note("\(questionTexts[id] ?? "The agent asked a question"): \(Self.questionEnding(event.reason))"))
         default:
-            // "done", "usage", "mcp_servers", and anything newer: not a row.
+            // "done", "usage", and anything newer: not a row.
             return
         }
     }
@@ -194,6 +201,7 @@ struct Timeline: Equatable, Sendable {
 
     private mutating func applyRaw(_ event: RunEvent) {
         let kind = event.kind ?? ""
+        if kind == "available_commands_update" || kind == "config_option_update" { optionsVersion += 1 }
         if Self.quietRawKinds.contains(kind) { return }
         guard kind == "plan" else {
             append(.note("Update from the agent: \(kind.isEmpty ? "unknown" : kind)"))

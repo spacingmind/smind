@@ -179,6 +179,13 @@ struct LiveDaemonTests {
             #expect(await app.chat.send("wait"))
             try await eventually("the second run is live") { app.chat.liveRun?.items.isEmpty == false }
             let hung = try #require(app.chat.liveRun)
+            let client = try #require(app.connection.client)
+            let controls = RunControls(client)
+            let level = try #require(try await controls.options(of: hung.id).first)
+            #expect((level.name, level.value, level.isSwitch) == ("Thinking Level", "medium", false))
+            #expect(level.options?.map(\.value) == ["minimal", "low", "medium", "high"])
+            #expect(try await controls.set(level.id, to: "high", in: hung.id).first?.value == "high")
+            #expect(await ProviderHost.all(client).allSatisfy { $0.isFine }, "nothing failed yet")
             await app.chat.stop(hung)
             try await eventually("it stops") { hung.status == .stopped && app.chat.liveRun == nil }
             #expect(app.chat.error == nil)
