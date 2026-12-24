@@ -21,6 +21,10 @@ public final class RunEntry: Identifiable {
     public var pendingPermissions: [PendingPermission] { timeline.pendingPermissions }
     public var pendingQuestions: [PendingQuestion] { timeline.pendingQuestions }
     public var isRunning: Bool { status == .running }
+    /// What the agent wrote, without its tool calls and thoughts.
+    public var reply: String {
+        items.compactMap { if case .assistant(let text) = $0.kind { text } else { nil } }.joined(separator: "\n\n")
+    }
 
     init(_ run: RunSummary) {
         id = run.id
@@ -83,6 +87,8 @@ public final class ChatModel {
     public private(set) var attachmentLimits: AttachmentLimits?
 
     @ObservationIgnored private var client: RPCClient?
+    /// Every turn of the open chat, oldest first, also those not on screen.
+    @ObservationIgnored var history: [RunSummary] = []
     @ObservationIgnored private var workspaceID: Int64?
     @ObservationIgnored private var visibleRuns = ChatModel.pageSize
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -154,7 +160,7 @@ public final class ChatModel {
         }
     }
 
-    private func attach(_ name: String, _ mimeType: String, _ data: Data, to key: DraftKey?) {
+    func attach(_ name: String, _ mimeType: String, _ data: Data, to key: DraftKey?) {
         guard let key, let attachmentLimits else { return }
         do {
             let new = try attachmentLimits.admit(name: name, mimeType: mimeType, data: data, after: attachments(key))
@@ -433,7 +439,7 @@ public final class ChatModel {
         var note: String?
     }
 
-    private func connected() throws -> RPCClient {
+    func connected() throws -> RPCClient {
         guard let client else { throw ConnectionClosedError(reason: "Not connected to the daemon.") }
         return client
     }
@@ -443,12 +449,22 @@ public final class ChatModel {
         guard let client, let taskID else { return }
         do {
             let chat: Chat = try await client.call("chat.create", Params(taskId: taskID))
-            guard self.taskID == taskID else { return }
-            if !chats.contains(where: { $0.id == chat.id }) { chats.append(chat) }
-            open(chatID: chat.id)
+            show(new: chat)
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// Opens a chat this app just made, unless the user has moved on to another task.
+    func show(new chat: Chat) {
+        guard chat.taskID == taskID else { return }
+        if !chats.contains(where: { $0.id == chat.id }) { chats.append(chat) }
+        open(chatID: chat.id)
+    }
+
+    /// Shows a chat's new state before its event arrives.
+    func update(_ chat: Chat) {
+        if let index = chats.firstIndex(where: { $0.id == chat.id }) { chats[index] = chat }
     }
 
     private func perform<P: Encodable & Sendable>(_ method: String, _ params: P) async {
@@ -507,6 +523,7 @@ public final class ChatModel {
     private func resetRuns() {
         cancelStreams()
         runs = []
+        history = []
         queued = []
         unsent = []
         hasEarlierRuns = false
@@ -585,6 +602,7 @@ public final class ChatModel {
 
     private func show(_ rows: [RunSummary], _ client: RPCClient) {
         let sorted = rows.sorted { ($0.startedAt, $0.id) < ($1.startedAt, $1.id) }
+        history = sorted
         let shown = sorted.suffix(visibleRuns)
         hasEarlierRuns = shown.count < sorted.count
         let known = Dictionary(runs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

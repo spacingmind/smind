@@ -294,6 +294,49 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func chatsAreRenamedForkedRetriedAndArchived() async throws {
+        try await withApp { app, task in
+            let chat = app.chat
+            chat.open(taskID: task.id)
+            try await eventually("the chat opens") { chat.chatID != nil && chat.attachmentLimits != nil }
+            chat.options.choose(provider: "fake", model: "")
+            let first = try #require(chat.chat)
+            for prompt in ["one", "two"] {
+                chat.attach(name: "\(prompt).txt", mimeType: "text/plain", data: Data(prompt.utf8))
+                chat.setDraft(prompt, for: chat.draftKey)
+                await chat.sendDraft()
+                try await eventually("\(prompt) is done") { chat.runs.last?.prompt == prompt && chat.runs.last?.status == .done }
+            }
+            try await chat.rename(first, to: " Plan ")
+            #expect(chat.chat?.name == "Plan")
+
+            // The scripted agent has no session to branch, so only a summary is left.
+            let turns = chat.runs
+            await #expect(throws: ForkUnavailable.self) { try await chat.fork(at: turns[0]) }
+            try await chat.fork(at: turns[0], withSummary: true)
+            #expect(chat.chat?.fork?.parentChatId == first.id)
+            #expect(chat.chat?.fork?.isSummary == true)
+            let forked = try #require(chat.chat)
+            #expect(try await chat.forkSummary(of: forked).contains("one"))
+
+            chat.open(chatID: first.id)
+            try await eventually("the first chat is back") { chat.runs.count == 2 }
+            try await chat.retry(chat.runs[1], withSummary: true)
+            #expect(chat.chatID != first.id && chat.chatID != forked.id)
+            #expect(chat.draft(chat.draftKey) == "two")
+            #expect(chat.attachments(chat.draftKey).map(\.name) == ["two.txt"])
+
+            chat.open(chatID: first.id)
+            try await eventually("the first chat is back") { chat.runs.count == 2 }
+            try await chat.retry(chat.runs[0])
+            #expect(chat.chat?.fork == nil, "nothing comes before the first turn")
+            #expect(chat.draft(chat.draftKey) == "one")
+
+            try await chat.archive(first)
+            try await eventually("the archived chat leaves") { !chat.chats.contains { $0.id == first.id } }
+        }
+    }
+
     @Test func aQuestionIsAnsweredOrDeclined() async throws {
         struct NewProfile: Encodable, Sendable {
             var name = "asker", provider = "asker", questions = "ask"

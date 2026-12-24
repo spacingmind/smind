@@ -6,6 +6,7 @@ struct RunView: View {
     @Environment(AppModel.self) private var app
     let run: RunEntry
     @AppStorage("toolDetail") private var detail = ToolDetail.auto
+    @State private var isHovered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -33,8 +34,11 @@ struct RunView: View {
             ForEach(run.pendingPermissions) { PermissionCard(run: run, request: $0) }
             ForEach(run.pendingQuestions) { QuestionCard(run: run, pending: $0) }
             footer
+            if !run.isRunning, !run.isLoading { TurnActions(run: run, isVisible: isHovered) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        .onHover { isHovered = $0 }
     }
 
     @ViewBuilder private var footer: some View {

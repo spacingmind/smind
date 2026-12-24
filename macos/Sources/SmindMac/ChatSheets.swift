@@ -1,0 +1,212 @@
+import AppKit
+import SmindKit
+import SwiftUI
+
+/// A chat action that asks before it acts.
+enum ChatSheet: Identifiable {
+    case rename(Chat)
+    case archive(Chat)
+    case fork(RunEntry)
+    case retry(RunEntry)
+
+    var id: String {
+        switch self {
+        case .rename(let chat): "rename-\(chat.id)"
+        case .archive(let chat): "archive-\(chat.id)"
+        case .fork(let run): "fork-\(run.id)"
+        case .retry(let run): "retry-\(run.id)"
+        }
+    }
+}
+
+struct ChatSheetView: View {
+    let sheet: ChatSheet
+
+    var body: some View {
+        switch sheet {
+        case .rename(let chat): RenameChatSheet(chat: chat)
+        case .archive(let chat): ArchiveChatSheet(chat: chat)
+        case .fork(let run): BranchSheet(run: run, isRetry: false)
+        case .retry(let run): BranchSheet(run: run, isRetry: true)
+        }
+    }
+}
+
+/// The open chat's name, the task's other chats, and what can be done with this one.
+struct ChatBar: View {
+    @Environment(AppModel.self) private var app
+    @Binding var sheet: ChatSheet?
+
+    var body: some View {
+        let chat = app.chat
+        HStack(spacing: 8) {
+            Picker("Chat", selection: Binding(get: { chat.chatID }, set: { if let id = $0 { chat.open(chatID: id) } })) {
+                ForEach(chat.chats) { Text($0.name).tag(Optional($0.id)) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            Button("New Chat", systemImage: "plus") { Task { await chat.newChat() } }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("New chat (⌘N)")
+            Spacer()
+            if let open = chat.chat {
+                Menu {
+                    Button("Rename…") { sheet = .rename(open) }
+                    Button("Archive…") { sheet = .archive(open) }.disabled(chat.liveRun != nil)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("Chat actions")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+}
+
+/// Says where a forked chat comes from.
+struct ForkOrigin: View {
+    @Environment(AppModel.self) private var app
+    let chat: Chat
+    let fork: Chat.Fork
+    @State private var summary: String?
+    @State private var error: String?
+    @State private var isOpen = false
+
+    var body: some View {
+        let parent = app.chat.chats.first { $0.id == fork.parentChatId }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.triangle.branch")
+                Text(parent.map { "Forked from “\($0.name)”" } ?? "Forked from an archived chat")
+                if let parent { Button("Show") { app.chat.open(chatID: parent.id) }.buttonStyle(.link) }
+            }
+            if fork.isSummary {
+                DisclosureGroup("The agent got a summary of the turns before", isExpanded: $isOpen) {
+                    if let summary {
+                        CodeBlock(text: summary)
+                    } else if let error {
+                        Text(error).foregroundStyle(.red)
+                    } else if isOpen {
+                        ProgressView().controlSize(.small).task {
+                            do { summary = try await app.chat.forkSummary(of: chat) } catch { self.error = error.localizedDescription }
+                        }
+                    }
+                }
+            }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+    }
+}
+
+/// What can be done with a turn that has ended. Quiet until the pointer is over the turn.
+struct TurnActions: View {
+    @Environment(\.askChat) private var ask
+    let run: RunEntry
+    let isVisible: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if !run.reply.isEmpty {
+                Button("Copy Reply", systemImage: "doc.on.doc") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(run.reply, forType: .string)
+                }
+                .help("Copy the agent's reply as Markdown")
+            }
+            if run.status == .done {
+                Button("Fork from Here", systemImage: "arrow.triangle.branch") { ask(.fork(run)) }
+                    .help("Go on from this turn in a new chat")
+            }
+            Button("Edit and Retry", systemImage: "arrow.counterclockwise") { ask(.retry(run)) }
+                .help("Change this prompt and send it in a new chat")
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .foregroundStyle(.secondary)
+        // Not removed: the keyboard and VoiceOver reach them all the time, and nothing moves when they appear.
+        .opacity(isVisible ? 1 : 0.0001)
+    }
+}
+
+extension EnvironmentValues {
+    /// Opens a chat sheet.
+    @Entry var askChat: @MainActor (ChatSheet) -> Void = { _ in }
+}
+
+private struct RenameChatSheet: View {
+    @Environment(AppModel.self) private var app
+    let chat: Chat
+    @State private var title = ""
+
+    var body: some View {
+        ActionSheet(
+            title: "Rename chat", action: "Rename", isEnabled: !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        ) {
+            try await app.chat.rename(chat, to: title)
+            return true
+        } content: {
+            TextField("Name", text: $title).textFieldStyle(.roundedBorder)
+        }
+        .onAppear { title = chat.title }
+    }
+}
+
+private struct ArchiveChatSheet: View {
+    @Environment(AppModel.self) private var app
+    let chat: Chat
+
+    var body: some View {
+        ActionSheet(title: "Archive “\(chat.name)”?", action: "Archive", isDestructive: true) {
+            try await app.chat.archive(chat)
+            return true
+        } content: {
+            Text("Its history stays with the task, but the chat leaves this list.").fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct BranchSheet: View {
+    @Environment(AppModel.self) private var app
+    let run: RunEntry
+    let isRetry: Bool
+    /// Set when the agent's own session cannot branch.
+    @State private var obstacle: String?
+
+    var body: some View {
+        ActionSheet(
+            title: isRetry ? "Edit and retry" : "Fork from here",
+            action: obstacle != nil ? "Go On with a Summary" : isRetry ? "Edit in a New Chat" : "Fork"
+        ) {
+            do {
+                if isRetry {
+                    try await app.chat.retry(run, withSummary: obstacle != nil)
+                } else {
+                    try await app.chat.fork(at: run, withSummary: obstacle != nil)
+                }
+                return true
+            } catch let failure as ForkUnavailable {
+                obstacle = failure.reason
+                return false
+            }
+        } content: {
+            Text(explanation).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var explanation: String {
+        if let obstacle {
+            return "The agent's own session cannot be branched here (\(obstacle)). A new chat can start from a short account of the earlier turns instead: the agent will not remember its tool calls or its reasoning."
+        }
+        return isRetry
+            ? "A new chat opens that ends just before this turn, with this prompt ready to change and send. This chat stays as it is. Files are not changed."
+            : "A new chat goes on from this turn. The agent keeps its memory of the conversation up to here. Files are not changed."
+    }
+}

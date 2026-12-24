@@ -23,12 +23,12 @@ struct RPCClientTests {
         #expect(try await first == "for a")
     }
 
-    @Test func errorKeepsItsCode() async throws {
+    @Test func errorKeepsItsCodeAndData() async throws {
         let (client, transport) = await makeClient()
         let reply = Task { let _: String = try await client.call("a", NoParams()) }
         let sent = await transport.next()
         transport.push(#"{"id":"\#(sent.id!)","error":{"message":"no","code":"conflict","data":{"x":1}}}"#)
-        await #expect(throws: RPCError(message: "no", code: "conflict")) { try await reply.value }
+        await #expect(throws: RPCError(message: "no", code: "conflict", data: .object(["x": .number(1)]))) { try await reply.value }
     }
 
     @Test func nullListIsEmpty() async throws {

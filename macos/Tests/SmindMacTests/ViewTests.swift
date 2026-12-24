@@ -119,4 +119,52 @@ struct ViewTests {
         #expect(view.string == "1\n2\n3")
         #expect(content.fittingSize.height > oneLine * 2)
     }
+
+    /// Each sheet, card and row lays out without a daemon: one that reads a model it was not given stops the app here.
+    @Test func everySheetAndTurnDraws() async throws {
+        let app = AppModel()
+        let task = TaskItem(id: 1, workspaceID: 1, spaceID: nil, parentID: nil, title: "task", status: "created", branch: "b")
+        app.sidebar.apply(.init(
+            sections: [.init(workspace: Workspace(id: 1, title: "one", path: "/one"), nodes: SidebarTree.build(spaces: [], tasks: [task]))],
+            tasks: [task], running: []
+        ))
+        let events = """
+        [{"type":"chunk","text":"# Title\\n- [x] a\\n\\n|a|b|\\n|-|-|\\n|1|2|"},
+         {"type":"tool_call","toolCallId":"1","toolName":"Bash","status":"success","input":{"command":"ls"},"result":"a"},
+         {"type":"tool_call","toolCallId":"2","toolName":"Edit","status":"success","input":{"file_path":"a","old_string":"x","new_string":"y"}},
+         {"type":"tool_call","toolCallId":"3","toolName":"Read","status":"failure","input":{"file_path":"a"},"result":"no"}]
+        """
+        let row = """
+        {"ID":"r","TaskID":1,"ChatID":1,"Provider":"fake","Prompt":"hi","Status":"done","StartedAt":"2026-12-24T00:00:00Z",
+         "attachments":[{"id":"1","kind":"image","name":"a.png"},{"id":"2","kind":"file_ref","path":"b.go"}]}
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let run = RunEntry(try decoder.decode(RunSummary.self, from: Data(row.utf8)))
+        run.replace(Timeline(events: try decoder.decode([RunEvent].self, from: Data(events.utf8))))
+        run.isLoading = false
+        let chat = try decoder.decode(Chat.self, from: Data(#"{"ID":1,"TaskID":1,"Title":"c","fork":{"parentChatId":2,"forkedAtRunId":"x","mode":"seeded"}}"#.utf8))
+        let views: [(String, AnyView)] = [
+            ("new task", AnyView(TaskSheetView(sheet: .newTask(workspaceID: 1)))),
+            ("new sub-task", AnyView(TaskSheetView(sheet: .newTask(workspaceID: 1, parent: task)))),
+            ("archive", AnyView(TaskSheetView(sheet: .archive(task)))),
+            ("archived", AnyView(TaskSheetView(sheet: .archived(app.sidebar.sections[0].workspace)))),
+            ("archive finished", AnyView(TaskSheetView(sheet: .archiveFinished(task)))),
+            ("stop", AnyView(TaskSheetView(sheet: .stopTree(task)))),
+            ("rename chat", AnyView(ChatSheetView(sheet: .rename(chat)))),
+            ("archive chat", AnyView(ChatSheetView(sheet: .archive(chat)))),
+            ("fork", AnyView(ChatSheetView(sheet: .fork(run)))),
+            ("retry", AnyView(ChatSheetView(sheet: .retry(run)))),
+            ("fork origin", AnyView(ForkOrigin(chat: chat, fork: try #require(chat.fork)))),
+            ("turn", AnyView(RunView(run: run).frame(width: 500))),
+            ("chat", AnyView(ChatView().frame(width: 700, height: 500))),
+        ]
+        for (name, view) in views {
+            let content = NSHostingView(rootView: view.environment(app))
+            let window = show(content, size: NSSize(width: 720, height: 560))
+            try await settle()
+            #expect(content.fittingSize.height > 20, "\(name)")
+            window.close()
+        }
+    }
 }

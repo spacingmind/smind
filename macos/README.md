@@ -1,8 +1,7 @@
 # Native macOS client (trial)
 
-A SwiftUI/AppKit client for a smind daemon on the same Mac, limited to the sidebar, chat and terminal. It exists to
-be compared with the Tauri app in `desktop/`, which it does not change or replace. Scope, choices and what is compared:
-issue [#1720](https://github.com/spacingmind/smind/issues/1720).
+A SwiftUI/AppKit client for a smind daemon on the same Mac: tasks, chat and a terminal so far. It is growing toward the
+Tauri app in `desktop/`, which it does not change or replace. Scope, choices and what is left: issue [#1720](https://github.com/spacingmind/smind/issues/1720).
 
 ## Open a build
 
@@ -51,8 +50,7 @@ On a Mac this builds the app as well, and also tests its views in a real window.
 against a real daemon are skipped. The `macos-native` workflow runs all of them on macOS, builds the app for Apple
 silicon and Intel, and opens it.
 
-## Not in the trial
+## Not there yet
 
-- Remote daemons, the relay, password login and starting a daemon.
-- Answering an agent's question (the app says one is waiting), attachments, model and permission mode, steering.
-- Everything else the web UI has: diff, files, browser, settings, automations, inbox, updates.
+The aim is everything the Tauri app does. The checklist, with what is done and what is partial, is in issue
+[#1720](https://github.com/spacingmind/smind/issues/1720).

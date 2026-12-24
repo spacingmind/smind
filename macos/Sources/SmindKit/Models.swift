@@ -55,12 +55,23 @@ public struct Chat: Decodable, Identifiable, Equatable, Hashable, Sendable {
     public var title: String
     public var provider: String?
     public var archivedAt: Date?
+    public var fork: Fork?
+
+    /// Where a forked chat comes from.
+    public struct Fork: Decodable, Equatable, Hashable, Sendable {
+        public var parentChatId: Int64
+        public var forkedAtRunId: String
+        /// "native" when the agent's own session branched, "seeded" when it only got a summary.
+        public var mode: String
+
+        public var isSummary: Bool { mode == "seeded" }
+    }
 
     /// The daemon names a chat after its first prompt, so a new one has no title yet.
     public var name: String { title.isEmpty ? "New chat" : title }
 
     enum CodingKeys: String, CodingKey {
-        case id = "ID", taskID = "TaskID", title = "Title", provider = "Provider", archivedAt = "ArchivedAt"
+        case id = "ID", taskID = "TaskID", title = "Title", provider = "Provider", archivedAt = "ArchivedAt", fork
     }
 }
 

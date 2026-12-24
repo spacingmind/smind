@@ -4,11 +4,12 @@ import SwiftUI
 struct ChatView: View {
     @Environment(AppModel.self) private var app
     @State private var isDropTarget = false
+    @State private var sheet: ChatSheet?
 
     var body: some View {
         let chat = app.chat
         VStack(spacing: 0) {
-            if chat.chats.count > 1 { ChatPicker() }
+            if !chat.chats.isEmpty { ChatBar(sheet: $sheet) }
             transcript
             ComposerView()
         }
@@ -22,6 +23,8 @@ struct ChatView: View {
                     .allowsHitTesting(false)
             }
         }
+        .sheet(item: $sheet) { ChatSheetView(sheet: $0) }
+        .environment(\.askChat) { sheet = $0 }
         // An agent's text is untrusted: only web links may leave the app.
         .environment(\.openURL, OpenURLAction { url in
             ["http", "https"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
@@ -36,6 +39,7 @@ struct ChatView: View {
                     Button("Load Earlier Turns") { chat.loadEarlierRuns() }
                         .frame(maxWidth: .infinity)
                 }
+                if !chat.hasEarlierRuns, let open = chat.chat, let fork = open.fork { ForkOrigin(chat: open, fork: fork) }
                 ForEach(chat.runs) { RunView(run: $0) }
             }
             .frame(maxWidth: 820)
@@ -56,27 +60,14 @@ struct ChatView: View {
                         "New Chat", systemImage: "bubble.left.and.text.bubble.right",
                         description: Text("Write a prompt below to start the agent.")
                     )
+                } else if app.connection.phase == .connected {
+                    ContentUnavailableView {
+                        Label("No Chat", systemImage: "bubble.left.and.text.bubble.right")
+                    } actions: {
+                        Button("New Chat") { Task { await chat.newChat() } }
+                    }
                 }
             }
         }
-    }
-}
-
-private struct ChatPicker: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        let chat = app.chat
-        HStack {
-            Picker("Chat", selection: Binding(get: { chat.chatID }, set: { if let id = $0 { chat.open(chatID: id) } })) {
-                ForEach(chat.chats) { Text($0.name).tag(Optional($0.id)) }
-            }
-            .labelsHidden()
-            .fixedSize()
-            Spacer()
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .overlay(alignment: .bottom) { Divider() }
     }
 }

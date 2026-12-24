@@ -65,13 +65,16 @@ struct NotificationBox<P: Decodable>: Decodable {
 public struct RPCError: Error, Decodable, Equatable, Sendable, LocalizedError {
     public var message: String
     public var code: String?
+    /// More about some codes.
+    public var data: JSONValue?
 
-    public init(message: String, code: String? = nil) {
+    public init(message: String, code: String? = nil, data: JSONValue? = nil) {
         self.message = message
         self.code = code
+        self.data = data
     }
 
-    enum CodingKeys: String, CodingKey { case message, code }
+    enum CodingKeys: String, CodingKey { case message, code, data }
 
     public var errorDescription: String? { message }
 }
