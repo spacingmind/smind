@@ -193,13 +193,56 @@ public final class ChatModel {
         await perform("run.stop", Params(runId: run.id))
     }
 
-    public func answer(_ permission: PendingPermission, with option: PermissionOption, in run: RunEntry) async {
+    // An answer throws when it did not reach the agent, so that its card can say so. When it did, the card leaves
+    // with the event that closes the request.
+
+    /// A reason goes only with a denial.
+    public func answer(
+        _ permission: PendingPermission, with option: PermissionOption, reason: String = "", in run: RunEntry
+    ) async throws {
         struct Params: Encodable, Sendable {
             var runId: String
             var requestId: String
             var optionId: String
+            var reason: String?
         }
-        await perform("run.respondPermission", Params(runId: run.id, requestId: permission.id, optionId: option.id))
+        let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines).clamped(to: DenyReason.maxLength)
+        try await connected().send("run.respondPermission", Params(
+            runId: run.id, requestId: permission.id, optionId: option.id,
+            reason: option.allows || reason.isEmpty ? nil : reason
+        ))
+    }
+
+    /// Allows this command and saves it as always allowed in its project, within the scope the daemon offered.
+    public func alwaysAllow(
+        _ permission: PendingPermission, with option: PermissionOption, projectCode: Bool, in run: RunEntry
+    ) async throws {
+        struct Params: Encodable, Sendable {
+            var runId: String
+            var requestId: String
+            var optionId: String
+            var scope = "project"
+            var allowProjectCode: Bool?
+        }
+        try await connected().send("run.answerPermission", Params(
+            runId: run.id, requestId: permission.id, optionId: option.id, allowProjectCode: projectCode ? true : nil
+        ))
+    }
+
+    /// The body of a heredoc that the shown command leaves out.
+    public func reveal(_ heredoc: PermissionDetail.Heredoc, of permission: PendingPermission) async throws -> HeredocBody {
+        struct Params: Encodable, Sendable {
+            var permissionId: String
+            var index: Int
+        }
+        return try await connected().call(
+            "permission.revealHeredoc", Params(permissionId: permission.id, index: heredoc.index)
+        )
+    }
+
+    private func connected() throws -> RPCClient {
+        guard let client else { throw ConnectionClosedError(reason: "Not connected to the daemon.") }
+        return client
     }
 
     public func newChat() async {

@@ -52,4 +52,17 @@ struct TimelineTests {
         let t = try timeline(#"[{"type":"from_the_future","x":1},{"type":"usage","usage":{}},{"type":"done"},{},{"type":"tool_call"},{"type":"raw","kind":"usage_update"},{"type":"raw","kind":"new_thing"}]"#)
         #expect(t.items.map(\.kind) == [.note("Update from the agent: new_thing")])
     }
+
+    @Test func aPermissionKeepsItsDetail() throws {
+        let t = try timeline(#"[{"type":"permission_request","requestId":"p","summary":"Write","options":[{"id":"a","label":"Always","kind":"allow_always"},{"id":"o","label":"Once","kind":"allow_once"},{"id":"n","label":"No","kind":"reject_once"}],"detail":{"kind":"write","path":"a.txt","newLines":7,"newBytes":205,"existingLines":240,"existingBytes":3174,"largeShrink":true,"gitRule":{"id":"x","class":"commit","label":"Commit","command":"git commit","perCall":true}}}]"#)
+        let request = try #require(t.pendingPermissions.first)
+        #expect(request.detail?.size == "240 → 7 lines · 3.1 KB → 0.2 KB")
+        #expect(request.offered.map(\.id) == ["o", "n"], "a git rule offers nothing lasting")
+        #expect(request.recommended?.id == "o")
+    }
+
+    @Test func anUnreadableDetailStillAsks() throws {
+        let t = try timeline(#"[{"type":"permission_request","requestId":"p","summary":"Do it","options":[],"detail":{"kind":3}}]"#)
+        #expect(t.pendingPermissions.first?.summary == "Do it")
+    }
 }

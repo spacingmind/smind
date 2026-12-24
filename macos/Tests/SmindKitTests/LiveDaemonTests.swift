@@ -165,7 +165,7 @@ struct LiveDaemonTests {
             let run = try #require(app.chat.liveRun)
             let request = try #require(run.pendingPermissions.first)
             let allow = try #require(request.options.first { $0.allows })
-            await app.chat.answer(request, with: allow, in: run)
+            try await app.chat.answer(request, with: allow, in: run)
             try await eventually("the run goes on and ends") { run.status == .done && !run.isLoading }
             #expect(run.pendingPermissions.isEmpty)
             #expect(run.items.map(\.kind) == [.note("You allowed: Allow"), .assistant("chose:allow-1")])

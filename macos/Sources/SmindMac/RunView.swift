@@ -152,39 +152,3 @@ private struct PlanRow: View {
         .background(.background.secondary, in: .rect(cornerRadius: 10))
     }
 }
-
-private struct PermissionCard: View {
-    @Environment(AppModel.self) private var app
-    let run: RunEntry
-    let request: PendingPermission
-    @State private var isAnswering = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Permission needed", systemImage: "hand.raised.fill")
-                .font(.headline)
-                .foregroundStyle(.orange)
-            Text(request.summary)
-                .font(.callout.monospaced())
-                .textSelection(.enabled)
-            HStack {
-                ForEach(request.options) { option in
-                    Button(option.label, role: option.allows ? nil : .destructive) { answer(option) }
-                }
-            }
-            .disabled(isAnswering)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.orange.opacity(0.1), in: .rect(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.orange.opacity(0.35)) }
-    }
-
-    private func answer(_ option: PermissionOption) {
-        isAnswering = true
-        Task {
-            await app.chat.answer(request, with: option, in: run)
-            isAnswering = false
-        }
-    }
-}

@@ -12,6 +12,17 @@ public struct PendingPermission: Identifiable, Equatable, Sendable {
     public var id: String
     public var summary: String
     public var options: [PermissionOption]
+    public var detail: PermissionDetail?
+
+    /// A git rule is asked about each time, so it never offers a lasting choice.
+    public var offered: [PermissionOption] {
+        detail?.gitRule == nil ? options : options.filter { !$0.kind.hasSuffix("_always") }
+    }
+
+    /// The choice drawn as the main one. None when an agent wants the browser: that must not nudge toward yes.
+    public var recommended: PermissionOption? {
+        detail?.kind == "browser" ? nil : offered.first { $0.allows }
+    }
 }
 
 /// One run event. `run.logs` returns them with a `type`; `run.attach` sends the same fields as the params of an event
@@ -28,6 +39,7 @@ struct RunEvent: Decodable, Sendable {
     var requestId: String?
     var summary: String?
     var options: [PermissionOption]?
+    var detail: Lossy<PermissionDetail>?
     var optionId: String?
     var reason: String?
     var kind: String?
@@ -103,7 +115,9 @@ struct Timeline: Equatable, Sendable {
             let options = event.options ?? []
             permissionOptions[id] = options
             pendingPermissions.removeAll { $0.id == id }
-            pendingPermissions.append(PendingPermission(id: id, summary: event.summary ?? "", options: options))
+            pendingPermissions.append(PendingPermission(
+                id: id, summary: event.summary ?? "", options: options, detail: event.detail?.value
+            ))
         case "permission_resolved":
             guard let id = event.requestId else { return }
             pendingPermissions.removeAll { $0.id == id }
@@ -189,6 +203,10 @@ struct Timeline: Equatable, Sendable {
         let chosen = options.first { $0.id == event.optionId }
         switch event.reason {
         case "timeout": return "Permission request timed out"
+        case "provider_cancellation": return "Permission request withdrawn by the agent"
+        case "policy_allow": return "Allowed by policy"
+        case "policy_deny": return "Denied by policy"
+        case "steward": return chosen?.allows == false ? "Denied by the Steward" : "Allowed by the Steward"
         case "human":
             guard let chosen else { return "Permission request answered" }
             return chosen.allows ? "You allowed: \(chosen.label)" : "You denied: \(chosen.label)"
