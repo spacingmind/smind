@@ -59,6 +59,7 @@ jobs:
         run: |
           go build -o "$RUNNER_TEMP/smind" ./cmd/smind
           go build -o "$RUNNER_TEMP/fakeagent" ./internal/taskrunner/fakeagent
+          go build -o "$RUNNER_TEMP/devseed" ./internal/learning/devseed
 
       - name: Build tests
         working-directory: macos
@@ -76,7 +77,7 @@ jobs:
         working-directory: macos
         timeout-minutes: 10
         run: |
-          export SMIND_TEST_DAEMON="$RUNNER_TEMP/smind" SMIND_TEST_AGENT="$RUNNER_TEMP/fakeagent" SMIND_TEST_LINK="$PWD/build/helpers/smind-link"
+          export SMIND_TEST_DAEMON="$RUNNER_TEMP/smind" SMIND_TEST_AGENT="$RUNNER_TEMP/fakeagent" SMIND_TEST_SEED="$RUNNER_TEMP/devseed" SMIND_TEST_LINK="$PWD/build/helpers/smind-link"
           # A test that hangs says nothing by itself: show where before giving up.
           (sleep 420; for p in $(pgrep -f swiftpm-testing); do sample "$p" 2 -mayDie | sed -n '/Call graph/,/Total number/p' | cut -c1-180 | head -28; kill -9 "$p"; done) &
           cargo test --release --locked --manifest-path link/Cargo.toml --target "$(rustc -vV | sed -n 's/^host: //p')"

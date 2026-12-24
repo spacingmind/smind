@@ -12,6 +12,8 @@ import Glibc
 ///     SMIND_TEST_DAEMON=/tmp/smind SMIND_TEST_AGENT=/tmp/fakeagent swift test
 final class LiveDaemon: @unchecked Sendable {
     static let daemonPath = ProcessInfo.processInfo.environment["SMIND_TEST_DAEMON"]
+    /// Fills a home with learned skills.
+    static let seedPath = ProcessInfo.processInfo.environment["SMIND_TEST_SEED"]
     static let agentPath = ProcessInfo.processInfo.environment["SMIND_TEST_AGENT"]
     static var isAvailable: Bool { daemonPath != nil && agentPath != nil }
 
@@ -21,11 +23,17 @@ final class LiveDaemon: @unchecked Sendable {
     private var beside: [Process] = []
     private var exited = DispatchSemaphore(value: 0)
 
-    init() throws {
+    init(isSeeded: Bool = false) throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("smindkit-\(UUID().uuidString)")
         endpoint = Endpoint(host: "127.0.0.1", port: Int.random(in: 20000...60000))
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        if isSeeded {
+            let seed = Process()
+            (seed.executableURL, seed.arguments, seed.standardOutput) = (URL(fileURLWithPath: Self.seedPath!), ["-home", home.path], FileHandle.nullDevice)
+            let ended = try Self.run(seed)
+            ended.wait()
+        }
         try """
         server:
           listen: \(endpoint.label)

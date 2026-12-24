@@ -103,7 +103,7 @@ extension ErrorText {
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general, appearance, notifications, shortcuts, terminal
     case connections, daemon, remote
-    case providers, profiles, toolServers, memory, agentContext, company, gitHub
+    case providers, profiles, learnedSkills, toolServers, memory, agentContext, company, gitHub
     case permissions, projectPolicy, grants, rules, browser
     case about
 
@@ -111,7 +111,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     static let groups: [(name: String?, pages: [SettingsPage])] = [
         (nil, [.general, .appearance, .notifications, .shortcuts, .terminal]),
-        ("Agents", [.providers, .profiles, .toolServers, .memory, .agentContext, .company]),
+        ("Agents", [.providers, .profiles, .learnedSkills, .toolServers, .memory, .agentContext, .company]),
         ("Safety", [.permissions, .projectPolicy, .grants, .rules, .browser]),
         (nil, [.gitHub]),
         ("Daemon", [.connections, .daemon, .remote]),
@@ -121,6 +121,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .toolServers: "Tool Servers"
+        case .learnedSkills: "Learned Skills"
         case .agentContext: "Project Notes"
         case .company: "Company Profile"
         case .projectPolicy: "What May Run"
@@ -142,6 +143,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .daemon: "gearshape.2"
         case .providers: "cpu"
         case .profiles: "person.crop.rectangle.stack"
+        case .learnedSkills: "graduationcap"
         case .toolServers: "wrench.and.screwdriver"
         case .memory: "brain"
         case .agentContext: "note.text"
@@ -197,6 +199,7 @@ struct SettingsView: View {
         case .providers: ProvidersPage()
         case .profiles: ProfilesPage()
         case .toolServers: ToolServersPage()
+        case .learnedSkills: LearnedSkillsPage()
         case .memory: MemoryPage()
         case .agentContext: AgentContextPage()
         case .company: CompanyPage()

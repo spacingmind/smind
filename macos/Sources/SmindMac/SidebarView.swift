@@ -13,6 +13,7 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var app
     @State private var query = ""
     @State private var prefersPinnedRow = false
+    @State private var waitingSkills = 0
 
     var body: some View {
         let sidebar = app.sidebar, isGrouped = sidebar.filter.grouping != .project
@@ -25,6 +26,7 @@ struct SidebarView: View {
                     ForEach(AppModel.Page.allCases, id: \.self) { page in
                         Label(page.title, systemImage: page.symbol).badge(page == .inbox ? app.hub.inbox.unseen : 0).tag(SidebarRow.page(page))
                     }
+                    if waitingSkills > 0 { WaitingSkills(count: waitingSkills) }
                 }
             }
             if !pinned.isEmpty {
@@ -64,6 +66,7 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .modifier(CountsWaitingSkills(count: $waitingSkills))
         .scrollContentBackground(SidebarBackground.isOwn ? .hidden : .automatic)
         .background(SidebarBackground())
         .toolbar {

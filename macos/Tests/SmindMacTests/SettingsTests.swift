@@ -51,6 +51,20 @@ private let answers: [String: String] = [
     "automation.memory.get": #"{"memory":"m"}"#,
     "workflow.runs": #"{"runs":[{"id":1,"workspaceId":1,"name":"w","status":"failed","taskId":3,"origin":"agent","error":"e","startedAt":"2026-01-01T00:00:00Z"}]}"#,
     "config.get": #"{"keys":[{"key":"k","value":"true","default":"false","source":"env","env":"E","restart":true,"writable":false}]}"#,
+    "learning.status": #"{"enabled":true,"workspaces":[{"id":1,"title":"one","learningMode":"propose","pendingProposals":1,"activeSkills":1,"disabledSkills":0,"budget":{"windowHours":24,"usedUsd":1,"usedTokens":5,"capUsd":1,"capTokens":10,"unreportedRuns":2}}]}"#,
+    "learning.proposals.list": #"[{"id":1,"workspaceId":1,"kind":"create","source":"reflector","name":"p","status":"pending","note":"n","possibleDuplicateOf":"s","similarity":0.8,"createdAt":"2026-01-01T00:00:00Z","items":[{"action":"create","name":"p","category":"","description":"d","body":"b","oldString":"","newString":"","absorbedInto":"","reason":"r"},{"action":"patch","name":"s","category":"","description":"","body":"","oldString":"b","newString":"c","absorbedInto":"","reason":"","targetSkillId":1,"baseVersion":2},{"action":"delete","name":"x","category":"","description":"","body":"","oldString":"","newString":"","absorbedInto":"s","reason":"r"}],"evidence":[{"kind":"user_message","runId":"r","seq":1,"quote":"q"}]}]"#,
+    "learning.skills.list": #"[{"id":1,"workspaceId":1,"name":"s","category":"c","description":"d","body":"b","status":"active","pinned":true,"source":"reflector","createdByRun":"r","version":2,"offeredRuns":2,"loadedRuns":1,"loads":1,"loadsViaSkill":1,"loadsViaRead":0,"patched":1,"reusedAfterPatch":0,"measured":true,"probation":true,"loadRate":0.5,"lastOfferedAt":"2026-01-01T00:00:00Z","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}]"#,
+    "learning.proposals.get": #"{"proposal":{"id":1,"workspaceId":1,"kind":"create","source":"reflector","name":"p","status":"pending","note":"n","possibleDuplicateOf":"s","similarity":0.8,"createdAt":"2026-01-01T00:00:00Z","items":[{"action":"create","name":"p","category":"","description":"d","body":"b","oldString":"","newString":"","absorbedInto":"","reason":"r"},{"action":"patch","name":"s","category":"","description":"","body":"","oldString":"b","newString":"c","absorbedInto":"","reason":"","targetSkillId":1,"baseVersion":2},{"action":"delete","name":"x","category":"","description":"","body":"","oldString":"","newString":"","absorbedInto":"s","reason":"r"}],"evidence":[{"kind":"user_message","runId":"r","seq":1,"quote":"q"}]},"merge":{"target":{"id":1,"workspaceId":1,"name":"s","category":"c","description":"d","body":"b","status":"active","pinned":true,"source":"reflector","createdByRun":"r","version":2,"offeredRuns":2,"loadedRuns":1,"loads":1,"loadsViaSkill":1,"loadsViaRead":0,"patched":1,"reusedAfterPatch":0,"measured":true,"probation":true,"loadRate":0.5,"lastOfferedAt":"2026-01-01T00:00:00Z","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"},"similarity":0.8}}"#,
+    "learning.skills.get": """
+    {"skill":{"id":1,"workspaceId":1,"name":"s","category":"c","description":"d","body":"b","status":"active","pinned":true,"source":"reflector","createdByRun":"r","version":2,"offeredRuns":2,"loadedRuns":1,"loads":1,"loadsViaSkill":1,"loadsViaRead":0,"patched":1,"reusedAfterPatch":0,"measured":true,"probation":true,"loadRate":0.5,"lastOfferedAt":"2026-01-01T00:00:00Z","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"},"versions":[{"version":1,"description":"d","body":"a","actor":"human","createdAt":"2026-01-01T00:00:00Z"},{"version":2,"description":"d","body":"b","actor":"human","createdAt":"2026-01-01T00:00:00Z"}],
+     "ledger":[{"id":1,"workspaceId":1,"skillName":"s","action":"approve","reason":"r","evidence":[],"absorbedInto":"","runId":"r","actor":"human","createdAt":"2026-01-01T00:00:00Z"}],"evidence":[]}
+    """,
+    "learning.proposals.prevalence": #"{"windowDays":30,"signatures":[{"kind":"k","tool":"t","label":"l","runs":2,"chats":1,"truncated":true}]}"#,
+    "learning.probe.estimate": #"{"eligible":true,"reasons":[],"quick":false,"arms":3,"estUSD":0.3,"estArmUSD":0.1,"expectedMinutes":4,"perProbeCapUSD":1,"dailyCapUSD":3,"spentTodayUSD":0,"quotaPercent":null}"#,
+    "learning.probe.get": """
+    {"id":1,"proposalId":1,"workspaceId":1,"quick":false,"status":"done","verdict":"hurt","verdictReason":"r","estUSD":0.3,"costUSD":0.4,"startedAt":"2026-01-01T00:00:00Z","elapsedMs":72000,
+     "arms":[{"role":"B","status":"done","elapsedMs":10,"costUSD":0.1,"failureRecurred":true,"diff":"+a"}],"contrast":{"loaded":true,"noiseFloor":true,"metrics":[{"key":"turns","a":3,"a2":3,"b":4,"deltaAB":1,"noise":0,"worse":true}]}}
+    """,
     "goal.list": #"{"goals":[{"id":1,"title":"g","state":"active"}],"summaries":[{"goalId":1,"spendUsd":2,"usedPct":20,"level":"under","openDecisions":2,"criteria":{"state":"pass","value":2,"ranAt":"2026-01-01T00:00:00Z"}}]}"#,
     "goal.get": """
     {"goal":{"id":1,"title":"g","state":"active","autonomy":"L2","connections":["mail=send_private"],"budgetUsd":10,"deadline":"2027-01-01T00:00:00Z"},"children":[{"id":2,"title":"c","state":"draft"}],
@@ -158,6 +172,18 @@ struct SettingsTests {
         try await draw("goal", GoalPage(detail: detail, source: source, open: { _ in }), in: app)
         try await draw("new", GoalEditor(goal: nil, parent: nil, source: source), in: app)
         try await draw("edit", GoalEditor(goal: detail.goal, parent: nil, source: source), in: app)
+    }
+
+    @Test func learnedSkillsDraw() async throws {
+        let app = AppModel()
+        let client = await ScriptedDaemon.client { method, _ in answers[method] }
+        let source = PageSource(client: client, reload: {}), api = LearnedSkills(client)
+        let proposal = try await api.proposal(1), skill = try await api.skill(1)
+        #expect(proposal.troubles.isEmpty && proposal.probe?.isHarmful == true && proposal.prevalence != nil)
+        try await draw("proposal", ProposalPage(detail: proposal, source: source), in: app)
+        for sheet in [ProposalPage.Sheet.edit, .merge, .reject] { try await draw("\(sheet)", ProposalSheet(sheet: sheet, detail: proposal, source: source), in: app) }
+        try await draw("skill", SkillPage(detail: skill, runs: [:], source: source), in: app)
+        try await draw("export", SkillExportSheet(skill: skill.skill, source: source), in: app)
     }
 
     @Test func everyProviderAndItsSheetsDraw() async throws {

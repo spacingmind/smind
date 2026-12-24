@@ -55,8 +55,9 @@ The daemon that the app installs lives where the Tauri app keeps its own
 ```sh
 go build -o /tmp/smind ./cmd/smind
 go build -o /tmp/fakeagent ./internal/taskrunner/fakeagent
+go build -o /tmp/devseed ./internal/learning/devseed
 cargo build --manifest-path macos/link/Cargo.toml
-cd macos && SMIND_TEST_DAEMON=/tmp/smind SMIND_TEST_AGENT=/tmp/fakeagent SMIND_TEST_LINK=$PWD/link/target/debug/smind-link swift test
+cd macos && SMIND_TEST_DAEMON=/tmp/smind SMIND_TEST_AGENT=/tmp/fakeagent SMIND_TEST_SEED=/tmp/devseed SMIND_TEST_LINK=$PWD/link/target/debug/smind-link swift test
 ```
 
 On a Mac this builds the app as well, and also tests its views in a real window. Without these variables the tests

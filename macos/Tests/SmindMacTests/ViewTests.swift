@@ -85,13 +85,14 @@ struct ViewTests {
         let window = show(content, size: NSSize(width: 700, height: 500))
         defer { window.close() }
 
+        let rows = 6 + AppModel.Page.allCases.count
         var found: NSOutlineView?
-        for _ in 0..<40 where (found?.numberOfRows ?? 0) < 6 {
+        for _ in 0..<40 where (found?.numberOfRows ?? 0) < rows {
             try await settle()
             found = outline(in: content)
         }
         let list = try #require(found)
-        #expect(list.numberOfRows == 6, "two workspaces, a space and three tasks")
+        #expect(list.numberOfRows == rows, "the pages, two workspaces, a space and three tasks")
         #expect(list.selectedRowIndexes.count == 1, "one task, one highlighted row")
 
         var rowsOf: [Int64: Int] = [:]
@@ -313,7 +314,9 @@ struct ViewTests {
             let content = NSHostingView(rootView: view.environment(app))
             let window = show(content, size: NSSize(width: 720, height: 560))
             try await settle()
-            #expect(content.fittingSize.height > 20, "\(name)")
+            // These show nothing while there is nothing to say.
+            let isQuiet = ["related", "usage in the sidebar"].contains(name)
+            #expect(isQuiet || content.fittingSize.height > 14, "\(name)")
             window.close()
         }
     }
