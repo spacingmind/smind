@@ -22,7 +22,7 @@ jobs:
     # The Intel image on purpose: arm64 hosted runners are short of capacity, and jobs there were cancelled after
     # 15 minutes without ever getting one. The app is built for both architectures either way.
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -48,6 +48,7 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: macos/link
+          cache-on-failure: true
 
       - name: Start building the programs inside the app
         run: |

@@ -22,11 +22,14 @@ struct SyntaxTests {
         #expect(["a/Makefile", "x.TSX", ".env.local", "README"].map(Syntax.language) == ["makefile", "tsx", "env", ""])
     }
 
-    @Test func aLongFileIsQuick() throws {
-        let text = String(repeating: "let value = call(\"text\", 42) // note\n", count: 20_000)
-        let start = ContinuousClock.now
-        #expect(try #require(Syntax(language: "swift")).tokens(in: text).count == 100_000)
-        #expect(ContinuousClock.now - start < .seconds(8), "also without optimization")
+    /// Ten times the text may take about ten times as long. How long that is depends on the machine.
+    @Test func timeGrowsWithTheLengthOnly() throws {
+        let syntax = try #require(Syntax(language: "swift"))
+        func time(_ lines: Int) -> Duration {
+            let text = String(repeating: "let value = call(\"text\", 42) // note\n", count: lines)
+            return ContinuousClock().measure { #expect(syntax.tokens(in: text).count == lines * 5) }
+        }
+        #expect(time(20_000) < time(2_000) * 40)
     }
 
     private func run(_ fields: String) throws -> RunSummary {
