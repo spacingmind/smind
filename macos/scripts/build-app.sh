@@ -1,21 +1,27 @@
 #!/bin/bash
 # Builds "build/sMind Native.app" for Apple silicon and Intel, with an ad-hoc signature.
 #
-#   macos/scripts/build-app.sh            both architectures (needs Xcode)
-#   macos/scripts/build-app.sh --native   this Mac's architecture only (Command Line Tools are enough)
+#   macos/scripts/build-app.sh            both architectures
+#   macos/scripts/build-app.sh --native   this Mac's architecture only
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-archs=(--arch arm64 --arch x86_64)
-[ "${1:-}" = "--native" ] && archs=()
+# One build per architecture, joined with lipo: SwiftPM's own universal build cannot resolve SwiftTerm's build plugin.
+archs=(arm64 x86_64)
+[ "${1:-}" = "--native" ] && archs=("$(uname -m)")
 
-swift build -c release --product SmindMac ${archs[@]+"${archs[@]}"}
-bin="$(swift build -c release --product SmindMac ${archs[@]+"${archs[@]}"} --show-bin-path)"
+binaries=()
+for arch in "${archs[@]}"; do
+	build=(swift build -c release --product SmindMac --triple "$arch-apple-macosx14.0")
+	"${build[@]}"
+	bin="$("${build[@]}" --show-bin-path)"
+	binaries+=("$bin/SmindMac")
+done
 
 app="build/sMind Native.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$bin/SmindMac" "$app/Contents/MacOS/"
+lipo -create "${binaries[@]}" -output "$app/Contents/MacOS/SmindMac"
 cp Info.plist "$app/Contents/Info.plist"
 cp ../desktop/src-tauri/icons/icon.icns "$app/Contents/Resources/icon.icns"
 # SwiftTerm looks for its Metal shaders in a resource bundle next to the app's own resources.
