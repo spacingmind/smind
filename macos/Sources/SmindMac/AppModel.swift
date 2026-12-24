@@ -8,10 +8,11 @@ import SmindKit
 final class AppModel {
     private(set) var connection: DaemonConnection
     let sidebar = SidebarModel()
-    let chat = ChatModel()
+    let chat: ChatModel
     let terminal = TerminalModel()
 
     private(set) var endpoint: Endpoint
+    private let memory: Memory
 
     var selectedTaskID: Int64? {
         didSet {
@@ -36,6 +37,9 @@ final class AppModel {
     init() {
         let endpoint = UserDefaults.standard.string(forKey: Keys.endpoint).flatMap(Endpoint.init(text:)) ?? .default
         self.endpoint = endpoint
+        memory = Memory(read: { UserDefaults.standard.data(forKey: $0) }, write: { UserDefaults.standard.set($1, forKey: $0) })
+        memory.daemon = endpoint.label
+        chat = ChatModel(memory: memory)
         connection = DaemonConnection(endpoint: endpoint)
         showsTerminal = UserDefaults.standard.bool(forKey: Keys.showsTerminal)
         // Come back to the task that was open last time.
@@ -76,6 +80,7 @@ final class AppModel {
             chat.forgetDaemon()
             terminal.forgetDaemon()
             self.endpoint = endpoint
+            memory.daemon = endpoint.label
             UserDefaults.standard.set(endpoint.label, forKey: Keys.endpoint)
         }
         connection.stop()

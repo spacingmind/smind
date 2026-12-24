@@ -31,6 +31,7 @@ struct SelectionTests {
                 case "chat.list" where sent.params == .object(["taskId": .number(1)]):
                     #"[{"ID":10,"TaskID":1,"Title":"a"},{"ID":11,"TaskID":1,"Title":""}]"#
                 case "chat.list": #"[{"ID":20,"TaskID":2,"Title":"b"}]"#
+                case "task.get": #"{"ID":1,"WorkspaceID":1,"Title":"t","Status":"idle"}"#
                 case "run.list": "null"
                 case "chat.queueList": #"{"items":null}"#
                 default: nil

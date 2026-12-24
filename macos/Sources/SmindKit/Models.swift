@@ -82,13 +82,6 @@ public struct RunSummary: Decodable, Identifiable, Equatable, Sendable {
     }
 }
 
-public struct Provider: Decodable, Identifiable, Equatable, Hashable, Sendable {
-    public var id: String
-    public var label: String
-}
-
-struct ProviderList: Decodable { var providers: [Provider] }
-
 struct RunLogs: Decodable, Sendable {
     var truncated: Bool?
     var events: [RunEvent]?

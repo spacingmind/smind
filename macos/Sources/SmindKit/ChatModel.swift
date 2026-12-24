@@ -58,8 +58,8 @@ public final class ChatModel {
     public private(set) var hasEarlierRuns = false
     public private(set) var isLoading = false
     public private(set) var queued: [QueueItem] = []
-    public private(set) var providers: [Provider] = []
-    public var newChatProvider: String?
+    /// What the next prompt starts with.
+    public let options: RunOptions
     public private(set) var error: String?
     public private(set) var isSending = false
 
@@ -72,18 +72,15 @@ public final class ChatModel {
     private var drafts: [DraftKey: String] = [:]
 
     @ObservationIgnored private var client: RPCClient?
+    @ObservationIgnored private var workspaceID: Int64?
     @ObservationIgnored private var visibleRuns = ChatModel.pageSize
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var streams: [String: Task<Void, Never>] = [:]
 
-    public init() {}
+    public init(memory: Memory = Memory()) { options = RunOptions(memory: memory) }
 
     public var chat: Chat? { chats.first { $0.id == chatID } }
     public var liveRun: RunEntry? { runs.last { $0.isRunning } }
-
-    /// The agent the next prompt goes to: a chat stays with the one it started with.
-    public var provider: String? { chat?.provider ?? runs.last?.provider ?? newChatProvider }
-    public var needsProviderChoice: Bool { chat?.provider == nil && runs.isEmpty }
 
     // MARK: - Drafts
 
@@ -106,7 +103,10 @@ public final class ChatModel {
     }
 
     /// Forgets what is tied to ids of the daemon this app leaves for another one.
-    public func forgetDaemon() { drafts = [:] }
+    public func forgetDaemon() {
+        drafts = [:]
+        options.forgetDaemon()
+    }
 
     // MARK: - Selection
 
@@ -115,6 +115,8 @@ public final class ChatModel {
         self.taskID = taskID
         chats = []
         chatID = nil
+        workspaceID = nil
+        options.open(chatID: nil, provider: nil, workspaceID: nil)
         resetRuns()
         load()
     }
@@ -122,22 +124,20 @@ public final class ChatModel {
     public func open(chatID: Int64) {
         guard chatID != self.chatID else { return }
         self.chatID = chatID
+        options.open(chatID: chatID, provider: chat?.provider, workspaceID: workspaceID)
         resetRuns()
         load()
     }
 
     public func connected(_ client: RPCClient) {
         self.client = client
+        options.connected(client)
         load()
-        Task { [weak self] in
-            let reply: ProviderList? = try? await client.call("provider.list", NoParams())
-            guard let self, let reply else { return }
-            self.providers = reply.providers
-        }
     }
 
     public func disconnected() {
         client = nil
+        options.disconnected()
         loadTask?.cancel()
         loadTask = nil
         isLoading = false
@@ -162,6 +162,12 @@ public final class ChatModel {
             var provider: String
             var prompt: String
             var whenBusy = "queue"
+            var permissionMode: String?
+            var autoAccept: Bool?
+            var thinkingLevel: String?
+            var model: String?
+            var profileId: Int64?
+            var switchProvider: Bool?
         }
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return false }
@@ -169,17 +175,27 @@ public final class ChatModel {
             error = "Not connected to the daemon."
             return false
         }
-        guard let provider else {
+        guard let config = options.config else {
             error = "Choose an agent for this chat first."
             return false
         }
+        func unlessEmpty(_ text: String) -> String? { text.isEmpty ? nil : text }
+        let switches = options.switchesProvider
+        let params = Params(
+            taskId: taskID, chatId: chatID, provider: config.provider, prompt: text,
+            permissionMode: unlessEmpty(config.permissionMode), autoAccept: config.autoAccept ? true : nil,
+            thinkingLevel: unlessEmpty(config.thinkingLevel), model: unlessEmpty(config.model),
+            // Without an id the daemon keeps the chat's earlier profile, which is right for one changed by hand. 0 says
+            // there is none.
+            profileId: switches || options.isCustom ? nil : config.profileID ?? 0,
+            switchProvider: switches ? true : nil
+        )
         isSending = true
         defer { isSending = false }
         do {
-            let _: RunStart = try await client.call(
-                "run.start", Params(taskId: taskID, chatId: chatID, provider: provider, prompt: text)
-            )
+            let _: RunStart = try await client.call("run.start", params)
             error = nil
+            options.used(config, in: chatID)
             if self.chatID == chatID { load() }
             return true
         } catch {
@@ -254,6 +270,19 @@ public final class ChatModel {
         ))
     }
 
+    /// Changes the permission mode of the next turns, and of the running one where its agent can switch.
+    public func choose(mode: String? = nil, autoAccept: Bool? = nil) async {
+        struct Params: Encodable, Sendable {
+            var runId: String
+            var modeId: String?
+            var autoAccept: Bool?
+        }
+        if let mode { options.choose(mode: mode) }
+        if let autoAccept { options.choose(autoAccept: autoAccept) }
+        guard let run = liveRun, run.provider == options.config?.provider, options.provider?.liveModeSwitch == true else { return }
+        await perform("run.setPermissionMode", Params(runId: run.id, modeId: mode, autoAccept: autoAccept))
+    }
+
     private struct QuestionReply: Encodable, Sendable {
         var runId: String
         var requestId: String
@@ -291,6 +320,7 @@ public final class ChatModel {
     // MARK: - Live updates
 
     public func handle(_ n: DaemonNotification) {
+        options.handle(n)
         if n.meansRefetch {
             load()
             return
@@ -317,6 +347,7 @@ public final class ChatModel {
                 }
             } else if let index = chats.firstIndex(where: { $0.id == p.chat.id }) {
                 chats[index] = p.chat
+                if p.chat.id == chatID { refreshOptions() }
             } else {
                 chats.append(p.chat)
             }
@@ -325,6 +356,10 @@ public final class ChatModel {
     }
 
     // MARK: - Loading
+
+    private func refreshOptions() {
+        options.open(chatID: chatID, provider: chat?.provider ?? runs.last?.provider, workspaceID: workspaceID)
+    }
 
     private func resetRuns() {
         cancelStreams()
@@ -345,6 +380,7 @@ public final class ChatModel {
     private func load() {
         struct OfTask: Encodable, Sendable { var taskId: Int64 }
         struct OfChat: Encodable, Sendable { var chatId: Int64 }
+        struct ByID: Encodable, Sendable { var id: Int64 }
         loadTask?.cancel()
         guard let client, let taskID else {
             isLoading = false
@@ -357,6 +393,11 @@ public final class ChatModel {
                     .filter { $0.archivedAt == nil }
                 guard let self, !Task.isCancelled else { return }
                 self.chats = chats
+                if self.workspaceID == nil {
+                    let task: TaskItem = try await client.call("task.get", ByID(id: taskID))
+                    guard !Task.isCancelled else { return }
+                    self.workspaceID = task.workspaceID
+                }
                 if self.chatID == nil || !chats.contains(where: { $0.id == self.chatID }) {
                     self.chatID = chats.last?.id
                     let early = self.draft(.task(taskID))
@@ -375,6 +416,7 @@ public final class ChatModel {
                 guard !Task.isCancelled else { return }
                 self.queued = (queue.items ?? []).filter { $0.status == "queued" }
                 self.show(rows.filter { $0.chatID == chatID }, client)
+                self.refreshOptions()
                 self.isLoading = false
             } catch {
                 guard let self, !Task.isCancelled else { return }

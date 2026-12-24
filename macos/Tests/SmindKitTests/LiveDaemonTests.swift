@@ -120,9 +120,8 @@ struct LiveDaemonTests {
         try await withApp { app, task in
             app.chat.open(taskID: task.id)
             try await eventually("the task's chat opens") { app.chat.chatID != nil && !app.chat.isLoading }
-            try await eventually("providers load") { app.chat.providers.contains { $0.id == "fake" } }
-            #expect(await app.chat.send("hi") == false, "a new chat needs an agent first")
-            app.chat.newChatProvider = "fake"
+            try await eventually("providers load") { app.chat.options.provider("fake") != nil }
+            app.chat.options.choose(provider: "fake", model: "")
             try app.script("slow", for: task)
             #expect(await app.chat.send("first"))
             app.chat.setDraft("second", for: app.chat.draftKey)
@@ -149,7 +148,7 @@ struct LiveDaemonTests {
             try await eventually("the log loads") { again.runs.count == 2 && again.runs.allSatisfy { !$0.isLoading } }
             // Only the first run: the daemon leaves the second one's "cannot resume" note out of a live stream (#1722).
             #expect(again.runs.first?.items == app.chat.runs.first?.items)
-            #expect(again.provider == "fake")
+            #expect(again.options.config?.provider == "fake")
         }
     }
 
@@ -157,7 +156,7 @@ struct LiveDaemonTests {
         try await withApp { app, task in
             app.chat.open(taskID: task.id)
             try await eventually("the chat opens") { app.chat.chatID != nil }
-            app.chat.newChatProvider = "fake"
+            app.chat.options.choose(provider: "fake", model: "")
             try app.script("permission", for: task)
             #expect(await app.chat.send("go"))
             try await eventually("the request shows") { app.chat.liveRun?.pendingPermissions.isEmpty == false }
@@ -251,7 +250,7 @@ struct LiveDaemonTests {
             app.terminal.open(taskID: task.id)
             app.chat.open(taskID: task.id)
             try await eventually("the shell is live") { app.terminal.phase == .live }
-            app.chat.newChatProvider = "fake"
+            app.chat.options.choose(provider: "fake", model: "")
             try app.script("hang", for: task)
             try await eventually("the chat opens") { app.chat.chatID != nil }
             #expect(await app.chat.send("wait"))
