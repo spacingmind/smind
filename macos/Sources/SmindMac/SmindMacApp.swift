@@ -19,7 +19,7 @@ struct SmindMacApp: App {
                 }
         }
         .defaultSize(width: 1180, height: 760)
-        .commands { AppCommands(app: app) }
+        .commands { AppCommands(hub: app.hub) }
 
         Settings { SettingsView().environment(app) }
 
@@ -64,92 +64,112 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 private struct AppCommands: Commands {
-    @Bindable var app: AppModel
+    let hub: Hub
     @AppStorage("toolDetail") private var toolDetail = ToolDetail.auto
 
-    /// In what has the focus: a terminal and a text view bring their own find bar.
-    private func find() {
-        if app.workbench.layout.focusedPane.activeTab?.kind == .chat {
-            app.findsInChat = true
-        } else {
-            let item = NSMenuItem()
-            item.tag = NSTextFinder.Action.showFindInterface.rawValue
-            NSApp.sendAction(#selector(NSResponder.performTextFinderAction(_:)), to: nil, from: item)
-        }
-    }
-
-    private func step(_ by: Int) { if let tab = app.workbench.layout.neighbour(by) { app.workbench.edit { $0.activate(tab.id) } } }
-
-    private func go(_ index: Int) {
-        let tabs = app.workbench.layout.focusedPane.tabs
-        if tabs.indices.contains(index) { app.workbench.edit { $0.activate(tabs[index].id) } }
-    }
+    private func item(_ id: String, _ title: String? = nil) -> ActionItem { ActionItem(hub, id, title: title) }
 
     var body: some Commands {
-        CommandGroup(replacing: .newItem) {
-            Button("New Task…") { app.newTask() }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(app.sidebar.sections.isEmpty)
-            Button("New Chat") { Task { await app.chat.newChat() } }
-                .keyboardShortcut("n")
-                .disabled(app.selectedTask == nil)
-            Divider()
-            Button("Add Project…") { app.sheet = .addProject }
-                .keyboardShortcut("o")
-                .disabled(!app.sidebar.hasLoaded)
+        CommandGroup(replacing: .appInfo) {
+            Button("About sMind Native") { AboutPanel.show(hub) }
         }
-        // ⌘W closes a tab first, as in other apps with tabs.
+        CommandGroup(replacing: .newItem) {
+            item("task.new")
+            item("chat.new")
+            Divider()
+            item("project.add")
+            item("file.open")
+        }
         CommandGroup(replacing: .saveItem) {
-            Button("Save") { if let file = app.focusedFile { Task { await file.save() } } }
+            Button("Save") { if let file = hub.front?.focusedFile { Task { await file.save() } } }
                 .keyboardShortcut("s")
-                .disabled(app.focusedFile?.isDirty != true)
-            Button("Close Tab") {
-                if NSApp.keyWindow?.identifier?.rawValue.contains("main") == false || app.workbench.layout.tabs.isEmpty {
-                    NSApp.keyWindow?.performClose(nil)
-                } else {
-                    app.closeTab()
-                }
-            }
-            .keyboardShortcut("w")
+                .disabled(hub.front?.focusedFile?.isDirty != true)
+            item("tab.close")
             Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
         }
-        CommandMenu("Tab") {
-            Group {
-            Button("New Terminal") { app.newTerminal() }.keyboardShortcut("t")
-            Button("New Terminal to the Right") { app.newTerminal(at: .right) }.keyboardShortcut("d")
-            Button("New Terminal Below") { app.newTerminal(at: .bottom) }.keyboardShortcut("d", modifiers: [.command, .shift])
+        CommandGroup(after: .textEditing) { item("pane.find") }
+        CommandGroup(replacing: .sidebar) {
+            item("palette.open")
             Divider()
-            Button("Next Tab") { step(1) }.keyboardShortcut("]", modifiers: [.command, .shift])
-            Button("Previous Tab") { step(-1) }.keyboardShortcut("[", modifiers: [.command, .shift])
-            ForEach(1..<10) { number in
-                Button("Tab \(number)") { go(number - 1) }.keyboardShortcut(KeyEquivalent(Character("\(number)")))
-            }
-            }
-            .disabled(app.selectedTask == nil)
-        }
-        CommandGroup(after: .textEditing) {
-            Button("Find…") { find() }
-                .keyboardShortcut("f")
-                .disabled(app.selectedTask == nil)
-        }
-        CommandGroup(after: .sidebar) {
-            Toggle("Show Terminal", isOn: Binding(get: { app.showsTerminal }, set: { _ in app.toggleTerminal() }))
-                .disabled(app.selectedTask == nil)
-                .keyboardShortcut("`", modifiers: .control)
-            Button("Show Files") { app.show(.files) }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(app.selectedTask == nil)
-            Button("Show Changes") { app.show(.changes) }.keyboardShortcut("g", modifiers: [.command, .shift]).disabled(app.selectedTask == nil)
-            Button("Show Pull Request") { app.show(.pullRequest) }.keyboardShortcut("p", modifiers: [.command, .shift]).disabled(app.selectedTask == nil)
-            Toggle("Side Panel", isOn: $app.showsSidePanel).keyboardShortcut("0", modifiers: [.command, .option]).disabled(app.selectedTask == nil)
+            item("sidebar.toggle", hub.front?.columns == .detailOnly ? "Show Sidebar" : "Hide Sidebar")
+            item("panel.toggle", hub.front?.showsSidePanel == true ? "Hide Side Panel" : "Show Side Panel")
+            item("panel.files")
+            item("panel.changes")
+            item("panel.pullRequest")
+            item("terminal.toggle", hub.front?.showsTerminal == true ? "Hide Terminals" : "Show Terminals")
+            Divider()
             Picker("Tool Calls", selection: $toolDetail) {
                 Text("Fold in Finished Turns").tag(ToolDetail.auto)
                 Text("Show Each").tag(ToolDetail.detailed)
                 Text("Always Fold").tag(ToolDetail.overview)
             }
             // A menu has nothing of the window's environment.
-            Menu("Connection") { ConnectionPicker().environment(app) }
-            Button("Reconnect to Daemon") { app.hub.reconnect() }
-                .keyboardShortcut("r")
+            if let app = hub.front { Menu("Connection") { ConnectionPicker().environment(app) } }
+            item("connection.retry")
+            Divider()
         }
+        CommandMenu("Go") {
+            item("nav.back")
+            item("nav.forward")
+            Divider()
+            item("task.previous")
+            item("task.next")
+            Menu("Task by Number") {
+                ForEach(1..<10) { number in
+                    Button("Task \(number)") { hub.main?.goToTask(number) }.keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: .control)
+                }
+            }
+            Divider()
+            item("composer.focus")
+            item("run.stop")
+        }
+        CommandMenu("Tab") {
+            item("terminal.new")
+            item("terminal.right")
+            item("terminal.below")
+            Divider()
+            item("tab.next")
+            item("tab.previous")
+            Menu("Tab by Number") {
+                ForEach(1..<10) { number in
+                    Button("Tab \(number)") { hub.front?.goToTab(number) }.keyboardShortcut(KeyEquivalent(Character("\(number)")))
+                }
+            }
+            Divider()
+            item("pane.split.right")
+            item("pane.split.down")
+            item("pane.move.next")
+            Menu("Focus Pane") {
+                item("pane.focus.left", "Left")
+                item("pane.focus.right", "Right")
+                item("pane.focus.up", "Above")
+                item("pane.focus.down", "Below")
+            }
+            item("pane.close")
+        }
+        CommandGroup(replacing: .help) {
+            item("shortcuts.help")
+            item("setup.run")
+            Divider()
+            item("logs.open")
+            item("github.open")
+        }
+    }
+}
+
+/// The system's own panel, with the daemon this app talks to.
+enum AboutPanel {
+    @MainActor static func show(_ hub: Hub) {
+        let version = hub.localDaemon.status?.version?.text
+        let daemon = hub.isDaemonHere ? version.map { "Daemon \($0) on this Mac" } ?? "No daemon runs on this Mac" : "Connected to \(hub.connections.selected.name)"
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .credits: NSAttributedString(string: daemon, attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style,
+            ]),
+        ])
     }
 }

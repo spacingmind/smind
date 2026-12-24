@@ -5,10 +5,11 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         @Bindable var app = app
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $app.columns) {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 270, max: 420)
         } detail: {
@@ -18,7 +19,10 @@ struct RootView: View {
         .navigationTitle(app.selectedTask?.title ?? "sMind")
         .navigationSubtitle(app.selectedTask?.branch ?? "")
         .background(WindowReader { app.window = $0 })
-        .onAppear { app.hub.openMainWindow = { openWindow(id: "main") } }
+        .onAppear {
+            app.hub.openMainWindow = { openWindow(id: "main") }
+            app.hub.openSettings = { openSettings() }
+        }
         .sheet(item: $app.sheet) { TaskSheetView(sheet: $0) }
         .alert("That did not work", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } })) {
             Button("OK") {}

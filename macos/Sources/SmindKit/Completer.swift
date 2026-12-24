@@ -170,7 +170,13 @@ public final class Completer {
         }
     }
 
-    private func loadPathsIfNeeded() {
+    /// The files of the open task whose path fits best, for a list elsewhere in the app.
+    public func files(matching query: String, limit: Int) -> [String] {
+        Fuzzy.rank(pathsTaskID == taskID ? paths : [], query.trimmingCharacters(in: .whitespaces), limit: limit)
+    }
+
+    /// Reads the files of the open task unless they are known. Views follow `isLoading`.
+    public func loadPathsIfNeeded() {
         guard let client, let taskID, !isLoading else { return }
         if pathsTaskID == taskID, let pathsLoadedAt, .now - pathsLoadedAt < .seconds(30) { return }
         struct Params: Encodable, Sendable { var taskId: Int64 }

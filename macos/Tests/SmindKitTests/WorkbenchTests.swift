@@ -12,6 +12,22 @@ struct WorkbenchTests {
         }
     }
 
+    @Test func theFocusMovesToThePaneOnThatSide() {
+        // main | (a / b)
+        var layout = TaskLayout()
+        layout.open(.chat(1))
+        layout.open(PaneTab(.file, "a"), beside: 0, at: .right)
+        let upper = layout.focused
+        layout.open(PaneTab(.file, "b"), beside: upper, at: .bottom)
+        let lower = layout.focused
+        #expect(layout.pane(toward: .top) == upper && layout.pane(toward: .left) == 0)
+        #expect(layout.pane(toward: .bottom) == nil && layout.pane(toward: .right) == nil)
+        layout.focus(0)
+        #expect(layout.pane(toward: .right) == upper)
+        layout.focus(upper)
+        #expect(layout.pane(toward: .bottom) == lower)
+    }
+
     @Test func tabsOpenSplitMoveAndClose() {
         var layout = TaskLayout()
         #expect(text(layout.root) == "[]")

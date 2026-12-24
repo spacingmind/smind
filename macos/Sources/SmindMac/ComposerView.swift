@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ComposerView: View {
     @Environment(AppModel.self) private var app
-    @State private var field = PromptController()
+    private var field: PromptController { app.promptField }
 
     var body: some View {
         let chat = app.chat

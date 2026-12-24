@@ -87,6 +87,13 @@ public final class SidebarModel {
         if !watched.contains(taskID) { markUnread(taskID) }
     }
 
+    /// Every task the sidebar lists, from top to bottom.
+    public var order: [TaskItem] {
+        func flat(_ nodes: [SidebarNode]) -> [TaskItem] { nodes.flatMap { ($0.task.map { [$0] } ?? []) + flat($0.children ?? []) } }
+        let pinned = pinnedTasks
+        return pinned + sections.flatMap { flat($0.nodes) }.filter { task in !pinned.contains { $0.id == task.id } }
+    }
+
     public var pinnedTasks: [TaskItem] { pinned.compactMap { tasksByID[$0] }.filter { $0.archivedAt == nil } }
 
     public func togglePin(_ task: TaskItem) {

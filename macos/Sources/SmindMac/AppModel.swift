@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Observation
 import SmindKit
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// What one window shows: its task, tabs and panels. What all windows share is the hub's.
@@ -38,10 +39,18 @@ final class AppModel {
         didSet {
             guard selectedTaskID != oldValue else { return }
             if isMain { UserDefaults.standard.set(selectedTaskID, forKey: Keys.selectedTask) }
+            if let selectedTaskID { visits.visit(selectedTaskID) }
             hub.focusChanged()
             openSelection()
         }
     }
+    var visits = Visits<Int64>()
+
+    /// Whether the sidebar shows.
+    var columns = NavigationSplitViewVisibility.automatic
+    var finder: Finder?
+    var showsShortcuts = false
+    @ObservationIgnored let promptField = PromptController()
 
     /// The find bar above the chat is open.
     var findsInChat = false
@@ -262,6 +271,7 @@ final class AppModel {
         opensTerminal = UserDefaults.standard.bool(forKey: Keys.showsTerminal)
         // Come back to the task that was open last time.
         selectedTaskID = UserDefaults.standard.object(forKey: Keys.selectedTask) as? Int64
+        if let selectedTaskID { visits.visit(selectedTaskID) }
         hub.add(self)
         openSelection()
     }

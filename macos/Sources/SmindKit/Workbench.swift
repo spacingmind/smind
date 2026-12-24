@@ -238,6 +238,42 @@ public struct TaskLayout: Codable, Equatable, Sendable {
         root = change(root)
     }
 
+    private struct Box { var x = 0.0, y = 0.0, width = 1.0, height = 1.0 }
+
+    private static func places(_ node: LayoutNode, in box: Box) -> [(id: Int, box: Box)] {
+        switch node {
+        case .pane(let pane): return [(pane.id, box)]
+        case .split(let split):
+            var at = split.isStacked ? box.y : box.x
+            return zip(split.children, split.sizes).flatMap { child, size in
+                var room = box
+                if split.isStacked { (room.y, room.height) = (at, box.height * size) } else { (room.x, room.width) = (at, box.width * size) }
+                at += split.isStacked ? room.height : room.width
+                return places(child, in: room)
+            }
+        }
+    }
+
+    /// The pane that touches the focused one on that side, across from its middle.
+    public func pane(toward edge: Edge) -> Int? {
+        let all = Self.places(root, in: Box())
+        guard let from = all.first(where: { $0.id == focused })?.box else { return nil }
+        let (x, y) = (from.x + from.width / 2, from.y + from.height / 2), slack = 1e-6
+        return all.filter { _, box in
+            switch edge {
+            case .left: abs(box.x + box.width - from.x) < slack
+            case .right: abs(box.x - from.x - from.width) < slack
+            case .top: abs(box.y + box.height - from.y) < slack
+            case .bottom: abs(box.y - from.y - from.height) < slack
+            }
+        }.min { a, b in
+            func off(_ box: Box) -> Double {
+                edge == .left || edge == .right ? abs(box.y + box.height / 2 - y) - box.height / 2 : abs(box.x + box.width / 2 - x) - box.width / 2
+            }
+            return off(a.box) < off(b.box)
+        }?.id
+    }
+
     /// The tab `by` places further in the focused pane, around the end.
     public func neighbour(_ by: Int) -> PaneTab? {
         let pane = focusedPane

@@ -23,6 +23,10 @@ final class Hub {
     let memory: Memory
     let notices = NoticeCenter()
     private var link: DaemonLink
+    let shortcuts = ShortcutTable(
+        AppAction.all.map { .init(id: $0.id, title: $0.title, section: $0.section.rawValue, standard: $0.standard) },
+        read: { UserDefaults.standard.data(forKey: "shortcuts") }, write: { UserDefaults.standard.set($0, forKey: "shortcuts") }
+    )
 
     /// The main window first.
     private(set) var windows: [AppModel] = []
@@ -81,6 +85,9 @@ final class Hub {
 
     private var active: AppModel? { windows.first { $0.window?.isKeyWindow == true } ?? windows.first { $0.window?.isMainWindow == true } }
 
+    /// The window that menus and shortcuts act on. Stays the last one while the settings are in front.
+    private(set) var front: AppModel?
+
     /// The tasks in front of the user, and whether they are writing to an agent.
     var focus: Notices.Focus {
         guard NSApp?.isActive == true else { return Notices.Focus() }
@@ -92,6 +99,8 @@ final class Hub {
 
     /// Called when a window or the app comes to the front or leaves it, and when a window shows another task.
     func focusChanged() {
+        let next = active ?? front ?? main
+        if next !== front { front = next }
         sidebar.watched = focus.tasks
         git.watched = NSApp?.isActive == true ? (active ?? main)?.selectedTaskID : nil
         git.open(Set(windows.compactMap(\.selectedTaskID)))
@@ -114,6 +123,7 @@ final class Hub {
 
     /// Set by the main window. It can open that window again after it was closed.
     @ObservationIgnored var openMainWindow: () -> Void = {}
+    @ObservationIgnored var openSettings: () -> Void = {}
 
     func bringForward(_ app: AppModel? = nil) {
         NSApp.activate(ignoringOtherApps: true)
@@ -178,9 +188,11 @@ final class Hub {
         switch connection.phase {
         case .connecting: return
         case .connected:
+            AppLog.write("connected (\(connections.selected.kind.word))")
             hasChosenDaemon = true
             if isDaemonHere { Task { await localDaemon.refresh() } }
-        case .waiting:
+        case .waiting(let reason):
+            AppLog.write("not connected: \(reason)")
             guard isDaemonHere else { return }
             Task {
                 if !hasChosenDaemon {

@@ -161,7 +161,9 @@ final class PromptController: NSObject, NSTextViewDelegate {
         case #selector(NSResponder.moveUp(_:)) where hasRows: list.move(-1)
         case #selector(NSResponder.moveDown(_:)) where hasRows: list.move(1)
         // Never the system's own word list, which Escape opens in a text view.
-        case #selector(NSResponder.cancelOperation(_:)): if list.isOpen { list.dismiss() }
+        // It closes our list, else it stops the running turn, as in the web app.
+        case #selector(NSResponder.cancelOperation(_:)):
+            if list.isOpen { list.dismiss() } else if let run = chat.liveRun { Task { await chat.stop(run) } }
         default: return false
         }
         return true
