@@ -23,6 +23,7 @@ final class Hub {
     let relay: RelayHelper?
     let memory: Memory
     let notices = NoticeCenter()
+    let updater = AppUpdater.forThisApp()
     private var link: DaemonLink
     let shortcuts = ShortcutTable(
         AppAction.all.map { .init(id: $0.id, title: $0.title, section: $0.section.rawValue, standard: $0.standard) },
@@ -223,6 +224,18 @@ final class Hub {
         follow { [sidebar] in sidebar.waiting.count } then: { NSApp.dockTile.badgeLabel = $0 > 0 ? "\($0)" : nil }
         focusChanged()
         start()
+        guard AppUpdater.isRelease else { return }
+        Task {
+            await updater.check(isManual: false)
+            // Never over something the user is in the middle of. The sidebar offers it too.
+            if updater.offered != nil, let main, main.sheet == nil, main.sidebar.hasLoaded { main.sheet = .appUpdate }
+        }
+    }
+
+    func checkForUpdates() {
+        bringForward()
+        main?.sheet = .appUpdate
+        Task { await updater.check(isManual: true) }
     }
 
     private func start() {

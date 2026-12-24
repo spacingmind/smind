@@ -47,6 +47,7 @@ struct SidebarView: View {
                     .buttonStyle(.borderless)
                     .disabled(!app.sidebar.hasLoaded)
                 Spacer()
+                UpdateButton()
             }
             .padding(10)
         }

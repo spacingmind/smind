@@ -235,6 +235,7 @@ struct ViewTests {
             ("base", AnyView(BaseSheet(task: task))),
             ("a pull request", AnyView(PullRequestPanel(task: task))),
             ("a diff", AnyView(DiffTab(path: "", task: task))),
+            ("app update", AnyView(AppUpdateSheet())),
             ("palette", AnyView(FinderView(kind: .commands))),
             ("quick open", AnyView(FinderView(kind: .files))),
             ("shortcuts", AnyView(ShortcutSheet())),

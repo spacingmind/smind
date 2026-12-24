@@ -48,6 +48,7 @@ struct AppAction: Identifiable {
             $0.hub.bringForward()
             $0.hub.main?.sheet = .firstRun
         },
+        AppAction(id: "updates.check", title: "Check for Updates…", section: .general, symbol: "arrow.down.circle", words: ["upgrade", "version"]) { $0.hub.checkForUpdates() },
         AppAction(id: "logs.open", title: "Open Log Folder", section: .general, symbol: "folder", words: ["diagnostics"]) { _ in NSWorkspace.shared.open(AppLog.folder) },
         AppAction(id: "github.open", title: "sMind on GitHub", section: .general, symbol: "arrow.up.right.square", words: ["source", "issues"]) { _ in
             if let url = URL(string: "https://github.com/spacingmind/smind") { NSWorkspace.shared.open(url) }

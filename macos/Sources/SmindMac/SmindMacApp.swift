@@ -83,6 +83,7 @@ private struct AppCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About sMind Native") { AboutPanel.show(hub) }
+            item("updates.check")
         }
         CommandGroup(replacing: .newItem) {
             item("task.new")
