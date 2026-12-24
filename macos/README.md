@@ -1,14 +1,16 @@
 # Native macOS client (trial)
 
-A SwiftUI/AppKit client for a smind daemon: tasks, chats, terminals, files, changes and pull requests so far. It is
-growing toward the Tauri app in `desktop/`, which it does not change or replace. Scope, choices and what is left: issue [#1720](https://github.com/spacingmind/smind/issues/1720).
+A SwiftUI/AppKit client for a smind daemon: tasks, chats, terminals, files, changes, pull requests, the inbox, usage
+and settings so far. It is growing toward the Tauri app in `desktop/`, which it does not change or replace. Scope,
+choices and what is left: issue [#1720](https://github.com/spacingmind/smind/issues/1720).
 
 ## Open a build
 
 1. Download `smind-native-macos` from the latest run of the `macos-native` workflow and unzip it. Open the DMG inside
    and drag the app to Applications. (The zip beside it is the same app, in the form that updates use.)
-2. The app is not signed by an Apple developer account, so macOS blocks it the first time. Run `xattr -dr com.apple.quarantine "/Applications/sMind Native.app"`, or open it once and allow it in System
-   Settings > Privacy & Security.
+2. The app is not signed by an Apple developer account, so macOS blocks it the first time. Run
+   `xattr -dr com.apple.quarantine "/Applications/sMind Native.app"`, or open it once and allow it in System Settings >
+   Privacy & Security.
 3. It connects to the daemon at `127.0.0.1:4648`. When none runs it starts the installed one, or offers to install the
    one inside of the app. It does not start or use a daemon before 0.25.0, which lacks events it needs. Daemons
    elsewhere are added in Settings > Connections: by address, over SSH, or with a relay pairing link.
