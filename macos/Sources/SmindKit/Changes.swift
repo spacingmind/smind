@@ -58,3 +58,18 @@ public final class Doing {
         }
     }
 }
+
+/// What was typed on a page and not saved yet, by daemon and page. It outlives the page: a look at another one, or news
+/// from the daemon, takes nothing away.
+@MainActor
+@Observable
+public final class Unsaved {
+    private var values: [String: any Sendable] = [:]
+
+    public init() {}
+
+    public func value<T: Sendable>(_ key: String, as type: T.Type = T.self) -> T? { values[key] as? T }
+
+    /// Nil lets go of it.
+    public func set<T: Sendable>(_ value: T?, for key: String) { values[key] = value }
+}

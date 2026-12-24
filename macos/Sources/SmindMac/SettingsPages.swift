@@ -15,13 +15,15 @@ struct DaemonPage<Value, Content: View>: View {
     /// Events that change what is shown, by the start of their names.
     let topics: [String]
     var key = ""
+    /// What else is read by, such as a search. What is shown stays until the answer comes.
+    var input = ""
     let read: @MainActor (RPCClient) async throws -> Value
     @ViewBuilder let content: (Value, PageSource) -> Content
     @State private var shown: (key: String, value: Value, source: PageSource)?
     @State private var error: String?
     @State private var round = 0
 
-    private struct Trigger: Equatable { var key: String; var count: Int; var round: Int }
+    private struct Trigger: Equatable { var key, input: String; var count, round: Int }
 
     var body: some View {
         let key = app.connections.selectedID + "/" + key
@@ -47,7 +49,7 @@ struct DaemonPage<Value, Content: View>: View {
             // What is shown may be old.
             if shown?.key == key, let error { ErrorText(error).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
         }
-        .task(id: Trigger(key: key, count: app.hub.changes.count(topics), round: round)) {
+        .task(id: Trigger(key: key, input: input, count: app.hub.changes.count(topics), round: round)) {
             guard let client = app.hub.changes.client else { return }
             do {
                 let value = try await read(client)
@@ -57,6 +59,35 @@ struct DaemonPage<Value, Content: View>: View {
             } catch {
                 if !Task.isCancelled, !(error is CancellationError) { self.error = error.localizedDescription }
             }
+        }
+    }
+}
+
+/// A page about one project, with a choice of which. It starts with the project of the open task.
+struct ProjectPage<Value, Content: View>: View {
+    @Environment(AppModel.self) private var app
+    let topics: [String]
+    var input = ""
+    let read: @MainActor (RPCClient, Int64) async throws -> Value
+    @ViewBuilder let content: (Value, Int64, PageSource) -> Content
+
+    var body: some View {
+        let projects = app.sidebar.sections.map(\.workspace)
+        let chosen = [app.hub.settingsWorkspace, app.selectedTask?.workspaceID, projects.first?.id].compactMap { $0 }.first { id in projects.contains { $0.id == id } }
+        if let chosen {
+            VStack(spacing: 0) {
+                Picker("Project", selection: Binding { chosen } set: { app.hub.settingsWorkspace = $0 }) {
+                    ForEach(projects) { Text($0.title.isEmpty ? $0.path : $0.title).tag($0.id) }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                Divider()
+                DaemonPage(topics: topics, key: "\(chosen)", input: input) { try await read($0, chosen) } content: { content($0, chosen, $1) }
+            }
+        } else if app.connection.phase == .connected {
+            ContentUnavailableView("No project yet", systemImage: "folder", description: Text("Add a project first."))
+        } else {
+            ContentUnavailableView("Not connected to a daemon", systemImage: "bolt.horizontal.circle")
         }
     }
 }
@@ -72,20 +103,25 @@ extension ErrorText {
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general, appearance, notifications, shortcuts, terminal
     case connections, daemon
-    case providers, profiles
+    case providers, profiles, toolServers, memory, agentContext, company, gitHub
     case about
 
     var id: String { rawValue }
 
     static let groups: [(name: String?, pages: [SettingsPage])] = [
         (nil, [.general, .appearance, .notifications, .shortcuts, .terminal]),
-        ("Agents", [.providers, .profiles]),
+        ("Agents", [.providers, .profiles, .toolServers, .memory, .agentContext, .company]),
+        (nil, [.gitHub]),
         ("Daemon", [.connections, .daemon]),
         (nil, [.about]),
     ]
 
     var title: String {
         switch self {
+        case .toolServers: "Tool Servers"
+        case .agentContext: "Project Notes"
+        case .company: "Company Profile"
+        case .gitHub: "GitHub"
         default: rawValue.capitalized
         }
     }
@@ -101,6 +137,11 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .daemon: "gearshape.2"
         case .providers: "cpu"
         case .profiles: "person.crop.rectangle.stack"
+        case .toolServers: "wrench.and.screwdriver"
+        case .memory: "brain"
+        case .agentContext: "note.text"
+        case .company: "building.2"
+        case .gitHub: "arrow.triangle.pull"
         case .about: "info.circle"
         }
     }
@@ -144,6 +185,11 @@ struct SettingsView: View {
         case .daemon: DaemonSettings()
         case .providers: ProvidersPage()
         case .profiles: ProfilesPage()
+        case .toolServers: ToolServersPage()
+        case .memory: MemoryPage()
+        case .agentContext: AgentContextPage()
+        case .company: CompanyPage()
+        case .gitHub: GitHubPage()
         case .about: AboutSettings()
         }
     }

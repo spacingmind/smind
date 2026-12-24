@@ -76,7 +76,10 @@ public struct RPCError: Error, Decodable, Equatable, Sendable, LocalizedError {
 
     enum CodingKeys: String, CodingKey { case message, code, data }
 
-    public var errorDescription: String? { message }
+    /// The daemon does not have the method that was called.
+    public var isUnknownMethod: Bool { message.hasPrefix("method not found") }
+
+    public var errorDescription: String? { isUnknownMethod ? "This daemon is too old for this. Update it first." : message }
 }
 
 public struct ConnectionClosedError: Error, Equatable, Sendable, LocalizedError {

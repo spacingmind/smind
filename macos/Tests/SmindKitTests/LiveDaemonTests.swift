@@ -588,6 +588,67 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func toolServersKeepTheirSecrets() async throws {
+        try await withApp { app, _ in
+            let client = try #require(app.connection.client)
+            let servers = ToolServers(client)
+            var draft = ToolServerDraft()
+            draft.fillPlaywright()
+            draft.variables = [.init(name: "TOKEN", value: "abc"), .init(name: "OLD", value: "x")]
+            let made = try await servers.save(draft)
+            #expect(made.args == ["-y", "@playwright/mcp@latest", "--headless"] && made.env?["TOKEN"] == ToolServerDraft.kept)
+
+            draft = ToolServerDraft(made)
+            draft.variables.removeAll { $0.name == "OLD" }
+            draft.arguments = "one"
+            let saved = try await servers.save(draft)
+            #expect(saved.env?.keys.sorted() == ["TOKEN"] && saved.args == ["one"])
+            try await servers.turn(made.id, on: false)
+            #expect(try await servers.list().first?.enabled == false)
+            try await servers.delete(made.id)
+            #expect(try await servers.list().isEmpty)
+
+            let access = try await GitHubAccess.read(client)
+            #expect(access.cli.installed || access.signedIn.isEmpty)
+        }
+    }
+
+    /// The oldest daemon that the app takes does not have these.
+    @Test func whatAgentsAreToldIsKept() async throws {
+        try await withApp { app, _ in
+            let client = try #require(app.connection.client)
+            let project = try #require(app.sidebar.sections.first).id
+            func ifKnown(_ work: @MainActor () async throws -> Void) async throws {
+                do { try await work() } catch let error as RPCError where error.isUnknownMethod { print("not in this daemon: \(error.message)") }
+            }
+            try await ifKnown {
+                let memory = AgentMemory(client)
+                try await memory.add(.preference, " Use tabs. ", in: project)
+                let entry = try #require(try await memory.entries(in: project, status: "active", query: "tabs").first)
+                #expect(entry.kind == .preference && entry.isMine && entry.version == 1)
+                try await memory.change(entry, to: .fact, "Tabs it is.")
+                await #expect(throws: (any Error).self) { try await memory.change(entry, to: .fact, "Late.") }
+                #expect(try await memory.entries(in: project, status: "active", query: "").map(\.body) == ["Tabs it is."])
+                try await memory.delete(entry.id)
+                #expect(try await memory.entries(in: project, status: "active", query: "").isEmpty)
+            }
+            try await ifKnown {
+                var view = try await AgentContextView.read(client, project: project, draft: nil)
+                var draft = view.context
+                draft.notes = "Never touch generated/."
+                #expect(try await AgentContextView.read(client, project: project, draft: draft).preview.contains("generated/"))
+                #expect(try await AgentContextView.read(client, project: project, draft: nil).context.notes.isEmpty)
+                view = try await AgentContextView.save(client, project: project, draft)
+                #expect(view.context == draft && view.preview.contains("generated/"))
+            }
+            try await ifKnown {
+                var profile = try await CompanyView.read(client).profile
+                profile.neverDo = "Promise refunds."
+                #expect(try await CompanyView.save(client, profile).preview.contains("refunds"))
+            }
+        }
+    }
+
     @Test func looksAreSharedAcrossDevices() async throws {
         try await withApp { app, _ in
             let client = try #require(app.connection.client)

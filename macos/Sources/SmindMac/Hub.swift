@@ -13,7 +13,7 @@ final class Hub {
     let git = GitModel()
     let projects = ProjectAdder()
     let review: Review
-    let drafts = Drafts()
+    let unsaved = Unsaved()
     let documents = Documents()
     let layouts: Layouts
     let shellNames: ShellNames
@@ -196,6 +196,11 @@ final class Hub {
     @ObservationIgnored var openSettings: () -> Void = {}
     /// The page that the settings show.
     var settingsPage = SettingsPage.general
+
+    /// What was typed in the settings and not saved.
+    let drafts = Drafts()
+    /// The project that the settings show, where they are about one.
+    var settingsWorkspace: Int64?
 
     /// What the profile settings open with, taken by them once.
     var profileToWrite: ProfileDraft?

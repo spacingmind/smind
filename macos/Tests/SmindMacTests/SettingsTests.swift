@@ -20,6 +20,12 @@ private let answers: [String: String] = [
     [{"ID":1,"Name":"Lead","Provider":"claude-native","Skills":["s"],"ChildPolicy":"profiles","ChildProfileIDs":[2],"OnRateLimit":"fallback","FallbackProfileID":2,"limitsNotEnforced":["max_turns"]},
      {"ID":2,"Name":"Other","Provider":"glm","Notes":"n"},{"ID":3,"Name":"Theirs","Provider":"glm","owner":"tool","readOnly":true}]
     """,
+    "mcp.list": #"[{"id":1,"name":"web","transport":"http","url":"https://x","headers":{"A":"[redacted]"},"enabled":true},{"id":2,"name":"p","transport":"stdio","command":"c","enabled":false,"owner":"tool"}]"#,
+    "forge.status": #"{"status":{"provider":"github","canSetToken":false,"cli":{"installed":true,"version":"2"},"hosts":[{"host":"github.com","authenticated":true,"login":"me","source":"env"}]}}"#,
+    "workspace.list": #"[{"ID":1,"Title":"One","Path":"/one"}]"#,
+    "memory.list": #"{"entries":[{"id":1,"workspaceId":1,"scope":"task","taskId":4,"kind":"odd","body":"b","status":"pending","version":2,"author":"agent:task:4","updatedAt":"2026-01-01T00:00:00Z"}]}"#,
+    "workspace.agentContext.get": #"{"workspaceId":1,"context":{"snapshot":true,"git":true,"tree":true,"commands":true,"byteCap":2048,"notes":"n"},"preview":"p","snapshot":"s","maxNotesBytes":4096,"minByteCap":256,"maxByteCap":8192,"previewDir":"/one"}"#,
+    "company.profile.get": #"{"profile":{"product":"p","customers":"","voice":"","neverDo":"","links":""},"preview":"x","maxFieldBytes":4096,"maxBytes":8192,"promptCapBytes":3072}"#,
     "skill.list": #"[{"name":"s"},{"name":"tool:t","description":"d","owner":"tool"}]"#,
     "profile.rolePack.check": """
     {"packVersion":3,"seatsWithUpdates":1,"seats":[{"name":"Lead","status":"ok","untouched":false,"fields":[
@@ -71,6 +77,15 @@ struct SettingsTests {
         try await draw("edit", ProfileEditor(draft: ProfileDraft(state.profiles[0]), state: state, source: source), in: app)
         try await draw("delete", DeleteProfileSheet(profile: state.profiles[1], source: source), in: app)
         try await draw("roles", RolePackSheet(pack: try #require(state.pack), source: source), in: app)
+    }
+
+    @Test func theToolServerSheetsDraw() async throws {
+        let app = AppModel()
+        let client = await ScriptedDaemon.client { method, _ in answers[method] }
+        let source = PageSource(client: client, reload: {}), server = try await ToolServers(client).list()[0]
+        try await draw("new", ToolServerEditor(draft: ToolServerDraft(), source: source), in: app)
+        try await draw("edit", ToolServerEditor(draft: ToolServerDraft(server), source: source), in: app)
+        try await draw("delete", DeleteToolServerSheet(server: server, source: source), in: app)
     }
 
     @Test func everyProviderAndItsSheetsDraw() async throws {
