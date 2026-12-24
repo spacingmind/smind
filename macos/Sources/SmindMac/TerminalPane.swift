@@ -52,8 +52,6 @@ private struct TerminalHost: NSViewRepresentable {
 
     func makeNSView(context: Context) -> SmindTerminalView {
         let view = SmindTerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 320))
-        view.nativeForegroundColor = .textColor
-        view.nativeBackgroundColor = .textBackgroundColor
         view.terminalDelegate = context.coordinator
         context.coordinator.view = view
         update(view)
@@ -124,7 +122,25 @@ final class SmindTerminalView: TerminalView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         applyRenderer()
+        applyColors()
         if window != nil { window?.makeFirstResponder(self) }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColors()
+    }
+
+    /// SwiftTerm resolves a color once, when it is set, so a dynamic one does not follow light and dark by itself.
+    private func applyColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            nativeForegroundColor = .textColor
+            nativeBackgroundColor = .textBackgroundColor
+        }
+        // Setting them does not redraw text already on screen. These do, and are what a shell changing them goes through.
+        let terminal = getTerminal()
+        setForegroundColor(source: terminal, color: terminal.foregroundColor)
+        setBackgroundColor(source: terminal, color: terminal.backgroundColor)
     }
 
     private func applyRenderer() {

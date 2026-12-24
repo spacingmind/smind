@@ -125,7 +125,9 @@ struct LiveDaemonTests {
             app.chat.newChatProvider = "fake"
             try app.script("slow", for: task)
             #expect(await app.chat.send("first"))
-            #expect(await app.chat.send("second"))
+            app.chat.setDraft("second", for: app.chat.draftKey)
+            await app.chat.sendDraft()
+            #expect(app.chat.draft(app.chat.draftKey) == "", "an accepted draft leaves the composer")
             try await eventually("the first run is live") { app.chat.liveRun?.prompt == "first" }
             #expect(app.sidebar.activity(of: task.id) == .running)
             try await eventually("the second prompt waits in the queue") { app.chat.queued.map(\.prompt) == ["second"] }

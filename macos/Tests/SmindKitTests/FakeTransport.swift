@@ -54,4 +54,13 @@ final class FakeTransport: WireTransport, @unchecked Sendable {
         for await message in sentStream { return message }
         fatalError("the transport closed before the client sent a message")
     }
+
+    /// Answers every request until its task is cancelled: with the raw result given for it, or with an error.
+    func serve(_ result: @Sendable (Sent) -> String?) async {
+        for await sent in sentStream {
+            guard let id = sent.id else { continue }
+            let reply = result(sent).map { "\"result\":\($0)" } ?? #""error":{"message":"no"}"#
+            push("{\"id\":\"\(id)\",\(reply)}")
+        }
+    }
 }

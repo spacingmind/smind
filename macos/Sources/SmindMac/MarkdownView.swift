@@ -33,12 +33,55 @@ struct MarkdownView: View {
                 .overlay(alignment: .leading) { Capsule().fill(.separator).frame(width: 3) }
         case .code(_, let text): CodeBlock(text: text)
         case .rule: Divider()
+        case .table(let header, let alignments, let rows): table(header, alignments, rows)
         }
+    }
+
+    private func table(_ header: [String], _ alignments: [MarkdownBlock.Alignment], _ rows: [[String]]) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 18, verticalSpacing: 7) {
+            GridRow {
+                ForEach(Array(header.enumerated()), id: \.offset) { column, text in
+                    cell(text, alignments[column])
+                        .bold()
+                        .gridColumnAlignment(alignments[column].horizontal)
+                }
+            }
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                Divider()
+                GridRow {
+                    ForEach(Array(row.enumerated()), id: \.offset) { column, text in cell(text, alignments[column]) }
+                }
+            }
+        }
+        .padding(10)
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }
+    }
+
+    private func cell(_ text: String, _ alignment: MarkdownBlock.Alignment) -> some View {
+        Text(inline(text)).multilineTextAlignment(alignment.text)
     }
 
     private func inline(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+}
+
+private extension MarkdownBlock.Alignment {
+    var horizontal: HorizontalAlignment {
+        switch self {
+        case .leading: .leading
+        case .center: .center
+        case .trailing: .trailing
+        }
+    }
+
+    var text: TextAlignment {
+        switch self {
+        case .leading: .leading
+        case .center: .center
+        case .trailing: .trailing
+        }
     }
 }
 

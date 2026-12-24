@@ -18,7 +18,8 @@ It needs macOS 14 or later. It can run at the same time as the Tauri app, on the
 
 ## Build it
 
-With Xcode 26 or its Command Line Tools:
+With Xcode 26 and its Metal toolchain, which compiles the terminal's shaders. The Command Line Tools alone do not have
+it; in Xcode it is a separate download (`xcodebuild -downloadComponent MetalToolchain`).
 
 ```sh
 macos/scripts/build-app.sh --native   # build/sMind Native.app, for this Mac's architecture
@@ -46,8 +47,9 @@ go build -o /tmp/fakeagent ./internal/taskrunner/fakeagent
 cd macos && SMIND_TEST_DAEMON=/tmp/smind SMIND_TEST_AGENT=/tmp/fakeagent swift test
 ```
 
-Without the two variables the tests against a real daemon are skipped. The `macos-native` workflow runs all of them on
-macOS, builds the app for Apple silicon and Intel, and opens it.
+On a Mac this builds the app as well, and also tests its views in a real window. Without the two variables the tests
+against a real daemon are skipped. The `macos-native` workflow runs all of them on macOS, builds the app for Apple
+silicon and Intel, and opens it.
 
 ## Not in the trial
 

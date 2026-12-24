@@ -54,6 +54,9 @@ public final class TerminalModel {
     public func open(taskID: Int64?) {
         guard taskID != self.taskID else { return }
         self.taskID = taskID
+        // At once: finding or starting the new task's shell takes a moment, and until then the old task's prompt would
+        // look like this one's.
+        screen?.reset()
         reattach()
     }
 
@@ -66,6 +69,9 @@ public final class TerminalModel {
         client = nil
         detach()
     }
+
+    /// Forgets what is tied to ids of the daemon this app leaves for another one.
+    public func forgetDaemon() { sessions = [:] }
 
     /// Starts a new shell after the old one ended.
     public func restart() {
@@ -154,6 +160,8 @@ public final class TerminalModel {
             // Attaching replays the retained output first, so it always starts from an empty screen.
             screen?.reset()
             for try await event in await client.stream("terminal.attach", ByTerminal(terminalId: id)) {
+                // Output that was already on its way when the user left this task.
+                try Task.checkCancellation()
                 switch event.name {
                 case "data": screen?.feed(try event.decode(Output.self).data)
                 case "resync": continue attach

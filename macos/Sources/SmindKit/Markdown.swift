@@ -5,16 +5,21 @@ import Foundation
 public enum MarkdownBlock: Equatable, Sendable {
     case heading(level: Int, text: String)
     case paragraph(String)
-    /// `marker` is "•" or the number as written; `depth` counts nesting.
+    /// `marker` is "•", the number as written, or a box for a task ("☐", "☑"); `depth` counts nesting.
     case listItem(marker: String, depth: Int, text: String)
     case quote(String)
     case code(language: String, text: String)
     case rule
+    /// Every row has as many cells as the header.
+    case table(header: [String], alignments: [Alignment], rows: [[String]])
+
+    public enum Alignment: Equatable, Sendable { case leading, center, trailing }
 
     public static func parse(_ source: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var paragraph: [Substring] = []
         var quote: [String] = []
+        var isInTable = false
         var fence: (mark: Character, count: Int, indent: Int, language: String, lines: [Substring])?
 
         func flush() {
@@ -50,8 +55,21 @@ public enum MarkdownBlock: Equatable, Sendable {
                     continue
                 }
             }
+            if case .table(let header, let alignments, var rows)? = blocks.last, isInTable, startsTableRow(text) {
+                let cells = cells(text).prefix(header.count)
+                rows.append(cells + Array(repeating: "", count: header.count - cells.count))
+                blocks[blocks.count - 1] = .table(header: header, alignments: alignments, rows: rows)
+                continue
+            }
+            isInTable = false
             if text.isEmpty {
                 flush()
+            } else if let last = paragraph.last, let alignments = tableDelimiter(text), cells(last).count == alignments.count {
+                // The header looked like the last line of a paragraph until its delimiter row arrived.
+                paragraph.removeLast()
+                flush()
+                blocks.append(.table(header: cells(last), alignments: alignments, rows: []))
+                isInTable = true
             } else if text.first == ">" {
                 if !paragraph.isEmpty { flush() }
                 let rest = text.dropFirst()
@@ -90,9 +108,52 @@ public enum MarkdownBlock: Equatable, Sendable {
         return marks.allSatisfy { $0 == first }
     }
 
+    /// A table goes on until a line that starts another kind of block.
+    private static func startsTableRow(_ text: Substring) -> Bool {
+        !text.isEmpty && text.first != ">" && !text.hasPrefix("```") && !text.hasPrefix("~~~")
+            && heading(text) == nil && !isRule(text) && listItem(text) == nil
+    }
+
+    /// "| --- | :-: |", or nil when the line is not a delimiter row.
+    private static func tableDelimiter(_ text: Substring) -> [Alignment]? {
+        guard text.contains("|"), text.allSatisfy({ "|-: \t".contains($0) }) else { return nil }
+        var alignments: [Alignment] = []
+        for cell in cells(text) {
+            let dashes = cell.drop(while: { $0 == ":" }).prefix(while: { $0 == "-" })
+            let left = cell.hasPrefix(":"), right = cell.hasSuffix(":")
+            guard !dashes.isEmpty, cell.count == dashes.count + (left ? 1 : 0) + (right ? 1 : 0) else { return nil }
+            alignments.append(right ? (left ? .center : .trailing) : .leading)
+        }
+        return alignments
+    }
+
+    /// The cells of a table row. A pipe inside a cell is written "\|".
+    private static func cells(_ line: Substring) -> [String] {
+        var cells = [""]
+        var isEscaped = false
+        for character in line.trimmingCharacters(in: .whitespaces) {
+            if character == "|", !isEscaped {
+                cells.append("")
+            } else {
+                if character == "|" { cells[cells.count - 1].removeLast() }
+                cells[cells.count - 1].append(character)
+            }
+            isEscaped = character == "\\" && !isEscaped
+        }
+        // The pipes around a row are optional.
+        if cells.count > 1, cells.first == "" { cells.removeFirst() }
+        if cells.count > 1, cells.last == "" { cells.removeLast() }
+        return cells.map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
     private static func listItem(_ text: Substring) -> (String, String)? {
         if let mark = text.first, "-*+".contains(mark), text.dropFirst().first == " " {
-            return ("•", text.dropFirst(2).trimmingCharacters(in: .whitespaces))
+            let item = text.dropFirst(2).trimmingCharacters(in: .whitespaces)
+            switch item.prefix(4).lowercased() {
+            case "[ ] ": return ("☐", String(item.dropFirst(4)))
+            case "[x] ": return ("☑", String(item.dropFirst(4)))
+            default: return ("•", item)
+            }
         }
         let digits = text.prefix(while: \.isNumber)
         let rest = text.dropFirst(digits.count)

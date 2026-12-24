@@ -63,6 +63,14 @@ public final class ChatModel {
     public private(set) var error: String?
     public private(set) var isSending = false
 
+    /// What the composer writes to. Each chat keeps its own unsent text, so it never ends up in front of another agent.
+    public enum DraftKey: Hashable, Sendable {
+        case chat(Int64)
+        /// The task's chat list has not loaded yet: the text moves to the chat that opens.
+        case task(Int64)
+    }
+    private var drafts: [DraftKey: String] = [:]
+
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var visibleRuns = ChatModel.pageSize
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -76,6 +84,29 @@ public final class ChatModel {
     /// The agent the next prompt goes to: a chat stays with the one it started with.
     public var provider: String? { chat?.provider ?? runs.last?.provider ?? newChatProvider }
     public var needsProviderChoice: Bool { chat?.provider == nil && runs.isEmpty }
+
+    // MARK: - Drafts
+
+    public var draftKey: DraftKey? { chatID.map(DraftKey.chat) ?? taskID.map(DraftKey.task) }
+
+    public func draft(_ key: DraftKey?) -> String { key.flatMap { drafts[$0] } ?? "" }
+
+    /// Takes the key rather than using the open chat: a field may write its last characters after the chat changed.
+    public func setDraft(_ text: String, for key: DraftKey?) {
+        guard let key else { return }
+        drafts[key] = text.isEmpty ? nil : text
+    }
+
+    /// Sends the open chat's draft and clears it. It stays until the daemon has accepted it, and so does anything
+    /// typed meanwhile.
+    public func sendDraft() async {
+        let key = draftKey
+        let prompt = draft(key)
+        if await send(prompt), draft(key) == prompt { setDraft("", for: key) }
+    }
+
+    /// Forgets what is tied to ids of the daemon this app leaves for another one.
+    public func forgetDaemon() { drafts = [:] }
 
     // MARK: - Selection
 
@@ -261,7 +292,14 @@ public final class ChatModel {
                     .filter { $0.archivedAt == nil }
                 guard let self, !Task.isCancelled else { return }
                 self.chats = chats
-                if self.chatID == nil || !chats.contains(where: { $0.id == self.chatID }) { self.chatID = chats.last?.id }
+                if self.chatID == nil || !chats.contains(where: { $0.id == self.chatID }) {
+                    self.chatID = chats.last?.id
+                    let early = self.draft(.task(taskID))
+                    if let chatID = self.chatID, !early.isEmpty {
+                        self.setDraft(self.draft(.chat(chatID)) + early, for: .chat(chatID))
+                        self.setDraft("", for: .task(taskID))
+                    }
+                }
                 guard let chatID = self.chatID else {
                     self.isLoading = false
                     return

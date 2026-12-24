@@ -21,6 +21,7 @@ targets.append(
         dependencies: ["SmindKit", .product(name: "SwiftTerm", package: "SwiftTerm")]
     )
 )
+targets.append(.testTarget(name: "SmindMacTests", dependencies: ["SmindKit", "SmindMac"]))
 #endif
 
 let package = Package(

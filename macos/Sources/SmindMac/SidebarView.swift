@@ -1,14 +1,19 @@
 import SmindKit
 import SwiftUI
 
+/// What the sidebar's list selects. A type of its own because a list also takes the id of a `ForEach` as a row's tag
+/// when the types match: with plain Int64 ids, workspace 1 and its first row were selected along with task 1.
+struct SelectedTask: Hashable {
+    let id: Int64
+}
+
 struct SidebarView: View {
     @Environment(AppModel.self) private var app
     @State private var query = ""
 
     var body: some View {
-        @Bindable var app = app
         let sections = app.sidebar.sections(matching: query)
-        List(selection: $app.selectedTaskID) {
+        List(selection: selection) {
             ForEach(sections) { section in
                 Section(section.workspace.title) {
                     ForEach(section.nodes) { SidebarBranch(node: $0) }
@@ -30,6 +35,10 @@ struct SidebarView: View {
                 }
             }
         }
+    }
+
+    private var selection: Binding<SelectedTask?> {
+        Binding(get: { app.selectedTaskID.map(SelectedTask.init) }, set: { app.selectedTaskID = $0?.id })
     }
 }
 
@@ -55,9 +64,10 @@ private struct SidebarBranch: View {
         case .space(let space):
             Label(space.title, systemImage: "square.stack")
                 .foregroundStyle(.secondary)
+                .selectionDisabled()
         case .task(let task):
             TaskRow(task: task)
-                .tag(task.id)
+                .tag(SelectedTask(id: task.id))
         }
     }
 }

@@ -118,7 +118,7 @@ public final class SidebarModel {
         }
     }
 
-    private func apply(_ snapshot: Snapshot) {
+    func apply(_ snapshot: Snapshot) {
         sections = snapshot.sections
         tasksByID = Dictionary(snapshot.tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         liveRuns = Dictionary(snapshot.running.map { ($0.id, $0.taskID) }, uniquingKeysWith: { first, _ in first })
@@ -127,7 +127,7 @@ public final class SidebarModel {
         error = nil
     }
 
-    private struct Snapshot: Sendable {
+    struct Snapshot: Sendable {
         var sections: [Section]
         var tasks: [TaskItem]
         var running: [RunSummary]

@@ -48,6 +48,38 @@ struct MarkdownTests {
         #expect(MarkdownBlock.parse(text) == [.paragraph(text)])
     }
 
+    @Test func readsTablesWithTheirAlignment() {
+        let source = """
+        Results:
+        | Name | Time | Ok |
+        |:-----|-----:|:--:|
+        | `a \\| b` | 1 ms |
+        c | 2 ms | yes | extra
+        - done
+        """
+        #expect(MarkdownBlock.parse(source) == [
+            .paragraph("Results:"),
+            .table(
+                header: ["Name", "Time", "Ok"], alignments: [.leading, .trailing, .center],
+                rows: [["`a | b`", "1 ms", ""], ["c", "2 ms", "yes"]]
+            ),
+            .listItem(marker: "•", depth: 0, text: "done"),
+        ])
+    }
+
+    @Test(arguments: ["a | b", "a | b\n--- | --- | ---", "a\n---", "a | b\n-- x | --"])
+    func linesWithPipesAreNotAlwaysATable(source: String) {
+        #expect(!MarkdownBlock.parse(source).contains { if case .table = $0 { true } else { false } })
+    }
+
+    @Test func readsTaskLists() {
+        #expect(MarkdownBlock.parse("- [x] done\n- [ ] **open**\n- [link](https://a.b)") == [
+            .listItem(marker: "☑", depth: 0, text: "done"),
+            .listItem(marker: "☐", depth: 0, text: "**open**"),
+            .listItem(marker: "•", depth: 0, text: "[link](https://a.b)"),
+        ])
+    }
+
     @Test func emptyTextHasNoBlocks() {
         #expect(MarkdownBlock.parse("").isEmpty)
         #expect(MarkdownBlock.parse("\n\r\n \n").isEmpty)

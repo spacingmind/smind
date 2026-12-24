@@ -73,6 +73,8 @@ final class AppModel {
         if endpoint != self.endpoint {
             // Task ids belong to one daemon.
             selectedTaskID = nil
+            chat.forgetDaemon()
+            terminal.forgetDaemon()
             self.endpoint = endpoint
             UserDefaults.standard.set(endpoint.label, forKey: Keys.endpoint)
         }

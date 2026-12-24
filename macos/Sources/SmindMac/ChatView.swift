@@ -58,7 +58,7 @@ private struct ChatPicker: View {
         let chat = app.chat
         HStack {
             Picker("Chat", selection: Binding(get: { chat.chatID }, set: { if let id = $0 { chat.open(chatID: id) } })) {
-                ForEach(chat.chats) { Text($0.title).tag(Optional($0.id)) }
+                ForEach(chat.chats) { Text($0.name).tag(Optional($0.id)) }
             }
             .labelsHidden()
             .fixedSize()
@@ -72,11 +72,12 @@ private struct ChatPicker: View {
 
 struct ComposerView: View {
     @Environment(AppModel.self) private var app
-    @State private var text = ""
     @FocusState private var isFocused: Bool
 
     var body: some View {
         let chat = app.chat
+        let key = chat.draftKey
+        let text = Binding(get: { chat.draft(key) }, set: { chat.setDraft($0, for: key) })
         VStack(alignment: .leading, spacing: 8) {
             if let error = chat.error {
                 HStack(alignment: .firstTextBaseline) {
@@ -99,7 +100,7 @@ struct ComposerView: View {
             HStack(alignment: .bottom, spacing: 10) {
                 // Return sends and Option-Return starts a new line, as in other Mac chat apps. An input method that is
                 // still composing (Vietnamese Telex, for one) keeps Return for itself.
-                TextField(chat.liveRun == nil ? "Message the agent" : "Queue a message", text: $text, axis: .vertical)
+                TextField(chat.liveRun == nil ? "Message the agent" : "Queue a message", text: text, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...10)
                     .focused($isFocused)
@@ -144,15 +145,13 @@ struct ComposerView: View {
     }
 
     private var canSend: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !app.chat.isSending && app.chat.chatID != nil
+        let chat = app.chat
+        return !chat.draft(chat.draftKey).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !chat.isSending && chat.chatID != nil
     }
 
     private func send() {
         guard canSend else { return }
-        let prompt = text
-        Task {
-            // The text stays until the daemon has accepted it, and anything typed meanwhile is kept.
-            if await app.chat.send(prompt), text == prompt { text = "" }
-        }
+        Task { await app.chat.sendDraft() }
     }
 }

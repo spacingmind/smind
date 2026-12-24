@@ -43,6 +43,9 @@ public struct Chat: Decodable, Identifiable, Equatable, Hashable, Sendable {
     public var provider: String?
     public var archivedAt: Date?
 
+    /// The daemon names a chat after its first prompt, so a new one has no title yet.
+    public var name: String { title.isEmpty ? "New chat" : title }
+
     enum CodingKeys: String, CodingKey {
         case id = "ID", taskID = "TaskID", title = "Title", provider = "Provider", archivedAt = "ArchivedAt"
     }
