@@ -265,10 +265,19 @@ public final class PluginPanelModel {
         struct Answer: Decodable, Sendable { var view: JSONValue? }
         generation += 1
         let mine = generation
+        let view = View(pluginId: place.plugin, panelId: place.panel, context: taskID.map { Context(taskId: $0) })
         do {
-            let answer: Answer = try await client.call("plugin.view", View(pluginId: place.plugin, panelId: place.panel, context: taskID.map { Context(taskId: $0) }))
+            var answer: Answer?
+            // Just turned on, or the daemon just started: its program takes a moment.
+            for _ in 0..<10 where answer == nil {
+                do { answer = try await client.call("plugin.view", view) } catch let error as RPCError where error.code == "plugin_unavailable" {
+                    try await Task.sleep(for: .milliseconds(500))
+                    guard mine == generation else { return }
+                }
+            }
+            if answer == nil { answer = try await client.call("plugin.view", view) }
             guard mine == generation else { return }
-            shown = PluginNode.parse(answer.view)
+            shown = PluginNode.parse(answer?.view)
             error = shown == nil ? "This panel is for a newer version of the app." : nil
         } catch {
             guard mine == generation, !Task.isCancelled, !(error is CancellationError) else { return }
