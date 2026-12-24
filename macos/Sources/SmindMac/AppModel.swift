@@ -11,11 +11,12 @@ final class AppModel {
     private(set) var connection: DaemonConnection
     let sidebar: SidebarModel
     let chat: ChatModel
-    let terminal = TerminalModel()
+    let shells: Shells
+    let workbench: Workbench
     let git = GitModel()
     let usage: UsageModel
     let projects = ProjectAdder()
-    private var models: [any DaemonModel] { [sidebar, chat, terminal, git, usage, projects] }
+    private var models: [any DaemonModel] { [sidebar, chat, shells, git, usage, projects, workbench] }
 
     private(set) var endpoint: Endpoint
     private let memory: Memory
@@ -66,8 +67,90 @@ final class AppModel {
         }
     }
 
-    var showsTerminal: Bool {
-        didSet { UserDefaults.standard.set(showsTerminal, forKey: Keys.showsTerminal) }
+    // MARK: - Tabs
+
+    /// Whether a task that was never open here starts with a terminal: as the user left the last one.
+    private var opensTerminal: Bool {
+        didSet { UserDefaults.standard.set(opensTerminal, forKey: Keys.showsTerminal) }
+    }
+    /// The task whose terminal opens once the daemon can start one.
+    private var wantsTerminal: Int64?
+
+    var showsTerminal: Bool { workbench.layout.tabs.contains { $0.kind == .terminal } }
+
+    /// Hides the task's terminals, or brings them back. Their shells run on meanwhile.
+    func toggleTerminal() {
+        opensTerminal = !showsTerminal
+        if showsTerminal { workbench.edit { $0.close { $0.kind == .terminal } } } else { openTerminals() }
+    }
+
+    func openWantedTerminal() {
+        guard let wantsTerminal, wantsTerminal == selectedTaskID, connection.phase == .connected, selectedTask != nil else { return }
+        self.wantsTerminal = nil
+        if !showsTerminal { openTerminals() }
+    }
+
+    private func openTerminals() {
+        guard let task = selectedTaskID else { return }
+        perform { [self] in
+            var ids = try await shells.running(in: task)
+            if ids.isEmpty { ids = [try await shells.open(in: task, new: true)] }
+            guard task == selectedTaskID, !showsTerminal else { return }
+            workbench.edit { layout in
+                for (index, id) in ids.enumerated() {
+                    let tab = Tab(.terminal, id)
+                    if index > 0 || !layout.open(tab, beside: TaskLayout.mainPane, at: .bottom) { layout.open(tab) }
+                }
+            }
+        }
+    }
+
+    /// A new shell, in a tab of the pane or in a pane of its own.
+    func newTerminal(in pane: Int? = nil, at edge: TaskLayout.Edge? = nil) {
+        guard let task = selectedTaskID else { return }
+        opensTerminal = true
+        perform { [self] in
+            let id = try await shells.open(in: task, new: true)
+            workbench.edit(task) { layout in
+                let tab = Tab(.terminal, id)
+                if let edge, layout.open(tab, beside: pane ?? layout.focused, at: edge) { return }
+                layout.open(tab, in: pane)
+            }
+        }
+    }
+
+    /// Puts a new shell in the place of one that ended.
+    func restart(_ shell: TerminalModel) {
+        perform { [self] in
+            let id = try await shells.open(in: shell.taskID, new: true)
+            if let name = shells.names[shell.id] { shells.rename(id, to: name) }
+            workbench.edit(shell.taskID) { $0.replace(Tab(.terminal, shell.id).id, with: Tab(.terminal, id)) }
+        }
+    }
+
+    func endShell(_ id: String) {
+        workbench.edit { $0.close(Tab(.terminal, id).id) }
+        Task { await shells.close(id) }
+    }
+
+    func closeTab(_ tab: Tab? = nil) {
+        guard let tab = tab ?? workbench.layout.focusedPane.activeTab else { return }
+        if tab.kind == .terminal { opensTerminal = workbench.layout.tabs.count { $0.kind == .terminal } > 1 }
+        workbench.edit { $0.close(tab.id) }
+    }
+
+    func name(of tab: Tab) -> String {
+        switch tab.kind {
+        case .chat: chat.chats.first { $0.id == tab.chatID }?.name ?? "Chat"
+        case .terminal: shells.names[tab.value] ?? "Terminal"
+        case .file, .diff: (tab.value as NSString).lastPathComponent
+        }
+    }
+
+    /// Text from a terminal or a file goes to the agent as part of the next message.
+    func send(toChat text: String, about: String, language: String = "") {
+        chat.quote(text, language: language, about: about)
+        if let id = chat.chatID { workbench.show(chat: id) }
     }
 
     var selectedTask: TaskItem? { selectedTaskID.flatMap(sidebar.task) }
@@ -86,16 +169,21 @@ final class AppModel {
         chat = ChatModel(memory: memory)
         sidebar = SidebarModel(memory: memory)
         usage = UsageModel(memory: memory)
+        shells = Shells(memory: memory)
+        workbench = Workbench(memory: memory, chat: chat)
         connection = DaemonConnection(endpoint: endpoint)
-        showsTerminal = UserDefaults.standard.bool(forKey: Keys.showsTerminal)
+        opensTerminal = UserDefaults.standard.bool(forKey: Keys.showsTerminal)
         // Come back to the task that was open last time.
         selectedTaskID = UserDefaults.standard.object(forKey: Keys.selectedTask) as? Int64
         openSelection()
     }
 
     private func openSelection() {
+        // First: it knows which of the task's chats was open.
+        let isNew = selectedTaskID.map { !workbench.knows($0) } ?? false
+        workbench.open(taskID: selectedTaskID)
         chat.open(taskID: selectedTaskID)
-        terminal.open(taskID: selectedTaskID)
+        if isNew, opensTerminal { wantsTerminal = selectedTaskID } else { wantsTerminal = nil }
         git.open(taskID: selectedTaskID)
     }
 

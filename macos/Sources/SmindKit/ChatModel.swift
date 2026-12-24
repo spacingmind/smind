@@ -62,7 +62,9 @@ public final class ChatModel {
 
     public private(set) var taskID: Int64?
     public private(set) var chats: [Chat] = []
-    public private(set) var chatID: Int64?
+    public private(set) var chatID: Int64? {
+        didSet { if let taskID, let chatID, chatID != oldValue { onOpen(taskID, chatID, isRestoring) } }
+    }
     /// Oldest first.
     public private(set) var runs: [RunEntry] = []
     public private(set) var hasEarlierRuns = false
@@ -105,6 +107,13 @@ public final class ChatModel {
     /// Nil when the daemon takes no attachments.
     public private(set) var attachmentLimits: AttachmentLimits?
 
+    /// The chat to open first in a task. Nil for its newest one.
+    @ObservationIgnored var preferredChat: (Int64) -> Int64? = { _ in nil }
+    /// The last argument is true when the user did not ask for this chat, but came to its task.
+    @ObservationIgnored var onOpen: (_ taskID: Int64, _ chatID: Int64, _ isRestoring: Bool) -> Void = { _, _, _ in }
+    @ObservationIgnored private var isRestoring = false
+    /// The task's list of chats was read or has changed.
+    @ObservationIgnored var onChats: (_ taskID: Int64, _ chatIDs: Set<Int64>) -> Void = { _, _ in }
     @ObservationIgnored private var client: RPCClient?
     /// Every turn of the open chat, oldest first, also those not on screen.
     var history: [RunSummary] = []
@@ -130,6 +139,17 @@ public final class ChatModel {
     public func setDraft(_ text: String, for key: DraftKey?) {
         guard let key else { return }
         drafts[key] = text.isEmpty ? nil : text
+    }
+
+    /// Puts text from elsewhere in the app into the open chat's draft, below what is there.
+    public func quote(_ text: String, language: String = "", about: String = "") {
+        guard let key = draftKey, !text.isEmpty else { return }
+        // A fence longer than any in the text.
+        let ticks = text.split(whereSeparator: { $0 != "`" }).map(\.count).max() ?? 0
+        let fence = String(repeating: "`", count: max(3, ticks + 1))
+        let block = (about.isEmpty ? "" : about + "\n") + "\(fence)\(language)\n\(text)\n\(fence)\n"
+        let old = draft(key)
+        setDraft(old.isEmpty ? block : old + "\n\n" + block, for: key)
     }
 
     /// Sends the open chat's draft and clears it. It stays until the daemon has accepted it, and so does anything
@@ -562,6 +582,7 @@ public final class ChatModel {
             guard let p = try? n.decode(ChatPayload.self), p.chat.taskID == taskID else { return }
             if p.chat.archivedAt != nil {
                 chats.removeAll { $0.id == p.chat.id }
+                onChats(p.chat.taskID, Set(chats.map(\.id)))
                 if chatID == p.chat.id {
                     chatID = nil
                     resetRuns()
@@ -636,13 +657,17 @@ public final class ChatModel {
                     .filter { $0.archivedAt == nil }
                 guard let self, !Task.isCancelled else { return }
                 self.chats = chats
+                self.onChats(taskID, Set(chats.map(\.id)))
                 if self.workspaceID == nil {
                     let task: TaskItem = try await client.call("task.get", ByID(id: taskID))
                     guard !Task.isCancelled else { return }
                     self.workspaceID = task.workspaceID
                 }
                 if self.chatID == nil || !chats.contains(where: { $0.id == self.chatID }) {
-                    self.chatID = chats.last?.id
+                    let preferred = self.preferredChat(taskID)
+                    self.isRestoring = true
+                    self.chatID = chats.first { $0.id == preferred }?.id ?? chats.last?.id
+                    self.isRestoring = false
                     let early = self.draft(.task(taskID))
                     if let chatID = self.chatID, !early.isEmpty {
                         self.setDraft(self.draft(.chat(chatID)) + early, for: .chat(chatID))

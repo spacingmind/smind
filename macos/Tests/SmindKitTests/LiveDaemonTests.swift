@@ -13,7 +13,8 @@ struct LiveDaemonTests {
         let connection: DaemonConnection
         let sidebar = SidebarModel()
         let chat = ChatModel()
-        let terminal = TerminalModel()
+        let shells = Shells()
+        let workbench: Workbench
         let projects = ProjectAdder()
         let screen = RecordingScreen()
 
@@ -22,11 +23,18 @@ struct LiveDaemonTests {
             connection = DaemonConnection(connect: { try await daemon.connect() }, sleep: { _ in
                 try await Task.sleep(for: .milliseconds(100))
             })
-            terminal.screen = screen
-            let models: [any DaemonModel] = [sidebar, chat, terminal, projects]
+            workbench = Workbench(chat: chat)
+            let models: [any DaemonModel] = [sidebar, chat, shells, projects, workbench]
             connection.onConnect = { client in models.forEach { $0.connected(client) } }
             connection.onDisconnect = { models.forEach { $0.disconnected() } }
             connection.onNotification = { n in models.forEach { $0.handle(n) } }
+        }
+
+        /// A shell of the task on screen, as its tab shows it.
+        func openShell(_ task: TaskItem, new: Bool = false) async throws -> TerminalModel {
+            let shell = shells.shell(try await shells.open(in: task.id, new: new), in: task.id)
+            shell.screen = screen
+            return shell
         }
 
         func call<P: Encodable & Sendable, R: Decodable & Sendable>(_ method: String, _ params: P) async throws -> R {
@@ -84,7 +92,7 @@ struct LiveDaemonTests {
             try await body(app, try #require(app.sidebar.task(task.id)))
         } catch {
             let runs = app.chat.runs.map { "\($0.prompt): \($0.status.rawValue) \($0.error ?? "") \($0.items.map(\.kind))" }
-            Issue.record("state: chat error \(app.chat.error ?? "none"), runs \(runs), terminal \(app.terminal.phase)")
+            Issue.record("state: chat error \(app.chat.error ?? "none"), runs \(runs)")
             throw error
         }
     }
@@ -383,7 +391,8 @@ struct LiveDaemonTests {
         try await withApp { app, _ in
             let adder = app.projects
             let base = app.daemon.root
-            #expect(await adder.usualParent(app.sidebar.sections.map(\.workspace)) == base.path)
+            // macOS names its temporary folder through a link.
+            #expect(await adder.usualParent(app.sidebar.sections.map(\.workspace)).hasSuffix(base.lastPathComponent))
 
             let made = try await adder.createFolder("fresh", in: base.path, git: true)
             #expect(made.title == "fresh" && made.hasGit)
@@ -541,60 +550,102 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func tabsFollowTheChatsAndComeBack() async throws {
+        try await withApp { app, task in
+            let bench = app.workbench
+            bench.open(taskID: task.id)
+            app.chat.open(taskID: task.id)
+            try await eventually("the chat gets a tab") { bench.layout.main.activeTab?.chatID == app.chat.chatID && app.chat.chatID != nil }
+            let first = try #require(app.chat.chatID)
+            await app.chat.newChat()
+            let second = try #require(app.chat.chatID)
+            #expect(bench.layout.tabs.map(\.chatID) == [first, second])
+            bench.edit { $0.activate("chat:\(first)") }
+            #expect(app.chat.chatID == first, "the message field writes to the chat that shows")
+            bench.edit { $0.open(Tab(.file, "a.txt")) }
+
+            // Away and back: the file still shows, and the chat behind it is the same.
+            app.chat.open(taskID: nil)
+            bench.open(taskID: nil)
+            bench.open(taskID: task.id)
+            app.chat.open(taskID: task.id)
+            try await eventually("the chat is back") { app.chat.chatID == first }
+            #expect(bench.layout.main.activeTab?.value == "a.txt")
+
+            try await eventually("its last state is with the daemon") { !app.chat.isLoading }
+            try await app.chat.archive(try #require(app.chat.chats.first { $0.id == second }))
+            try await eventually("an archived chat has no tab") { bench.layout.tabs.map(\.id) == ["chat:\(first)", "file:a.txt"] }
+            try await Task.sleep(for: Workbench.saveDelay + .milliseconds(300))
+
+            let memory = Memory()
+            memory.set(bench.clientID, for: "clientID")
+            let other = Workbench(memory: memory, chat: ChatModel())
+            other.open(taskID: task.id)
+            other.connected(try #require(app.connection.client))
+            try await eventually("a Mac that forgot gets it from the daemon") { other.layout == bench.layout }
+        }
+    }
+
     @Test func terminalEchoesResizesAndEnds() async throws {
         try await withApp { app, task in
-            app.terminal.resize(cols: 100, rows: 30)
-            app.terminal.open(taskID: task.id)
-            try await eventually("the shell is live") { app.terminal.phase == .live }
+            let shell = app.shells.shell(try await app.shells.open(in: task.id), in: task.id)
+            shell.resize(cols: 100, rows: 30)
+            shell.screen = app.screen
+            try await eventually("the shell is live") { shell.phase == .live }
             // Split so the typed line itself does not match.
-            for piece in ["printf 'chữ-%s ", "' Việt; ", "stty size\r"] { app.terminal.type(piece) }
+            for piece in ["printf 'chữ-%s ", "' Việt; ", "stty size\r"] { shell.type(piece) }
             try await eventually("output comes back whole, at the right size") {
                 app.screen.text.contains("chữ-Việt ") && app.screen.text.contains("30 100")
             }
-            app.terminal.resize(cols: 90, rows: 20)
+            shell.resize(cols: 90, rows: 20)
             try await Task.sleep(for: .milliseconds(300))
-            app.terminal.type("stty size\r")
+            shell.type("stty size\r")
             try await eventually("a new size reaches the shell") { app.screen.text.contains("20 90") }
 
-            app.terminal.open(taskID: nil)
-            #expect(app.terminal.phase == .idle)
-            app.terminal.open(taskID: task.id)
+            shell.screen = nil
+            #expect(shell.phase == .idle)
+            #expect(try await app.shells.open(in: task.id) == shell.id, "it runs on, and is found again")
+            let second = try await app.shells.open(in: task.id, besides: [shell.id])
+            #expect(second != shell.id, "a tab shows it, so this is a new one")
+            await app.shells.close(second)
+            shell.screen = app.screen
             try await eventually("coming back finds the same shell and its output") {
-                app.terminal.phase == .live && app.screen.text.contains("20 90")
+                shell.phase == .live && app.screen.text.contains("20 90")
             }
-            app.terminal.type("exit\r")
-            try await eventually("the shell ends") { app.terminal.phase == .ended }
-            app.terminal.restart()
-            try await eventually("a new shell starts") { app.terminal.phase == .live }
+            shell.type("exit\r")
+            try await eventually("the shell ends") { shell.phase == .ended }
+            let next = try await app.openShell(task)
+            #expect(next !== shell)
+            try await eventually("a new shell starts") { next.phase == .live }
         }
     }
 
     @Test func aLostConnectionComesBackToTheSameShell() async throws {
         struct ByTask: Encodable, Sendable { var taskId: Int64 }
         try await withApp { app, task in
-            app.terminal.open(taskID: task.id)
+            let shell = try await app.openShell(task)
             app.chat.open(taskID: task.id)
-            try await eventually("the shell is live") { app.terminal.phase == .live }
+            try await eventually("the shell is live") { shell.phase == .live }
             app.chat.options.choose(provider: "fake", model: "")
             try app.script("hang", for: task)
             try await eventually("the chat opens") { app.chat.chatID != nil }
             #expect(await app.chat.send("wait"))
             try await eventually("the run is live") { app.chat.liveRun?.items.isEmpty == false }
             let run = try #require(app.chat.liveRun)
-            app.terminal.type("echo before-$((40+2))\r")
+            shell.type("echo before-$((40+2))\r")
             try await eventually("output") { app.screen.text.contains("before-42") }
 
             let old = try #require(app.connection.client)
             await old.close()
             try await eventually("reconnects") {
-                app.connection.phase == .connected && app.connection.client !== old && app.terminal.phase == .live
+                app.connection.phase == .connected && app.connection.client !== old && shell.phase == .live
             }
             try await eventually("the old output is replayed once") {
                 app.screen.text.components(separatedBy: "before-42").count == 2
             }
             let shells: [TerminalSession] = try await app.call("terminal.list", ByTask(taskId: task.id))
             #expect(shells.count == 1, "no second shell")
-            app.terminal.type("echo after-$((40+3))\r")
+            shell.type("echo after-$((40+3))\r")
             try await eventually("typing works again") { app.screen.text.contains("after-43") }
 
             #expect(app.chat.liveRun === run, "the run keeps its identity on screen")
@@ -605,8 +656,8 @@ struct LiveDaemonTests {
 
     @Test func aDaemonRestartIsShownHonestly() async throws {
         try await withApp { app, task in
-            app.terminal.open(taskID: task.id)
-            try await eventually("the shell is live") { app.terminal.phase == .live }
+            let shell = try await app.openShell(task)
+            try await eventually("the shell is live") { shell.phase == .live }
             app.daemon.kill()
             try await eventually("the app says it is disconnected") {
                 if case .waiting = app.connection.phase { return true }
@@ -616,7 +667,7 @@ struct LiveDaemonTests {
             try await app.daemon.start()
             try await eventually("reconnects") { app.connection.phase == .connected }
             try await eventually("the old shell died with the daemon, and no new one replaced it silently") {
-                app.terminal.phase == .ended
+                shell.phase == .ended
             }
         }
     }

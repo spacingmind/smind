@@ -72,13 +72,14 @@ struct SelectionTests {
         #expect(chat.draft(chat.draftKey) == "")
     }
 
-    @Test func theOldTasksShellLeavesTheScreenAtOnce() async throws {
+    @Test func aHiddenShellNoLongerWrites() async throws {
         let (client, transport) = await connect()
         let screen = LiveDaemonTests.RecordingScreen()
-        let terminal = TerminalModel()
-        terminal.screen = screen
-        terminal.connected(client)
-        terminal.open(taskID: 1)
+        let shells = Shells()
+        shells.connected(client)
+        let shell = shells.shell("one", in: 1)
+        #expect(shell.phase == .idle, "nothing shows it yet")
+        shell.screen = screen
         var sent = await transport.next()
         #expect(sent.method == "terminal.list")
         transport.push(#"{"id":"\#(sent.id!)","result":[{"ID":"one","Status":"running"}]}"#)
@@ -87,14 +88,12 @@ struct SelectionTests {
         let attach = sent.id!
         let data = Data("one$ ".utf8).base64EncodedString()
         transport.push(#"{"id":"\#(attach)","event":"data","params":{"data":"\#(data)"}}"#)
-        try await eventually("the first shell shows") { screen.text == "one$ " }
+        try await eventually("the shell shows") { screen.text == "one$ " }
 
-        // The daemon has not answered anything about task 2 yet.
-        terminal.open(taskID: 2)
-        #expect(screen.text == "")
+        shell.screen = nil
         transport.push(#"{"id":"\#(attach)","event":"data","params":{"data":"\#(data)"}}"#)
         try await Task.sleep(for: .milliseconds(50))
-        #expect(screen.text == "", "late output of the old shell is dropped")
-        #expect(terminal.phase == .opening)
+        #expect(screen.text == "one$ ", "late output is dropped")
+        #expect(shells.shell("one", in: 1) === shell)
     }
 }

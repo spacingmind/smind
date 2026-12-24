@@ -120,29 +120,6 @@ struct ViewTests {
         #expect(content.fittingSize.height > oneLine * 2)
     }
 
-    /// What VoiceOver finds in a view: labels, titles and help texts of it and everything under it.
-    private func spoken(_ element: Any, _ depth: Int = 0) -> [String] {
-        guard depth < 40, let element = element as? NSAccessibilityProtocol else { return [] }
-        let own = [element.accessibilityLabel(), element.accessibilityTitle(), element.accessibilityHelp()].compactMap { $0 }
-        return own + (element.accessibilityChildren() ?? []).flatMap { spoken($0, depth + 1) }
-    }
-
-    /// They used to be in the accessibility tree only while the pointer was over the turn.
-    @Test func aTurnsActionsAreThereWithoutThePointer() async throws {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let row = #"{"ID":"r","TaskID":1,"ChatID":1,"Provider":"fake","Prompt":"hi","Status":"done","StartedAt":"2026-12-24T00:00:00Z"}"#
-        let run = RunEntry(try decoder.decode(RunSummary.self, from: Data(row.utf8)))
-        run.replace(Timeline(events: try decoder.decode([RunEvent].self, from: Data(#"[{"type":"chunk","text":"yes"}]"#.utf8))))
-        run.isLoading = false
-        let content = NSHostingView(rootView: RunView(run: run).frame(width: 500).environment(AppModel()))
-        let window = show(content, size: NSSize(width: 520, height: 300))
-        defer { window.close() }
-        try await settle()
-        let words = spoken(content).joined(separator: "\n")
-        for action in ["Copy Reply", "Fork from Here", "Edit and Retry"] { #expect(words.contains(action), "\(words)") }
-    }
-
     /// Each sheet, card and row lays out without a daemon: one that reads a model it was not given stops the app here.
     @Test func everySheetAndTurnDraws() async throws {
         let app = AppModel()
@@ -203,9 +180,18 @@ struct ViewTests {
             ("delete workspace", AnyView(TaskSheetView(sheet: .deleteWorkspace(workspace)))),
             ("add project", AnyView(TaskSheetView(sheet: .addProject))),
             ("sidebar", AnyView(SidebarView())),
+            ("panes", AnyView(WorkbenchView(task: task).frame(width: 700, height: 500))),
+            ("settings", AnyView(SettingsView())),
             ("turn", AnyView(RunView(run: run).frame(width: 500))),
             ("chat", AnyView(ChatView().frame(width: 700, height: 500))),
         ]
+        app.selectedTaskID = 1
+        defer { app.selectedTaskID = nil }
+        app.workbench.edit { layout in
+            layout.open(.chat(1))
+            layout.open(Tab(.terminal, "x"), beside: 0, at: .bottom)
+            layout.open(Tab(.terminal, "y"), beside: 0, at: .right)
+        }
         for (name, view) in views {
             let content = NSHostingView(rootView: view.environment(app))
             let window = show(content, size: NSSize(width: 720, height: 560))

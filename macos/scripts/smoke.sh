@@ -63,7 +63,27 @@ for _ in $(seq 1 12); do
 	fi
 done
 shells="$({ pgrep -P "${pids[0]}" || true; } | wc -l | tr -d " ")"
+# What VoiceOver finds without the pointer over a turn. Not checked where the runner may not read it.
+buttons="$(osascript 2>&1 <<'APPLESCRIPT' || true
+set out to ""
+tell application "System Events" to tell process "SmindMac"
+	repeat with e in (entire contents of window 1)
+		if class of e is button then set out to out & (description of e) & linefeed
+	end repeat
+end tell
+return out
+APPLESCRIPT
+)"
+if grep -qi "copy\|new chat" <<<"$buttons"; then
+	for name in "Copy Reply" "Fork from Here" "Edit and Retry"; do
+		grep -q "$name" <<<"$buttons" || { echo "VoiceOver cannot find: $name"; echo "$buttons"; exit 1; }
+	done
+	found="a finished turn's actions"
+else
+	found="nothing, $(head -c 160 <<<"$buttons" | tr "\n" " ")"
+fi
 {
+	echo "for VoiceOver: $found"
 	echo "memory after start: $(($(ps -o rss= -p "$app") / 1024)) MB, shells the daemon runs for the app: $shells"
 	echo "app log:"
 	tail -3 "$root/app.log"

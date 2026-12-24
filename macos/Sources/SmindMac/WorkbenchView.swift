@@ -1,0 +1,316 @@
+import SmindKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The panes and tabs of the open task.
+struct WorkbenchView: View {
+    @Environment(AppModel.self) private var app
+    let task: TaskItem
+
+    var body: some View {
+        LayoutView(node: app.workbench.layout.root, task: task)
+            .onAppear { app.openWantedTerminal() }
+            .onChange(of: app.connection.phase) { app.openWantedTerminal() }
+            .onChange(of: task.id) { app.openWantedTerminal() }
+    }
+}
+
+private struct LayoutView: View {
+    let node: LayoutNode
+    let task: TaskItem
+
+    var body: some View {
+        switch node {
+        case .pane(let pane): PaneView(pane: pane, task: task)
+        case .split(let split): SplitView(split: split, task: task)
+        }
+    }
+}
+
+/// Panes in a row or stacked, with dividers to drag.
+private struct SplitView: View {
+    @Environment(AppModel.self) private var app
+    let split: Split
+    let task: TaskItem
+    /// The sizes while a divider is dragged. The layout is saved once, at the end.
+    @State private var dragged: [Double]?
+
+    private static let divider: CGFloat = 1
+
+    var body: some View {
+        GeometryReader { room in
+            let length = (split.isStacked ? room.size.height : room.size.width) - Self.divider * CGFloat(split.children.count - 1)
+            let sizes = dragged ?? split.sizes
+            let stack = split.isStacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+            stack {
+                ForEach(Array(split.children.enumerated()), id: \.element.id) { index, child in
+                    if index > 0 { divider(index, length) }
+                    let size = max(0, length * (sizes.indices.contains(index) ? sizes[index] : 0))
+                    LayoutView(node: child, task: task)
+                        .frame(width: split.isStacked ? nil : size, height: split.isStacked ? size : nil)
+                        .clipped()
+                }
+            }
+        }
+    }
+
+    private func divider(_ index: Int, _ length: CGFloat) -> some View {
+        Rectangle()
+            .fill(.separator)
+            .frame(width: split.isStacked ? nil : Self.divider, height: split.isStacked ? Self.divider : nil)
+            // Wider than it looks, so that it can be caught.
+            .overlay {
+                Color.clear
+                    .frame(width: split.isStacked ? nil : 9, height: split.isStacked ? 9 : nil)
+                    .contentShape(.rect)
+                    .onHover { inside in
+                        if inside { (split.isStacked ? NSCursor.resizeUpDown : .resizeLeftRight).push() } else { NSCursor.pop() }
+                    }
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { drag in
+                                let moved = (split.isStacked ? drag.translation.height : drag.translation.width) / max(length, 1)
+                                var sizes = split.sizes
+                                let both = sizes[index - 1] + sizes[index]
+                                sizes[index - 1] = min(max(sizes[index - 1] + moved, 0.1), both - 0.1)
+                                sizes[index] = both - sizes[index - 1]
+                                dragged = sizes
+                            }
+                            .onEnded { _ in
+                                if let dragged { app.workbench.edit { $0.resize(split.id, to: dragged) } }
+                                dragged = nil
+                            }
+                    )
+            }
+            .zIndex(1)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct PaneView: View {
+    @Environment(AppModel.self) private var app
+    let pane: Pane
+    let task: TaskItem
+    @State private var isTargeted = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TabStrip(pane: pane, task: task)
+            Divider()
+            GeometryReader { room in
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay { if isTargeted { dropMark } }
+                    // A tab dropped near an edge gets a pane of its own there.
+                    .dropDestination(for: DraggedTab.self) { items, place in
+                        guard let id = items.first?.id else { return false }
+                        return drop(id, at: edge(of: place, in: room.size))
+                    } isTargeted: { isTargeted = $0 }
+            }
+        }
+        .simultaneousGesture(TapGesture().onEnded { if app.workbench.layout.focused != pane.id { app.workbench.edit { $0.focus(pane.id) } } })
+    }
+
+    @ViewBuilder private var content: some View {
+        if let tab = pane.activeTab {
+            // Its own view for each tab, so that nothing of one shows in the next.
+            Group {
+                switch tab.kind {
+                case .chat: ChatView()
+                case .terminal: TerminalPane(shell: app.shells.shell(tab.value, in: task.id), task: task)
+                case .file, .diff: ContentUnavailableView("Not available yet", systemImage: "doc")
+                }
+            }
+            .id(tab.kind == .chat ? "chat" : tab.id)
+        } else if pane.id == TaskLayout.mainPane {
+            EmptyPane()
+        }
+    }
+
+    private func edge(of place: CGPoint, in size: CGSize) -> TaskLayout.Edge? {
+        let (x, y) = (place.x / max(size.width, 1), place.y / max(size.height, 1))
+        let nearest = [(x, TaskLayout.Edge.left), (1 - x, .right), (y, .top), (1 - y, .bottom)].min { $0.0 < $1.0 }
+        return nearest.flatMap { $0.0 < 0.25 ? $0.1 : nil }
+    }
+
+    private func drop(_ id: String, at edge: TaskLayout.Edge?) -> Bool {
+        guard let tab = app.workbench.layout.tabs.first(where: { $0.id == id }) else { return false }
+        app.workbench.edit { layout in
+            if let edge { layout.open(tab, beside: pane.id, at: edge) } else { layout.move(id, to: pane.id) }
+        }
+        return true
+    }
+
+    private var dropMark: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .strokeBorder(.tint, style: StrokeStyle(lineWidth: 2, dash: [6]))
+            .background(.tint.opacity(0.08), in: .rect(cornerRadius: 8))
+            .padding(4)
+            .allowsHitTesting(false)
+    }
+}
+
+/// The main pane without a tab: every chat of the task is still there to open.
+private struct EmptyPane: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let chats = app.chat.chats
+        ContentUnavailableView {
+            Label(chats.isEmpty ? "No Chat" : "Nothing Open", systemImage: "bubble.left.and.text.bubble.right")
+        } actions: {
+            ForEach(chats.suffix(5)) { chat in
+                Button(chat.name) { app.workbench.show(chat: chat.id) }.buttonStyle(.link)
+            }
+            Button("New Chat") { Task { await app.chat.newChat() } }
+        }
+    }
+}
+
+extension UTType {
+    static let smindTab = UTType(exportedAs: "dev.spacingmind.native.tab")
+}
+
+struct DraggedTab: Codable, Transferable {
+    var id: String
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .smindTab)
+    }
+}
+
+private struct TabStrip: View {
+    @Environment(AppModel.self) private var app
+    let pane: Pane
+    let task: TaskItem
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ScrollViewReader { reader in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 2) {
+                        ForEach(pane.tabs) { tab in
+                            TabButton(tab: tab, pane: pane).id(tab.id)
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                }
+                .scrollIndicators(.never)
+                .onChange(of: pane.active) { if let id = pane.active { withAnimation { reader.scrollTo(id) } } }
+            }
+            // Behind the last tab counts as the end of the strip.
+            .dropDestination(for: DraggedTab.self) { items, _ in
+                guard let id = items.first?.id else { return false }
+                app.workbench.edit { $0.move(id, to: pane.id) }
+                return true
+            }
+            Menu {
+                NewTabItems(pane: pane)
+            } label: {
+                Image(systemName: "plus")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .padding(.trailing, 8)
+            .accessibilityLabel("New tab")
+        }
+        .frame(height: 32)
+        .background(.bar)
+    }
+}
+
+private struct NewTabItems: View {
+    @Environment(AppModel.self) private var app
+    let pane: Pane
+
+    var body: some View {
+        let shown = Set(app.workbench.layout.tabs.compactMap(\.chatID))
+        let hidden = app.chat.chats.filter { !shown.contains($0.id) }
+        Button("New Chat") { Task { await app.chat.newChat() } }
+        Button("New Terminal") { app.newTerminal(in: pane.id) }
+        Button("New Terminal to the Right") { app.newTerminal(in: pane.id, at: .right) }
+        Button("New Terminal Below") { app.newTerminal(in: pane.id, at: .bottom) }
+        if !hidden.isEmpty {
+            Divider()
+            Menu("Open Chat") {
+                ForEach(hidden.reversed()) { chat in Button(chat.name) { app.workbench.show(chat: chat.id) } }
+            }
+        }
+    }
+}
+
+private struct TabButton: View {
+    @Environment(AppModel.self) private var app
+    let tab: Tab
+    let pane: Pane
+    @State private var isHovered = false
+    @State private var renames = false
+    @State private var newName = ""
+
+    var body: some View {
+        let isActive = pane.active == tab.id
+        let isFocused = app.workbench.layout.focused == pane.id
+        HStack(spacing: 5) {
+            Image(systemName: symbol).imageScale(.small).foregroundStyle(.secondary)
+            Text(app.name(of: tab)).lineLimit(1).frame(maxWidth: 180, alignment: .leading).fixedSize()
+            Button("Close \(app.name(of: tab))", systemImage: "xmark") { app.closeTab(tab) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .imageScale(.small)
+                .opacity(isHovered || isActive ? 1 : 0.35)
+        }
+        .font(.callout)
+        .padding(.horizontal, 9)
+        .frame(height: 24)
+        .background(isActive ? AnyShapeStyle(isFocused ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.quaternary)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 6))
+        .contentShape(.rect)
+        .onTapGesture { app.workbench.edit { $0.activate(tab.id) } }
+        .onHover { isHovered = $0 }
+        .help(tab.kind == .file || tab.kind == .diff ? tab.value : app.name(of: tab))
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { app.workbench.edit { $0.activate(tab.id) } }
+        .draggable(DraggedTab(id: tab.id))
+        .dropDestination(for: DraggedTab.self) { items, _ in
+            guard let id = items.first?.id else { return false }
+            app.workbench.edit { $0.move(id, to: pane.id, before: tab.id) }
+            return true
+        }
+        .contextMenu { menu }
+        .alert("Name this terminal", isPresented: $renames) {
+            TextField("Name", text: $newName)
+            Button("Save") { app.shells.rename(tab.value, to: newName) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var symbol: String {
+        switch tab.kind {
+        case .chat: "bubble.left"
+        case .terminal: "terminal"
+        case .file: "doc.text"
+        case .diff: "plus.forwardslash.minus"
+        }
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button("Close") { app.closeTab(tab) }
+        Button("Close Others") { app.workbench.edit { layout in for other in pane.tabs where other.id != tab.id { layout.close(other.id) } } }
+            .disabled(pane.tabs.count < 2)
+        if tab.kind != .chat {
+            Divider()
+            Button("Move to the Right") { app.workbench.edit { $0.open(tab, beside: pane.id, at: .right) } }
+            Button("Move Below") { app.workbench.edit { $0.open(tab, beside: pane.id, at: .bottom) } }
+            if pane.id != TaskLayout.mainPane { Button("Move to the Main Pane") { app.workbench.edit { $0.move(tab.id, to: TaskLayout.mainPane) } } }
+        }
+        if tab.kind == .terminal {
+            Divider()
+            Button("Rename…") {
+                newName = app.shells.names[tab.value] ?? ""
+                renames = true
+            }
+            Button("End Shell", role: .destructive) { app.endShell(tab.value) }
+        }
+    }
+}

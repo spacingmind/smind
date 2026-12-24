@@ -41,7 +41,7 @@ struct ChatSheetView: View {
     }
 }
 
-/// The open chat's name, the task's other chats, and what can be done with this one.
+/// The open chat's name, and what can be done with it.
 struct ChatBar: View {
     @Environment(AppModel.self) private var app
     @Binding var sheet: ChatSheet?
@@ -49,15 +49,7 @@ struct ChatBar: View {
     var body: some View {
         let chat = app.chat
         HStack(spacing: 8) {
-            Picker("Chat", selection: Binding(get: { chat.chatID }, set: { if let id = $0 { chat.open(chatID: id) } })) {
-                ForEach(chat.chats) { Text($0.name).tag(Optional($0.id)) }
-            }
-            .labelsHidden()
-            .fixedSize()
-            Button("New Chat", systemImage: "plus") { Task { await chat.newChat() } }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .help("New chat (⌘N)")
+            Text(chat.chat?.name ?? "").font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             OutlineButton()
             Button("Find in Chat", systemImage: "magnifyingglass") { app.findsInChat.toggle() }

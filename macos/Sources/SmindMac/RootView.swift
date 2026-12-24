@@ -29,7 +29,7 @@ struct RootView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Toggle(isOn: $app.showsTerminal) { Label("Terminal", systemImage: "terminal") }
+                Toggle(isOn: Binding(get: { app.showsTerminal }, set: { _ in app.toggleTerminal() })) { Label("Terminal", systemImage: "terminal") }
                     .help("Show or hide the task's terminal")
                     .disabled(app.selectedTask == nil)
             }
@@ -38,14 +38,7 @@ struct RootView: View {
 
     @ViewBuilder private var detail: some View {
         if let task = app.selectedTask {
-            VSplitView {
-                ChatView()
-                    .frame(maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
-                if app.showsTerminal {
-                    TerminalPane(task: task)
-                        .frame(maxWidth: .infinity, minHeight: 120, idealHeight: 260, maxHeight: .infinity)
-                }
-            }
+            WorkbenchView(task: task)
         } else {
             ContentUnavailableView(
                 "No Task Selected", systemImage: "sidebar.left", description: Text("Choose a task to see its chat.")

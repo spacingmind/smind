@@ -10,8 +10,8 @@ public protocol TerminalScreen: AnyObject {
     func reset()
 }
 
-/// The terminal of the selected task: a shell the daemon owns, which this app only attaches to. Leaving the task or
-/// losing the connection detaches and the shell keeps running.
+/// One shell. The daemon owns it and this app only attaches: when its tab is hidden or the connection is lost, the shell
+/// keeps running.
 @MainActor
 @Observable
 public final class TerminalModel {
@@ -25,18 +25,16 @@ public final class TerminalModel {
 
     static let resizeDelay: Duration = .milliseconds(80)
 
+    public let id: String
+    public let taskID: Int64
     public private(set) var phase: Phase = .idle
 
-    /// Nil while no terminal is on screen: the model then stays detached.
+    /// Nil while its tab is hidden: the model then stays detached.
     @ObservationIgnored public weak var screen: (any TerminalScreen)? {
         didSet { if screen !== oldValue { reattach() } }
     }
 
     @ObservationIgnored private var client: RPCClient?
-    @ObservationIgnored private var taskID: Int64?
-    /// The shell each task was last attached to. After a reconnect only that shell counts: silently showing another
-    /// one, or starting a new one, would hide that the old one ended.
-    @ObservationIgnored private var sessions: [Int64: String] = [:]
     @ObservationIgnored private var session: Task<Void, Never>?
     @ObservationIgnored private var input: AsyncStream<String>.Continuation?
     @ObservationIgnored private var resizing: Task<Void, Never>?
@@ -46,44 +44,25 @@ public final class TerminalModel {
     private struct ByTerminal: Encodable, Sendable { var terminalId: String }
     private struct Write: Encodable, Sendable { var terminalId: String; var data: String }
     private struct Resize: Encodable, Sendable { var terminalId: String; var cols: Int; var rows: Int }
-    private struct Created: Decodable, Sendable { var terminalId: String }
     private struct Output: Decodable { var data: Data }
 
-    public init() {}
-
-    public func open(taskID: Int64?) {
-        guard taskID != self.taskID else { return }
+    init(id: String, taskID: Int64, client: RPCClient?) {
+        self.id = id
         self.taskID = taskID
-        // At once: finding or starting the new task's shell takes a moment, and until then the old task's prompt would
-        // look like this one's.
-        screen?.reset()
-        reattach()
+        self.client = client
     }
 
-    public func connected(_ client: RPCClient) {
+    func connected(_ client: RPCClient) {
         self.client = client
         reattach()
     }
 
-    public func disconnected() {
+    func disconnected() {
         client = nil
         detach()
     }
 
-    /// Forgets what is tied to ids of the daemon this app leaves for another one.
-    public func forgetDaemon() { sessions = [:] }
-
-    /// Starts a new shell after the old one ended.
-    public func restart() {
-        if let taskID { sessions[taskID] = nil }
-        reattach()
-    }
-
-    /// Ends the shell itself, not only this app's view of it.
-    public func closeShell() async {
-        guard let client, let taskID, let id = sessions[taskID] else { return }
-        try? await client.send("terminal.close", ByTerminal(terminalId: id))
-    }
+    public func retry() { reattach() }
 
     /// Keyboard and paste input, in order.
     public func type(_ text: String) { input?.yield(text) }
@@ -95,9 +74,8 @@ public final class TerminalModel {
         resizing?.cancel()
         resizing = Task { [weak self] in
             try? await Task.sleep(for: Self.resizeDelay)
-            guard !Task.isCancelled, let self, self.phase == .live, let client = self.client,
-                  let taskID = self.taskID, let id = self.sessions[taskID] else { return }
-            try? await client.send("terminal.resize", Resize(terminalId: id, cols: cols, rows: rows))
+            guard !Task.isCancelled, let self, self.phase == .live, let client = self.client else { return }
+            try? await client.send("terminal.resize", Resize(terminalId: self.id, cols: cols, rows: rows))
         }
     }
 
@@ -113,12 +91,11 @@ public final class TerminalModel {
 
     private func reattach() {
         detach()
-        guard let client, let taskID, screen != nil else { return }
+        guard let client, screen != nil else { return }
         phase = .opening
         session = Task { [weak self] in
             do {
-                guard let id = try await self?.findOrCreate(taskID, client) else { return }
-                try await self?.run(id, taskID, client)
+                try await self?.run(client)
             } catch {
                 guard let self, !Task.isCancelled, !(error is ConnectionClosedError) else { return }
                 self.phase = .failed(error.localizedDescription)
@@ -126,33 +103,23 @@ public final class TerminalModel {
         }
     }
 
-    /// The task's own shell if it had one, else any running one, else a new one. Nil when its own shell has ended.
-    private func findOrCreate(_ taskID: Int64, _ client: RPCClient) async throws -> String? {
+    private func run(_ client: RPCClient) async throws {
+        // Silently showing another shell, or starting a new one, would hide that this one ended.
         let all = try await client.list("terminal.list", ByTask(taskId: taskID), of: TerminalSession.self)
         try Task.checkCancellation()
-        let running = all.filter { $0.status == "running" }
-        if let own = sessions[taskID] {
-            if running.contains(where: { $0.id == own }) { return own }
+        guard all.contains(where: { $0.id == id && $0.status == "running" }) else {
             phase = .ended
-            return nil
+            return
         }
-        if let first = running.first { return first.id }
-        let created: Created = try await client.call("terminal.create", ByTask(taskId: taskID))
-        return created.terminalId
-    }
-
-    private func run(_ id: String, _ taskID: Int64, _ client: RPCClient) async throws {
-        // Recorded before the check: a shell created for a task the user just left must be found again, not leaked.
-        sessions[taskID] = id
-        try Task.checkCancellation()
         if let size {
             try? await client.send("terminal.resize", Resize(terminalId: id, cols: size.cols, rows: size.rows))
             try Task.checkCancellation()
         }
         let (keys, keyboard) = AsyncStream<String>.makeStream()
         input = keyboard
+        let shell = id
         let writer = Task {
-            for await text in keys { try? await client.send("terminal.write", Write(terminalId: id, data: text)) }
+            for await text in keys { try? await client.send("terminal.write", Write(terminalId: shell, data: text)) }
         }
         defer { writer.cancel() }
         phase = .live
@@ -160,7 +127,7 @@ public final class TerminalModel {
             // Attaching replays the retained output first, so it always starts from an empty screen.
             screen?.reset()
             for try await event in await client.stream("terminal.attach", ByTerminal(terminalId: id)) {
-                // Output that was already on its way when the user left this task.
+                // Output that was already on its way when the tab was hidden.
                 try Task.checkCancellation()
                 switch event.name {
                 case "data": screen?.feed(try event.decode(Output.self).data)
@@ -173,5 +140,107 @@ public final class TerminalModel {
         try Task.checkCancellation()
         input = nil
         phase = .ended
+    }
+}
+
+/// The shells that have a tab, of all tasks.
+@MainActor
+@Observable
+public final class Shells: DaemonModel {
+    @ObservationIgnored private var shells: [String: TerminalModel] = [:]
+    @ObservationIgnored private var client: RPCClient?
+
+    private struct ByTask: Encodable, Sendable { var taskId: Int64 }
+    private struct ByTerminal: Encodable, Sendable { var terminalId: String }
+
+    /// The user's own names, by shell.
+    public private(set) var names: [String: String]
+    @ObservationIgnored private let memory: Memory
+    private static let namesKey = "shellNames"
+    static let mostNames = 100
+
+    public init(memory: Memory = Memory()) {
+        self.memory = memory
+        names = memory.value(Self.namesKey) ?? [:]
+    }
+
+    public func rename(_ id: String, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if names.count >= Self.mostNames { names = names.filter { shells[$0.key] != nil } }
+        names[id] = name.isEmpty ? nil : name
+        memory.set(names, for: Self.namesKey)
+    }
+
+    /// Every running shell of the task.
+    public func running(in taskID: Int64) async throws -> [String] {
+        guard let client else { throw ConnectionClosedError(reason: "Not connected to the daemon.") }
+        return try await client.list("terminal.list", ByTask(taskId: taskID), of: TerminalSession.self).filter { $0.status == "running" }.map(\.id)
+    }
+
+    public func shell(_ id: String, in taskID: Int64) -> TerminalModel {
+        if let shell = shells[id] { return shell }
+        let shell = TerminalModel(id: id, taskID: taskID, client: client)
+        shells[id] = shell
+        return shell
+    }
+
+    /// A running shell of the task that no tab shows, so that none is forgotten. Else a new one.
+    public func open(in taskID: Int64, besides shown: Set<String> = [], new: Bool = false) async throws -> String {
+        struct Created: Decodable, Sendable { var terminalId: String }
+        guard let client else { throw ConnectionClosedError(reason: "Not connected to the daemon.") }
+        if !new, let found = try await running(in: taskID).first(where: { !shown.contains($0) }) { return found }
+        let created: Created = try await client.call("terminal.create", ByTask(taskId: taskID))
+        return created.terminalId
+    }
+
+    /// Ends the shell itself, not only this app's view of it.
+    public func close(_ id: String) async {
+        shells[id]?.disconnected()
+        shells[id] = nil
+        try? await client?.send("terminal.close", ByTerminal(terminalId: id))
+    }
+
+    public func connected(_ client: RPCClient) {
+        self.client = client
+        for shell in shells.values { shell.connected(client) }
+    }
+
+    public func disconnected() {
+        client = nil
+        for shell in shells.values { shell.disconnected() }
+    }
+
+    public func forgetDaemon() {
+        for shell in shells.values { shell.disconnected() }
+        shells = [:]
+        names = memory.value(Self.namesKey) ?? [:]
+    }
+}
+
+/// A place in a file, as compilers and test runners print it: "src/a.go:12:3".
+public struct FilePlace: Equatable, Sendable {
+    /// Relative to the worktree.
+    public var path: String
+    public var line: Int?
+
+    /// Nil for a path outside of the worktree, which this app never opens on a program's word.
+    public init?(_ text: String, in worktree: String?) {
+        let wrapping = " \t\"'`()[]{}<>,;"
+        var path = text.trimmingCharacters(in: CharacterSet(charactersIn: wrapping))
+        while let last = path.last, (wrapping + ":.").contains(last) { path.removeLast() }
+        if path.hasPrefix("file://"), let url = URL(string: path) { path = url.path }
+        var numbers: [Int] = []
+        while numbers.count < 2, let colon = path.lastIndex(of: ":"), let number = Int(path[path.index(after: colon)...]), number > 0 {
+            numbers.insert(number, at: 0)
+            path = String(path[..<colon])
+        }
+        if path.hasPrefix("/") {
+            guard let root = worktree.map({ $0.hasSuffix("/") ? $0 : $0 + "/" }), path.hasPrefix(root) else { return nil }
+            path = String(path.dropFirst(root.count))
+        }
+        let parts = path.split(separator: "/").filter { $0 != "." }
+        guard !parts.isEmpty, !parts.contains(".."), parts[0] != "~", !path.contains("\0") else { return nil }
+        self.path = parts.joined(separator: "/")
+        line = numbers.first
     }
 }

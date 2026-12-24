@@ -30,7 +30,6 @@ extension DaemonModel {
 
 extension SidebarModel: DaemonModel {}
 extension ChatModel: DaemonModel {}
-extension TerminalModel: DaemonModel {}
 extension GitModel: DaemonModel {}
 extension UsageModel: DaemonModel {}
 
