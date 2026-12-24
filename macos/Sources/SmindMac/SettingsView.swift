@@ -11,6 +11,7 @@ struct SettingsView: View {
             TerminalPreferences().tabItem { Label("Terminal", systemImage: "terminal") }
             DaemonSettings().tabItem { Label("Daemon", systemImage: "gearshape.2") }
             ConnectionSettings().tabItem { Label("Connections", systemImage: "network") }
+            AboutSettings().tabItem { Label("About", systemImage: "info.circle") }
         }
         .frame(width: 620, height: 480)
     }
@@ -55,6 +56,8 @@ private struct GeneralPreferences: View {
                 }
                 if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             }
+            WorkPreferences()
+            ScratchSettings()
             CrashSettings()
         }
         .formStyle(.grouped)

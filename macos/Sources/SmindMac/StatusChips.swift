@@ -4,13 +4,17 @@ import SwiftUI
 /// What goes on around the open chat, in one row above the message field.
 struct StatusChips: View {
     @Environment(AppModel.self) private var app
+    @AppStorage(WorkPreferences.budgetsKey) private var offersBudget = false
+
     var body: some View {
         let chat = app.chat
         let git = chat.taskID.flatMap { app.git.byTask[$0] }
         let other = otherRunningChat
         let task = app.selectedTask
         let budget = task.flatMap(Budget.init)
-        if chat.liveRun != nil || other != nil || git?.hasChanges == true || git?.pr != nil || git?.hasConflicts == true || budget != nil || !app.family.validations.isEmpty {
+        // The limit is one for the whole tree, so only its root can get one.
+        let offers = offersBudget && budget == nil && task?.parentID == nil && task != nil
+        if offers || chat.liveRun != nil || other != nil || git?.hasChanges == true || git?.pr != nil || git?.hasConflicts == true || budget != nil || !app.family.validations.isEmpty {
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     if let run = chat.liveRun { working(run) }
@@ -27,6 +31,9 @@ struct StatusChips: View {
                             Chip(symbol: "dollarsign.circle", text: budget.text, color: budget.isOver ? .red : budget.isNear ? .orange : nil)
                         }
                         .help("Budget of this task and its sub-tasks")
+                    } else if offers, let task {
+                        Button { app.sheet = .budget(task) } label: { Chip(symbol: "dollarsign.circle", text: "Set budget") }
+                            .help("Limit what this task and its sub-tasks may cost")
                     }
                 }
                 .buttonStyle(.plain)

@@ -5,9 +5,14 @@ import SwiftUI
 struct ToolRow: View {
     let run: RunEntry
     let call: ToolCall
+    @AppStorage(InterfaceMode.key) private var mode = InterfaceMode.coding
     @State private var isOpen = false
 
     var body: some View {
+        if mode == .office, call.intent == .command || call.intent == .edit { PlainToolRow(call: call) } else { full }
+    }
+
+    private var full: some View {
         DisclosureGroup(isExpanded: $isOpen) {
             // Built only when open: a turn can hold hundreds of calls.
             if isOpen { ToolBody(run: run, call: call).padding(.top, 4) }
@@ -25,6 +30,38 @@ struct ToolRow: View {
                 }
             }
         }
+    }
+}
+
+/// A command or an edit without its code, for those who do not read it. Why one failed still shows.
+private struct PlainToolRow: View {
+    @Environment(AppModel.self) private var app
+    let call: ToolCall
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                ToolStatus(status: call.status)
+                Image(systemName: call.symbol).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
+                if let path = file {
+                    Button(call.plainTitle) { app.openFile(path) }.buttonStyle(.link)
+                } else {
+                    Text(call.plainTitle)
+                }
+            }
+            if call.status == "failure", let line = call.output.textLines.last(where: { !$0.allSatisfy(\.isWhitespace) }) {
+                Text(String(line)).font(.callout).foregroundStyle(.red).lineLimit(2).padding(.leading, 44).help(call.output)
+            }
+        }
+        .font(.callout)
+    }
+
+    /// Only a file of the task can open.
+    private var file: String? {
+        guard let path = call.filePath, call.intent == .edit else { return nil }
+        guard path.hasPrefix("/") else { return path }
+        guard let root = app.selectedTask?.worktreePath, path.hasPrefix(root + "/") else { return nil }
+        return String(path.dropFirst(root.count + 1))
     }
 }
 
@@ -83,6 +120,12 @@ private struct ToolStatus: View {
 }
 
 private extension ToolCall {
+    var plainTitle: String {
+        if intent == .command { return status == "running" ? "Runs a command" : "Ran a command" }
+        let name = filePath.map { ($0 as NSString).lastPathComponent } ?? "a file"
+        return status == "running" ? "Edits \(name)" : "Edited \(name)"
+    }
+
     var symbol: String {
         switch intent {
         case .command: "terminal"

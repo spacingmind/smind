@@ -481,6 +481,27 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func looksAfterScratchFilesAndSessions() async throws {
+        try await withApp { app, _ in
+            let care = DaemonCare()
+            await care.readScratch()
+            #expect(care.scratch == nil && care.errors.isEmpty && care.busy.isEmpty, "without a daemon there is nothing to ask")
+            care.connected(try #require(app.connection.client))
+            await care.readScratch()
+            #expect(care.scratch?.dirs == 0)
+            await care.cleanScratch()
+            #expect(care.freed == "Nothing to clean up." && care.errors.isEmpty)
+            await care.checkSessions()
+            #expect(care.sessions?.runs == 0)
+            await care.readDevices()
+            await care.testPush()
+            #expect(care.pushes?.isEmpty != false && care.busy.isEmpty)
+            try await eventually("the daemon says what it is") { care.info?.startedAt != nil }
+            care.forgetDaemon()
+            #expect(care.scratch == nil && care.sessions == nil && care.info == nil)
+        }
+    }
+
     @Test func theSidebarGroupsTasksOfThisAndOtherClients() async throws {
         try await withApp { app, first in
             app.projects.clientID = { app.sidebar.clientID }

@@ -217,6 +217,8 @@ struct ViewTests {
             ("delete workspace", AnyView(TaskSheetView(sheet: .deleteWorkspace(workspace)))),
             ("add project", AnyView(TaskSheetView(sheet: .addProject))),
             ("sidebar", AnyView(SidebarView())),
+            ("about", AnyView(AboutSettings())),
+            ("general settings", AnyView(Form { WorkPreferences(); ScratchSettings(); PushSettings() })),
             ("panes", AnyView(WorkbenchView(task: task).frame(width: 700, height: 500))),
             ("settings", AnyView(SettingsView())),
             ("files", AnyView(SidePanel(task: task))),
