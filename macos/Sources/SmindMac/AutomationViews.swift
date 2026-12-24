@@ -77,12 +77,12 @@ struct AutomationsForm: View {
             }
             if one.state == .paused {
                 HStack {
-                    Label(one.pausedReason.flatMap { $0.isEmpty ? nil : $0 } ?? "Paused until you let it go on.", systemImage: "pause.circle").foregroundStyle(.orange)
+                    Label(one.pausedReason.flatMap { $0.isEmpty ? nil : $0 } ?? "Paused until you let it go on.", systemImage: "pause.circle").foregroundStyle(.caution)
                     Spacer()
                     Button("Resume") { act(one) { try await settings.resume(one.id) } }.disabled(isBusy || !value.list.enabled)
                 }
             }
-            if one.budgetBlocked { Label("The last run used up its budget, so the next is held back.", systemImage: "dollarsign.circle").foregroundStyle(.orange) }
+            if one.budgetBlocked { Label("The last run used up its budget, so the next is held back.", systemImage: "dollarsign.circle").foregroundStyle(.caution) }
             if let answer = answers[one.id] { Text(answer).foregroundStyle(.secondary) }
             ErrorText(doing.errors[name])
             HStack {
@@ -432,7 +432,7 @@ struct WorkflowSection: View {
             Text(run.name)
             Text("Started \(run.startedAt.formatted(.relative(presentation: .named)))" + (run.origin == "automation" ? " by an automation" : run.origin == "agent" ? " by an agent" : "")
                 + (run.endedAt.map { ", ended \($0.formatted(.relative(presentation: .named)))" } ?? ""))
-            if let error = run.error, !error.isEmpty { Text(error).foregroundStyle(.red) }
+            if let error = run.error, !error.isEmpty { Text(error).foregroundStyle(.trouble) }
         }
     }
 
@@ -526,11 +526,11 @@ struct FollowUpSheet: View {
         } content: {
             Text("When the pull request changes, this task gets one prompt. It never pushes by force and never merges.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !areOn { ConfigToggle(key: .automations, title: "Automations", help: "They are off, so nothing starts.") }
-            if !isWatched { Label("The pull request is not watched now, so nothing starts it.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            if !isWatched { Label("The pull request is not watched now, so nothing starts it.", systemImage: "exclamationmark.triangle").foregroundStyle(.caution) }
             if let saved {
                 if saved.state == .paused {
                     HStack {
-                        Label(saved.pausedReason.flatMap { $0.isEmpty ? nil : $0 } ?? "It paused itself after failures.", systemImage: "pause.circle").foregroundStyle(.orange)
+                        Label(saved.pausedReason.flatMap { $0.isEmpty ? nil : $0 } ?? "It paused itself after failures.", systemImage: "pause.circle").foregroundStyle(.caution)
                         Spacer()
                         Button("Resume") { act { try await settings.resume(saved.id) } }.disabled(doing.isBusy)
                     }
@@ -550,7 +550,7 @@ struct FollowUpSheet: View {
             }
             .formStyle(.grouped)
             .frame(width: 500, height: 380)
-            if let problem { Text(problem).foregroundStyle(.orange) }
+            if let problem { Text(problem).foregroundStyle(.caution) }
         }
     }
 

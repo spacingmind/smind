@@ -22,7 +22,7 @@ struct ConfigToggle: View {
                 Toggle(isOn: Binding { saved.isOn } set: { isOn in if key.warning(on: isOn) != nil { asks = true } else { turn(isOn) } }) {
                     Text(title)
                     Text(help)
-                    if let name = saved.override { Text("\(name) decides this in the daemon's environment.").foregroundStyle(.orange) }
+                    if let name = saved.override { Text("\(name) decides this in the daemon's environment.").foregroundStyle(.caution) }
                     if saved.writable == false, saved.override == nil { Text("Only the daemon's own computer can change this.") }
                     if saved.restart == true { Text(isTurned ? "Saved. It counts after the daemon was restarted." : "Counts after a restart of the daemon.") }
                 }
@@ -156,7 +156,7 @@ struct RemoteForm: View {
                         Button("Copy") { NSPasteboard.general.copy(url) }
                     }
                 }
-                if state.isUnguarded { Label("There is no password: every device in the network can use this daemon.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                if state.isUnguarded { Label("There is no password: every device in the network can use this daemon.", systemImage: "exclamationmark.triangle").foregroundStyle(.caution) }
                 ErrorText(doing.errors["tailscale"])
                 LabeledContent {
                     Button(state.hasPassword ? "Change…" : "Set…") { sheet = .password }
@@ -258,7 +258,7 @@ private struct PasswordSheet: View {
                 SecureField("Password", text: $password)
                 SecureField("Once more", text: $again)
             }
-            if !again.isEmpty, password != again { Text("They are not the same.").foregroundStyle(.orange) }
+            if !again.isEmpty, password != again { Text("They are not the same.").foregroundStyle(.caution) }
             Text("Whoever connects from another device has to know it. Connections on the daemon's own computer do not.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -314,7 +314,7 @@ struct PairSheet: View {
             Spacer()
             Button("Copy") { NSPasteboard.general.copy(offer.url) }
         }
-        if let warning = offer.warning, !warning.isEmpty { Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+        if let warning = offer.warning, !warning.isEmpty { Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.caution).fixedSize(horizontal: false, vertical: true) }
         if forBrowser, let host = URL(string: offer.url)?.host() { Text("The page comes from \(host). Pair only if you trust it.").foregroundStyle(.secondary) }
         TimelineView(.periodic(from: .now, by: 1)) { time in
             Text(offer.expiresAt > time.date
@@ -365,7 +365,7 @@ private struct RelayLinkSheet: View {
                     Spacer()
                     Button("Copy") { NSPasteboard.general.copy(link) }
                 }
-                Label("It holds a secret. Give it only to the other daemon.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label("It holds a secret. Give it only to the other daemon.", systemImage: "exclamationmark.triangle").foregroundStyle(.caution)
             } else {
                 TextField("Id of the other host", text: $host).textFieldStyle(.roundedBorder)
             }
@@ -396,7 +396,7 @@ struct JoinRelaySheet: View {
                     LabeledContent("Fingerprint") {
                         Text(link.fingerprint.isEmpty ? "Not in the link. The public certificate is checked." : link.fingerprint).font(.code(.caption)).textSelection(.enabled)
                     }
-                case .failure(let error): if !text.isEmpty { Text(error.localizedDescription).foregroundStyle(.orange) }
+                case .failure(let error): if !text.isEmpty { Text(error.localizedDescription).foregroundStyle(.caution) }
                 }
             }
         }

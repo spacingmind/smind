@@ -72,8 +72,8 @@ private struct AgentRow: View {
             }
             .font(.ui(.caption))
             .foregroundStyle(.secondary)
-            if let count = node.run.pendingPermissions, count > 0 { Text(count == 1 ? "1 permission waits" : "\(count) permissions wait").font(.ui(.caption)).foregroundStyle(.orange) }
-            if let trouble = node.trouble(at: .now) { Text(trouble).font(.ui(.caption)).foregroundStyle(.orange) }
+            if let count = node.run.pendingPermissions, count > 0 { Text(count == 1 ? "1 permission waits" : "\(count) permissions wait").font(.ui(.caption)).foregroundStyle(.caution) }
+            if let trouble = node.trouble(at: .now) { Text(trouble).font(.ui(.caption)).foregroundStyle(.caution) }
             edges
             HStack {
                 if node.isRemote {

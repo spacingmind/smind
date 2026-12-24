@@ -159,7 +159,7 @@ struct AppearanceSettings: View {
             }
             ForEach(results) { result in
                 VStack(alignment: .leading, spacing: 2) {
-                    Label(result.file, systemImage: result.problem == nil ? "checkmark.circle" : "xmark.circle").foregroundStyle(result.problem == nil ? .green : .red)
+                    Label(result.file, systemImage: result.problem == nil ? "checkmark.circle" : "xmark.circle").foregroundStyle(result.problem == nil ? .fine : .trouble)
                     if let why = result.problem ?? result.theme?.gap { Text(why).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 }
             }

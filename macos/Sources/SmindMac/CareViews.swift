@@ -105,7 +105,7 @@ struct PushSettings: View {
                 if pushes.isEmpty { Text("No phone has notifications set up yet. Open sMind on your phone to register it.").foregroundStyle(.secondary) }
                 ForEach(pushes) { push in
                     LabeledContent(care.devices?.first { $0.id == push.id }?.name ?? String(push.id.prefix(8))) {
-                        Text(push.text).foregroundStyle(push.sent ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+                        Text(push.text).foregroundStyle(push.sent ? AnyShapeStyle(.fine) : AnyShapeStyle(.secondary))
                     }
                 }
             }

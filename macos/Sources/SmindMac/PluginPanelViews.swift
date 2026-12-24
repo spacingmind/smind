@@ -37,7 +37,7 @@ struct PluginPanelView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 6) {
-                Image(systemName: "puzzlepiece.extension").imageScale(.small)
+                Image(systemName: "puzzlepiece.extension").accessibilityHidden(true).imageScale(.small)
                 Text("From the plugin \(model.place.plugin)")
                 Spacer()
                 if model.isBusy { ProgressView().controlSize(.mini) }
@@ -93,7 +93,7 @@ struct PluginNodeView: View {
                     PluginIcon(icon: icon)
                     Text(title)
                 }
-                .foregroundStyle(isDangerous ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+                .foregroundStyle(isDangerous ? AnyShapeStyle(.trouble) : AnyShapeStyle(.primary))
             }
             .disabled(isDisabled || action == nil)
         case .list(let items): VStack(alignment: .leading, spacing: 2) { ForEach(Array(items.enumerated()), id: \.offset) { _, item in row(item) } }
@@ -125,7 +125,7 @@ struct PluginNodeView: View {
             .frame(maxWidth: .infinity)
         case .error(let title, let text):
             VStack(alignment: .leading, spacing: 2) {
-                Label(title, systemImage: "exclamationmark.triangle").font(.ui(.headline)).foregroundStyle(.red)
+                Label(title, systemImage: "exclamationmark.triangle").font(.ui(.headline)).foregroundStyle(.trouble)
                 if !text.isEmpty { Text(text).textSelection(.enabled) }
             }
         case .unknown:
@@ -243,9 +243,9 @@ struct PluginIcon: View {
 private extension PluginNode.Tone {
     var color: Color {
         switch self {
-        case .success: .green
-        case .warning: .orange
-        case .danger: .red
+        case .success: .fine
+        case .warning: .caution
+        case .danger: .trouble
         case .muted: .secondary
         }
     }

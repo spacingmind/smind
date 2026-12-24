@@ -64,6 +64,25 @@ struct ViewTests {
         return nil
     }
 
+    /// The least that the guidelines for accessible text ask for.
+    @Test func wordsInColorCanBeRead() throws {
+        func light(_ color: NSColor) throws -> Double {
+            let color = try #require(color.usingColorSpace(.sRGB))
+            func part(_ value: CGFloat) -> Double { value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+            return 0.2126 * part(color.redComponent) + 0.7152 * part(color.greenComponent) + 0.0722 * part(color.blueComponent)
+        }
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
+                for color in [Color.fine, .caution, .trouble] {
+                    for ground in [NSColor.windowBackgroundColor, .textBackgroundColor] {
+                        guard let words = try? light(NSColor(color)), let paper = try? light(ground) else { return #expect(Bool(false)) }
+                        #expect((max(words, paper) + 0.05) / (min(words, paper) + 0.05) >= 4.5, "\(color) in \(name.rawValue)")
+                    }
+                }
+            }
+        }
+    }
+
     /// Ids of workspaces, spaces and tasks overlap. Each task must be selected by its own row and by no other.
     @Test func aSidebarRowSelectsOnlyItself() async throws {
         func task(_ id: Int64, space: Int64? = nil) -> TaskItem {

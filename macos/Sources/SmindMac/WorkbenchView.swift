@@ -96,7 +96,17 @@ private struct SplitView: View {
                     )
             }
             .zIndex(1)
-            .accessibilityHidden(true)
+            .accessibilityElement()
+            .accessibilityLabel("Divider")
+            .accessibilityValue(split.sizes.indices.contains(index - 1) ? split.sizes[index - 1].formatted(.percent.precision(.fractionLength(0))) : "")
+            .accessibilityAdjustableAction { way in
+                var sizes = split.sizes
+                guard sizes.indices.contains(index) else { return }
+                let both = sizes[index - 1] + sizes[index]
+                sizes[index - 1] = min(max(sizes[index - 1] + (way == .increment ? 0.05 : -0.05), 0.1), both - 0.1)
+                sizes[index] = both - sizes[index - 1]
+                app.workbench.edit { $0.resize(split.id, to: sizes) }
+            }
     }
 }
 
@@ -210,7 +220,7 @@ private struct TabStrip: View {
                     .padding(.horizontal, 6)
                 }
                 .scrollIndicators(.never)
-                .onChange(of: pane.active) { if let id = pane.active { withAnimation { reader.scrollTo(id) } } }
+                .onChange(of: pane.active) { if let id = pane.active { withAnimation(Look.isStill ? nil : .default) { reader.scrollTo(id) } } }
             }
             // Behind the last tab counts as the end of the strip.
             .dropDestination(for: DraggedTab.self) { items, _ in
@@ -265,6 +275,7 @@ private struct TabButton: View {
     let tab: PaneTab
     let pane: Pane
     @State private var isHovered = false
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var renames = false
     @State private var newName = ""
 
@@ -281,7 +292,7 @@ private struct TabButton: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .imageScale(.small)
-                .opacity(isHovered || isActive ? 1 : 0.35)
+                .opacity(isHovered || isActive || contrast == .increased ? 1 : 0.35)
         }
         .font(.ui(.callout))
         .padding(.horizontal, 9)
@@ -289,6 +300,12 @@ private struct TabButton: View {
         .background(isActive ? AnyShapeStyle(isFocused ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.quaternary)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 6))
         .contentShape(.rect)
         .onTapGesture { app.workbench.edit { $0.activate(tab.id) } }
+        // With Full Keyboard Access, tabs are stops like buttons.
+        .focusable(interactions: .activate)
+        .onKeyPress(keys: [.return, .space]) { _ in
+            app.workbench.edit { $0.activate(tab.id) }
+            return .handled
+        }
         .onHover { isHovered = $0 }
         .help(tab.kind == .file || tab.kind == .diff ? tab.value : app.name(of: tab))
         .accessibilityElement(children: .contain)

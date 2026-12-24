@@ -153,7 +153,7 @@ struct SetupSheet: View {
                 Spacer()
                 if status == "running" { ProgressView().controlSize(.small) }
                 Text(["running": "Running", "ok": "Done", "failed": "Failed", "blocked": "Not run"][status] ?? "")
-                    .foregroundStyle(status == "failed" ? .red : .secondary)
+                    .foregroundStyle(status == "failed" ? .trouble : .secondary)
             }
             if let error = task?.setupError.nonEmpty { ErrorText(error) }
             ScrollView {
@@ -192,11 +192,11 @@ struct ActionSheet<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.ui(.headline))
+            Text(title).font(.ui(.headline)).accessibilityAddTraits(.isHeader)
             content
             if let error = work.error {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.trouble)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -223,6 +223,7 @@ struct ActionSheet<Content: View>: View {
         .padding(20)
         .frame(width: 480)
         .interactiveDismissDisabled(work.isBusy)
+        .announces(work.error)
     }
 
     private func act() {
@@ -272,7 +273,7 @@ private struct ArchiveSheet: View {
             if let preview {
                 ForEach(preview.rows, id: \.self) { row in
                     Label(row.text, systemImage: row.isWarning ? "exclamationmark.triangle" : "info.circle")
-                        .foregroundStyle(row.isWarning ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(row.isWarning ? AnyShapeStyle(.caution) : AnyShapeStyle(.secondary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !preview.branchName.isEmpty { branchChoice(preview) }
@@ -317,7 +318,7 @@ private struct ArchivedTasksSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Archived tasks in \(workspace.title)").font(.ui(.headline))
-            if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
+            if let error { Text(error).foregroundStyle(.trouble).textSelection(.enabled) }
             List(tasks ?? []) { task in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -412,7 +413,7 @@ private struct ArchiveFinishedSheet: View {
                 Text("Archived \(outcome.archived?.count ?? 0) of \(eligible.count). These could not be archived:")
                 TreeList(items: outcome.failed ?? [])
             } else if let error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(.trouble)
             } else if plan == nil {
                 ProgressView().controlSize(.small)
             } else if eligible.isEmpty {
@@ -493,7 +494,7 @@ private struct StopTreeSheet: View {
                 Text("Stopped \(outcome.stopped?.count ?? 0). These could not be stopped:")
                 TreeList(items: outcome.failed ?? [])
             } else if let error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(.trouble)
             } else if plan == nil {
                 ProgressView().controlSize(.small)
             } else if runs.isEmpty, queued == 0 {

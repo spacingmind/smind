@@ -124,7 +124,7 @@ struct GoalEditor: View {
             }
             .formStyle(.grouped)
             .frame(width: 500, height: 430)
-            if let problem = draft.problem, !draft.title.isEmpty { Text(problem).foregroundStyle(.orange) }
+            if let problem = draft.problem, !draft.title.isEmpty { Text(problem).foregroundStyle(.caution) }
         }
     }
 }

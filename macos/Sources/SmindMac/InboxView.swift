@@ -6,9 +6,9 @@ extension InboxItem.Tone {
     var color: Color {
         switch self {
         case .calm: .secondary
-        case .good: .green
-        case .warning: .orange
-        case .bad: .red
+        case .good: .fine
+        case .warning: .caution
+        case .bad: .trouble
         }
     }
 }
@@ -21,7 +21,7 @@ struct Pill: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol) }
+            if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
             Text(text)
         }
         .font(.ui(.caption).weight(.medium))
@@ -142,7 +142,7 @@ private struct InboxRow: View {
     var body: some View {
         let inbox = app.hub.inbox
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(item.isUrgent ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)).frame(width: 22).padding(.top, 2)
+            Image(systemName: symbol).foregroundStyle(item.isUrgent ? AnyShapeStyle(.caution) : AnyShapeStyle(.secondary)).frame(width: 22).padding(.top, 2)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -251,10 +251,10 @@ struct StewardReviewView: View {
                 if review.isPartial { Pill(text: "Partial") }
                 if let number = review.prNumber { Text("PR #\(String(number))").foregroundStyle(.secondary) }
                 Text(review.commit).font(.code(.callout)).foregroundStyle(.secondary)
-                if let stale = review.stale.nonEmpty { Text("Stale: \(stale)").foregroundStyle(.orange) }
+                if let stale = review.stale.nonEmpty { Text("Stale: \(stale)").foregroundStyle(.caution) }
             }
             if let sentence = review.sentence { Text(sentence).fixedSize(horizontal: false, vertical: true) }
-            if review.verdict == "BLOCKED", let why = review.blockedReason.nonEmpty { Text(why).foregroundStyle(.red) }
+            if review.verdict == "BLOCKED", let why = review.blockedReason.nonEmpty { Text(why).foregroundStyle(.trouble) }
             if let axes = review.axes, !axes.isEmpty {
                 part("Review axes") {
                     if review.standardsChanged == true { Pill(text: "Standards file edited in this change", symbol: "exclamationmark.triangle", tone: .warning) }
@@ -265,7 +265,7 @@ struct StewardReviewView: View {
                 part("Gates") {
                     ForEach(review.sortedGates) { gate in
                         line(["pass": "checkmark", "fail": "xmark.octagon"][gate.state] ?? "minus", gate.id, gate.state + (gate.detail.nonEmpty.map { ". \($0)" } ?? ""))
-                            .foregroundStyle(gate.state == "fail" ? .red : .primary)
+                            .foregroundStyle(gate.state == "fail" ? .trouble : .primary)
                     }
                 }
             }
@@ -308,7 +308,7 @@ struct StewardReviewView: View {
 
     private func line(_ symbol: String, _ name: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: symbol).imageScale(.small)
+            Image(systemName: symbol).imageScale(.small).accessibilityHidden(true)
             Text(name).font(.code(.callout))
             Text(text).font(.ui(.callout)).foregroundStyle(.secondary)
         }
@@ -325,11 +325,11 @@ struct StewardReviewView: View {
                     if let model = axis.model.nonEmpty { Text(model).font(.code(.caption)).foregroundStyle(.secondary) }
                 }
                 if let summary = axis.summary.nonEmpty { Text(summary).fixedSize(horizontal: false, vertical: true) }
-                if let problem = axis.problem { Text(problem).foregroundStyle(.red) }
+                if let problem = axis.problem { Text(problem).foregroundStyle(.trouble) }
                 if let count = axis.count { Text(count).font(.ui(.caption)).foregroundStyle(.secondary) }
                 ForEach(axis.criteria ?? []) { criterion in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: ["met": "checkmark", "unmet": "xmark.octagon"][criterion.status] ?? "questionmark").imageScale(.small)
+                        Image(systemName: ["met": "checkmark", "unmet": "xmark.octagon"][criterion.status] ?? "questionmark").accessibilityHidden(true).imageScale(.small)
                         Text("\(["met": "Met", "unmet": "Unmet"][criterion.status] ?? "Unverifiable"): \(criterion.id)" + (criterion.evidence.nonEmpty.map { ". \($0)" } ?? ""))
                             .font(.ui(.callout)).fixedSize(horizontal: false, vertical: true)
                     }
@@ -363,7 +363,7 @@ private struct FrameView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Group {
-                if let image { Image(nsImage: image).resizable().scaledToFit() } else if failed { Text("Not available").foregroundStyle(.secondary) } else { ProgressView().controlSize(.small) }
+                if let image { Image(nsImage: image).resizable().scaledToFit().accessibilityLabel("Picture of \(frame.name)") } else if failed { Text("Not available").foregroundStyle(.secondary) } else { ProgressView().controlSize(.small) }
             }
             .frame(maxWidth: .infinity, minHeight: 110)
             .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 6))

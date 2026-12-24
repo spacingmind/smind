@@ -90,7 +90,7 @@ private struct PermissionDetailView: View {
             if detail.outsideWorktree == true { warning("Outside the task's folder") }
             if detail.largeShrink == true, let old = detail.existingLines, let new = detail.newLines {
                 Label("Overwrites \(old) lines with \(new): most of the file will be lost", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.trouble)
             }
             if detail.redacted == true { Text("The existing contents are hidden.").foregroundStyle(.secondary) }
             if let text = detail.diff ?? detail.preview {
@@ -112,7 +112,7 @@ private struct PermissionDetailView: View {
     }
 
     private func warning(_ text: String) -> some View {
-        Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+        Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(.caution)
     }
 
     @ViewBuilder private func gitRule(_ rule: PermissionDetail.GitRule) -> some View {
@@ -153,8 +153,8 @@ struct DiffText: View {
         for line in text.textLines {
             var part = AttributedString(line + "\n")
             switch line.first {
-            case "+": part.foregroundColor = .green
-            case "-": part.foregroundColor = .red
+            case "+": part.foregroundColor = .fine
+            case "-": part.foregroundColor = .trouble
             case "@": part.foregroundColor = .secondary
             default: break
             }
@@ -180,7 +180,7 @@ struct HeredocView: View {
                 if content.truncated { Text("Only the start is shown.").foregroundStyle(.secondary) }
             } else if let error {
                 HStack {
-                    Text(error).foregroundStyle(.red)
+                    Text(error).foregroundStyle(.trouble)
                     Button("Try Again") { self.error = nil }
                 }
             } else {

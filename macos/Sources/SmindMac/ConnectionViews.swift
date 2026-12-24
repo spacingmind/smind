@@ -140,11 +140,11 @@ struct ConnectionForm: View {
     @ViewBuilder private var url: some View {
         TextField("http://host:4648", text: $entry.address)
         if let probe = entry.probe {
-            Label("sMind \(probe.version ?? "") answers.", systemImage: "checkmark.circle").foregroundStyle(.green)
+            Label("sMind \(probe.version ?? "") answers.", systemImage: "checkmark.circle").foregroundStyle(.fine)
             if probe.needsPassword { SecureField("Password of the daemon", text: $entry.password) }
             if let endpoint = try? Endpoint(address: entry.address), !endpoint.isEncrypted, !endpoint.isLoopback {
                 Label("This connection is not encrypted. The password and everything after it can be read on the way, unless a VPN such as Tailscale carries it.", systemImage: "exclamationmark.triangle")
-                    .font(.ui(.callout)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(.callout)).foregroundStyle(.caution).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -172,7 +172,7 @@ struct ConnectionForm: View {
             .textSelection(.enabled)
             if offer.known == "changed" {
                 Label("You already have this host, with another key or certificate. Go on only if you know why it changed.", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(.caution).fixedSize(horizontal: false, vertical: true)
             } else if offer.known == "same" { Text("This host is already paired.").foregroundStyle(.secondary) }
         }
     }

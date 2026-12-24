@@ -28,7 +28,7 @@ struct StatusChips: View {
                     ValidationChip()
                     if let budget, let task {
                         Button { app.sheet = .budget(task) } label: {
-                            Chip(symbol: "dollarsign.circle", text: budget.text, color: budget.isOver ? .red : budget.isNear ? .orange : nil)
+                            Chip(symbol: "dollarsign.circle", text: budget.text, color: budget.isOver ? .trouble : budget.isNear ? .caution : nil)
                         }
                         .help("Budget of this task and its sub-tasks")
                     } else if offers, let task {
@@ -53,7 +53,7 @@ struct StatusChips: View {
         let waits = !run.pendingPermissions.isEmpty || !run.pendingQuestions.isEmpty
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             HStack(spacing: 6) {
-                if waits { Image(systemName: "hand.raised.fill").foregroundStyle(.orange) } else { ProgressView().controlSize(.mini) }
+                if waits { Image(systemName: "hand.raised.fill").accessibilityHidden(true).foregroundStyle(.caution) } else { ProgressView().controlSize(.mini) }
                 Text(app.connection.phase != .connected ? "Reconnecting" : waits ? "Waiting for you" : "Working")
                 Text(Duration.seconds(max(0, timeline.date.timeIntervalSince(run.startedAt))).formatted(.time(pattern: .minuteSecond)))
                     .monospacedDigit()
@@ -66,9 +66,9 @@ struct StatusChips: View {
     @ViewBuilder private func gitChips(_ git: TaskGit) -> some View {
         if git.hasChanges, let diff = git.diff {
             Button { app.openDiff("") } label: { HStack(spacing: 5) {
-                Image(systemName: "plus.forwardslash.minus").foregroundStyle(.secondary)
-                Text("+\(diff.insertions.formatted(.number.notation(.compactName)))").foregroundStyle(.green)
-                Text("−\(diff.deletions.formatted(.number.notation(.compactName)))").foregroundStyle(.red)
+                Image(systemName: "plus.forwardslash.minus").accessibilityHidden(true).foregroundStyle(.secondary)
+                Text("+\(diff.insertions.formatted(.number.notation(.compactName)))").foregroundStyle(.fine)
+                Text("−\(diff.deletions.formatted(.number.notation(.compactName)))").foregroundStyle(.trouble)
             }
             .modifier(ChipShape()) }
             .help(diff.files == 1 ? "1 changed file" : "\(diff.files) changed files")
@@ -79,13 +79,13 @@ struct StatusChips: View {
             Button { app.show(.pullRequest) } label: {
                 Chip(
                     symbol: "arrow.triangle.pull", text: "#\(pr.number) \(pr.stateName)" + (pr.headline.map { " · \($0)" } ?? ""),
-                    color: pr.needsWork ? .orange : nil
+                    color: pr.needsWork ? .caution : nil
                 )
             }
             .help([pr.title, pr.staleReason].compactMap { $0 }.joined(separator: "\n"))
         }
         if git.hasConflicts {
-            Chip(symbol: "exclamationmark.triangle", text: "Conflicts with \(git.baseName)", color: .orange)
+            Chip(symbol: "exclamationmark.triangle", text: "Conflicts with \(git.baseName)", color: .caution)
                 .help(git.conflict?.files?.prefix(12).joined(separator: "\n") ?? "")
         }
     }
@@ -104,7 +104,7 @@ struct SetupBanner: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     if status == "running" { ProgressView().controlSize(.small) } else {
-                        Image(systemName: status == "failed" ? "exclamationmark.triangle.fill" : "lock.fill").foregroundStyle(.orange)
+                        Image(systemName: status == "failed" ? "exclamationmark.triangle.fill" : "lock.fill").accessibilityHidden(true).foregroundStyle(.caution)
                     }
                     Text(text(status)).fixedSize(horizontal: false, vertical: true)
                     Spacer()
@@ -143,7 +143,7 @@ struct QuotaBanner: View {
         if let notice = app.usage.notice(for: app.chat.options.provider) {
             HStack {
                 Label(notice.text, systemImage: "gauge.with.dots.needle.100percent")
-                    .foregroundStyle(notice.isUsedUp ? .red : .orange)
+                    .foregroundStyle(notice.isUsedUp ? .trouble : .caution)
                 Spacer()
                 Button("Dismiss") { app.usage.dismiss(notice) }.buttonStyle(.link)
             }
@@ -162,7 +162,7 @@ private struct CooldownRow: View {
 
     var body: some View {
         HStack {
-            Label("\(provider.label) was over its limit. sMind waits until \(until.formatted(date: .omitted, time: .shortened)).", systemImage: "hourglass").foregroundStyle(.orange)
+            Label("\(provider.label) was over its limit. sMind waits until \(until.formatted(date: .omitted, time: .shortened)).", systemImage: "hourglass").foregroundStyle(.caution)
             Spacer()
             Button("Try Again Now") { app.perform { try await app.usage.endCooldown(of: provider.id) } }.buttonStyle(.link)
                 .help("Ends the wait. Turns that were put off for it start again.")
@@ -178,7 +178,7 @@ struct Chip: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: symbol).foregroundStyle(color.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
+            Image(systemName: symbol).accessibilityHidden(true).foregroundStyle(color.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
             Text(text).lineLimit(1)
         }
         .modifier(ChipShape())

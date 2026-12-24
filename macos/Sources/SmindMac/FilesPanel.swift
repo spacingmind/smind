@@ -49,9 +49,9 @@ struct StatusMark: View {
     static func color(_ status: String?) -> Color {
         switch status {
         case nil: .primary
-        case "added": .green
-        case "deleted": .red
-        default: .orange
+        case "added": .fine
+        case "deleted": .trouble
+        default: .caution
         }
     }
 }
@@ -96,7 +96,7 @@ struct FilesPanel: View {
             .padding(.leading, indent)
         case .file:
             HStack(spacing: 5) {
-                Image(systemName: "doc").foregroundStyle(.tertiary)
+                Image(systemName: "doc").accessibilityHidden(true).foregroundStyle(.tertiary)
                 Text(row.name).lineLimit(1).truncationMode(.middle).foregroundStyle(StatusMark.color(row.status))
                 Spacer(minLength: 4)
                 if let status = row.status { StatusMark(status: status) }

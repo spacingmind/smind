@@ -121,7 +121,7 @@ struct NewTaskSheet: View {
             do { projects = try await app.sidebar.projects(on: host) } catch { remoteError = error.localizedDescription }
             if provider.isEmpty, let first = app.chat.options.provider ?? app.chat.options.providers.first { choose(first) }
         }
-        if let remoteError { Text(remoteError).foregroundStyle(.red) }
+        if let remoteError { Text(remoteError).foregroundStyle(.trouble) }
         Picker("Agent", selection: Binding(get: { provider }, set: { id in
             if let found = app.chat.options.provider(id) { choose(found) }
         })) {
@@ -216,7 +216,7 @@ struct NewTaskSheet: View {
                 Text("#\(item.number)").foregroundStyle(.secondary)
                 Text(item.title).lineLimit(1)
                 Spacer()
-                if item.fromFork == true { Text("fork").foregroundStyle(.orange) }
+                if item.fromFork == true { Text("fork").foregroundStyle(.caution) }
             } pick: { item in
                 picked.wrappedValue = item
                 if title.isEmpty { title = item.title }
@@ -325,7 +325,7 @@ struct SearchList<Item, ID: Hashable, Row: View>: View {
             .background(.background.secondary, in: .rect(cornerRadius: 6))
             .overlay {
                 if let error {
-                    Text(error).foregroundStyle(.red).padding()
+                    Text(error).foregroundStyle(.trouble).padding()
                 } else if isLoading, items.isEmpty {
                     ProgressView().controlSize(.small)
                 } else if items.isEmpty {

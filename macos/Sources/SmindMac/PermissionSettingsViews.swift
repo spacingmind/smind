@@ -68,7 +68,7 @@ struct PermissionsForm: View {
                         Text("Makes those that are gone.")
                     }
                 }
-                ForEach(missing, id: \.self) { Label("Still needed: \($0)", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                ForEach(missing, id: \.self) { Label("Still needed: \($0)", systemImage: "exclamationmark.triangle").foregroundStyle(.caution) }
                 ErrorText(doing.errors["again"])
             }
             Section {
@@ -263,7 +263,7 @@ struct GrantsPage: View {
             Text(grant.command).font(.code(.callout)).textSelection(.enabled).lineLimit(4)
             Text(app.sidebar.workspace(grant.workspaceId)?.title ?? grant.folder ?? "A project that is gone")
             Text(detail(grant))
-            if let problem = grant.problem { Text(problem).foregroundStyle(.orange) }
+            if let problem = grant.problem { Text(problem).foregroundStyle(.caution) }
         }
     }
 
@@ -293,7 +293,7 @@ struct RulesPage: View {
                         Button("Read Again") { source.reload() }
                     } label: {
                         if !file.valid {
-                            Label("The file has a mistake", systemImage: "xmark.octagon").foregroundStyle(.red)
+                            Label("The file has a mistake", systemImage: "xmark.octagon").foregroundStyle(.trouble)
                             if let error = file.error { Text(error).textSelection(.enabled) }
                         } else if !file.exists {
                             Text("There is no file yet")

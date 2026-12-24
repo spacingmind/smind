@@ -56,7 +56,7 @@ struct PluginListView: View {
                         LabeledContent { PluginPills(plugin: plugin, areOn: list.globalEnabled) } label: {
                             Text(plugin.name)
                             Text("\(plugin.id), version \(plugin.version)")
-                            if let error = plugin.lastError, !error.isEmpty { Text(error).foregroundStyle(.red).lineLimit(2) }
+                            if let error = plugin.lastError, !error.isEmpty { Text(error).foregroundStyle(.trouble).lineLimit(2) }
                         }
                     }
                 }
@@ -111,7 +111,7 @@ struct PluginPage: View {
             if let pending = plugin.pending {
                 Section("Version \(pending.consent.version) Waits for Your Word") { ChangeRows(changes: consent.changes(to: pending.consent)) }
             }
-            if let error = plugin.lastError, !error.isEmpty { Section("Last Error") { Text(error).foregroundStyle(.red).textSelection(.enabled) } }
+            if let error = plugin.lastError, !error.isEmpty { Section("Last Error") { Text(error).foregroundStyle(.trouble).textSelection(.enabled) } }
             Section(plugin.active ? "What It Does" : "What It Would Do") { ConsentRows(consent: consent) }
             if let conflicts = plugin.conflicts, !conflicts.isEmpty {
                 Section("Left Out") { ForEach(Array(conflicts.enumerated()), id: \.offset) { _, one in LabeledContent("\(one.kind) \(one.name)", value: one.reason) } }
@@ -138,14 +138,14 @@ private struct ConsentRows: View {
 
     var body: some View {
         if consent.dataOnly { Label("It runs nothing. It only adds tool servers, skills or profiles.", systemImage: "checkmark.shield") } else {
-            Label("It runs programs as you, with your files and your logins.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            Label("It runs programs as you, with your files and your logins.", systemImage: "exclamationmark.triangle").foregroundStyle(.caution)
         }
-        if let warning = consent.linkWarning, !warning.isEmpty { Label(warning.prefix(1).uppercased() + warning.dropFirst(), systemImage: "link").foregroundStyle(.orange) }
+        if let warning = consent.linkWarning, !warning.isEmpty { Label(warning.prefix(1).uppercased() + warning.dropFirst(), systemImage: "link").foregroundStyle(.caution) }
         ForEach(consent.rows, id: \.title) { row in
             LabeledContent(row.title) { Text(row.lines.joined(separator: "\n")).textSelection(.enabled).multilineTextAlignment(.trailing) }
         }
         ForEach((consent.profiles ?? []).filter(\.isRisky), id: \.name) { profile in
-            Label("\(profile.name): \((profile.escalations ?? []).joined(separator: "; "))", systemImage: "exclamationmark.shield").foregroundStyle(.orange)
+            Label("\(profile.name): \((profile.escalations ?? []).joined(separator: "; "))", systemImage: "exclamationmark.shield").foregroundStyle(.caution)
         }
     }
 }

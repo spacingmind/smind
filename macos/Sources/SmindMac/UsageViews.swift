@@ -63,7 +63,7 @@ struct UsageSummary: View {
 
 @MainActor
 private enum UsageColor {
-    static func of(_ used: Double) -> Color { used >= 90 ? .red : used >= 75 ? .orange : Look.accent }
+    static func of(_ used: Double) -> Color { used >= 90 ? .trouble : used >= 75 ? .caution : Look.accent }
 }
 
 struct PlanUsageView: View {
@@ -119,7 +119,7 @@ private struct AccountCard: View {
             }
             if let error = error ?? account.problem { ErrorText(error) }
             if let until = account.rests() {
-                Label("Over its limit until \(until.formatted(date: .omitted, time: .shortened))" + (account.cooldown?.value?.model.nonEmpty.map { " for \($0.prefix(60))" } ?? ""), systemImage: "hourglass").foregroundStyle(.orange)
+                Label("Over its limit until \(until.formatted(date: .omitted, time: .shortened))" + (account.cooldown?.value?.model.nonEmpty.map { " for \($0.prefix(60))" } ?? ""), systemImage: "hourglass").foregroundStyle(.caution)
             }
             ForEach(account.report?.windows ?? [], id: \.id) { window($0) }
             ForEach(Array((account.report?.balances ?? []).compactMap(\.value).enumerated()), id: \.offset) { LabeledContent($0.element.label, value: $0.element.text) }
@@ -138,13 +138,13 @@ private struct AccountCard: View {
                     Text("\(Int(showsRemaining ? 100 - used : used))% \(showsRemaining ? "left" : "used")").monospacedDigit()
                     Button(isPinned ? "Unpin from the Sidebar" : "Pin to the Sidebar", systemImage: isPinned ? "pin.fill" : "pin") { app.usage.togglePin(window, of: account) }
                         .labelStyle(.iconOnly).buttonStyle(.borderless)
-                } else if window.status == "rejected" { Text("Limit reached").foregroundStyle(.red) } else { Text("Allowed").foregroundStyle(.secondary) }
+                } else if window.status == "rejected" { Text("Limit reached").foregroundStyle(.trouble) } else { Text("Allowed").foregroundStyle(.secondary) }
             }
             if let used = window.used { ProgressView(value: min(max(showsRemaining ? 100 - used : used, 0), 100), total: 100).tint(UsageColor.of(used)) }
             HStack {
                 if let resets = window.resets { Text("Resets \(resets, format: .relative(presentation: .named))").help(resets.formatted(date: .abbreviated, time: .shortened)) }
                 if let pace = account.pace(of: window) {
-                    Text(pace.text).foregroundStyle(pace.verdict == .onTrack ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                    Text(pace.text).foregroundStyle(pace.verdict == .onTrack ? AnyShapeStyle(.secondary) : AnyShapeStyle(.caution))
                         .help("An estimate from the numbers read \(pace.sampled.formatted(.relative(presentation: .named))): about \(Int(pace.projected))% by the reset")
                 }
             }
@@ -259,7 +259,7 @@ private struct UsageHistoryView: View {
                     Chart(bars) { BarMark(x: .value("Day", $0.day, unit: .day), y: .value("Tokens", $0.value)).foregroundStyle(by: .value("Kind", $0.kind)) }
                         .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.weekday(.abbreviated).day()) } }
                         .frame(height: 200)
-                    if days.contains(where: { $0.rows == nil }) { Text("Some days could not be read.").font(.ui(.caption)).foregroundStyle(.orange) }
+                    if days.contains(where: { $0.rows == nil }) { Text("Some days could not be read.").font(.ui(.caption)).foregroundStyle(.caution) }
                 }
                 Text("Recent chats").font(.ui(.headline))
                 if recent.isEmpty { Text("None in this time.").foregroundStyle(.secondary) }

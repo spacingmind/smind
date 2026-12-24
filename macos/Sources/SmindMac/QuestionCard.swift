@@ -66,7 +66,7 @@ struct QuestionCard: View {
             : (isChosen ? "largecircle.fill.circle" : "circle")
         return Button { form.toggle(option.id, in: question) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Image(systemName: symbol).foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                Image(systemName: symbol).accessibilityHidden(true).foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: option.label)
                     if let description = option.description {

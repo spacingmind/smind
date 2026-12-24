@@ -51,7 +51,7 @@ struct ConnectionBanner: View {
 
     private func bar(_ symbol: String, _ text: String, @ViewBuilder _ buttons: () -> some View) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: symbol).foregroundStyle(.orange)
+            Image(systemName: symbol).accessibilityHidden(true).foregroundStyle(.caution)
             Text(text).lineLimit(4).textSelection(.enabled)
             Spacer(minLength: 8)
             buttons()
@@ -91,8 +91,8 @@ private struct PasswordBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "lock.fill").foregroundStyle(.orange)
-            Text(error ?? wrong ?? "\(name) wants its password.").foregroundStyle(error ?? wrong == nil ? Color.primary : .red)
+            Image(systemName: "lock.fill").accessibilityHidden(true).foregroundStyle(.caution)
+            Text(error ?? wrong ?? "\(name) wants its password.").foregroundStyle(error ?? wrong == nil ? Color.primary : .trouble)
             Spacer(minLength: 8)
             SecureField("Password", text: $password).textFieldStyle(.roundedBorder).frame(width: 200).onSubmit(logIn)
             Button("Log In", action: logIn).disabled(password.isEmpty || isBusy)
@@ -183,7 +183,7 @@ struct EndingTurns: View {
         }
     }
 
-    private func warning(_ text: String) -> some View { Label(text, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+    private func warning(_ text: String) -> some View { Label(text, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.caution) }
 }
 
 /// Shown wherever the user can install the daemon of such a build.
@@ -193,7 +193,7 @@ struct UnreleasedWarning: View {
             "This is a build from a branch and not a release. Its daemon may change your sMind database so that the released sMind app can no longer open it. Make a copy of the .smind folder first if you use that app too.",
             systemImage: "exclamationmark.triangle.fill"
         )
-        .foregroundStyle(.orange)
+        .foregroundStyle(.caution)
         .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -213,7 +213,7 @@ struct DaemonSettings: View {
                 if let version = status?.version { LabeledContent("Version", value: version.text) }
                 LabeledContent("Looked after by", value: owner(status))
                 if case .untouchable(let why) = status?.owner { Text(why).foregroundStyle(.secondary) }
-                if let obstacle = status?.obstacle { Text(obstacle).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+                if let obstacle = status?.obstacle { Text(obstacle).foregroundStyle(.caution).fixedSize(horizontal: false, vertical: true) }
                 if let error = daemon.error { ErrorText(error) }
                 HStack {
                     if let status {

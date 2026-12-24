@@ -12,7 +12,7 @@ struct ComposerView: View {
             if let error = chat.error {
                 HStack(alignment: .firstTextBaseline) {
                     Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.trouble)
                         .textSelection(.enabled)
                     Spacer()
                     Button("Dismiss") { chat.dismissError() }

@@ -19,6 +19,8 @@ struct RunView: View {
                     .padding(.vertical, 8)
                     .background(.tint.opacity(0.14), in: .rect(cornerRadius: 12))
                     .frame(maxWidth: .infinity, alignment: .trailing)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Your message")
             }
             if !run.attachments.isEmpty {
                 SentAttachments(chat: app.chat, run: run)
@@ -43,6 +45,8 @@ struct RunView: View {
             footer
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Turn")
         .contentShape(.rect)
         .onHover { isHovered = $0 }
         // Beside its text, which has the system's menu.
@@ -116,9 +120,9 @@ private struct PlanRow: View {
                     Text(entry.text).strikethrough(entry.status == "completed")
                 } icon: {
                     switch entry.status {
-                    case "completed": Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    case "in_progress": Image(systemName: "circle.dotted").foregroundStyle(.tint)
-                    default: Image(systemName: "circle").foregroundStyle(.secondary)
+                    case "completed": Image(systemName: "checkmark.circle.fill").accessibilityLabel("Done").foregroundStyle(.fine)
+                    case "in_progress": Image(systemName: "circle.dotted").accessibilityLabel("Now").foregroundStyle(.tint)
+                    default: Image(systemName: "circle").accessibilityLabel("Later").foregroundStyle(.secondary)
                     }
                 }
             }

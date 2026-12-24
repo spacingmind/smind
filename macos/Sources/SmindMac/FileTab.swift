@@ -82,7 +82,7 @@ struct FileTab: View {
 
     private func notice(_ text: String, @ViewBuilder _ buttons: () -> some View) -> some View {
         HStack {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.triangle.fill").accessibilityHidden(true).foregroundStyle(.caution)
             Text(text).fixedSize(horizontal: false, vertical: true)
             Spacer()
             buttons()
@@ -104,9 +104,9 @@ private struct ImagePage: View {
         let pixels = image.representations.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) }.max { $0.width < $1.width } ?? image.size
         VStack(spacing: 0) {
             if isFullSize {
-                ScrollView([.horizontal, .vertical]) { Image(nsImage: image) }
+                ScrollView([.horizontal, .vertical]) { Image(nsImage: image).accessibilityLabel("Picture") }
             } else {
-                Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: image.size.width, maxHeight: image.size.height).padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+                Image(nsImage: image).resizable().scaledToFit().accessibilityLabel("Picture").frame(maxWidth: image.size.width, maxHeight: image.size.height).padding().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack {
                 Text("\(Int(pixels.width)) × \(Int(pixels.height)), \(size.formatted(.byteCount(style: .file)))").foregroundStyle(.secondary)

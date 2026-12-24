@@ -16,7 +16,7 @@ struct RunFooter: View {
             HStack(spacing: 10) {
                 if let sentence = outcome.sentence {
                     Label(sentence, systemImage: outcome.tone == .neutral ? "stop.circle" : "exclamationmark.triangle")
-                        .foregroundStyle(outcome.tone == .danger ? AnyShapeStyle(.red) : outcome.tone == .warning ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(outcome.tone == .danger ? AnyShapeStyle(.trouble) : outcome.tone == .warning ? AnyShapeStyle(.caution) : AnyShapeStyle(.secondary))
                 }
                 if isLast, let way = outcome.way {
                     Button(way == .goOn ? "Continue" : "Retry") {
@@ -98,7 +98,7 @@ struct FailureBox: View {
         let known = run.summary.failureText
         let raw = run.error ?? ""
         VStack(alignment: .leading, spacing: 6) {
-            Text(known?.message ?? raw).foregroundStyle(.red).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Text(known?.message ?? raw).foregroundStyle(.trouble).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             if let hint = known?.hint { Text(hint).foregroundStyle(.secondary) }
             if known != nil, !raw.isEmpty {
                 DisclosureGroup("Details", isExpanded: $isOpen) { CodeBlock(text: raw).padding(.top, 4) }.foregroundStyle(.secondary)
@@ -133,7 +133,7 @@ struct EfficiencyButton: View {
                             }
                             if found.historyPruned == true { Text("Parts of this turn's record were removed.").foregroundStyle(.secondary) }
                         }
-                    } else if let error { Text(error).foregroundStyle(.red) } else { ProgressView().controlSize(.small) }
+                    } else if let error { Text(error).foregroundStyle(.trouble) } else { ProgressView().controlSize(.small) }
                 }
                 .font(.content(.callout))
                 .padding()

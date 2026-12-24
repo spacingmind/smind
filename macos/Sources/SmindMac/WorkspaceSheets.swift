@@ -63,7 +63,7 @@ struct DeleteSpaceSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 if !tasks.isEmpty {
                     Label("Its tasks are deleted with it: " + tasks.prefix(8).map(\.title).joined(separator: ", ") + (tasks.count > 8 ? " and \(tasks.count - 8) more" : ""), systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.caution)
                 }
                 if let archived, archived > 0 { Text(archived == 1 ? "One archived task goes too." : "\(archived) archived tasks go too.") }
                 if let error { ErrorText(error) }
@@ -112,7 +112,7 @@ struct WorkspaceSettingsSheet: View {
             return true
         } content: {
             if saved != nil { fields } else if let error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(.trouble)
             } else {
                 ProgressView().frame(maxWidth: .infinity)
             }
@@ -197,8 +197,8 @@ struct ReadinessSheet: View {
 
     @ViewBuilder private func symbol(_ status: String) -> some View {
         switch status {
-        case "pass": Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Fine")
-        case "warn": Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Warning")
+        case "pass": Image(systemName: "checkmark.circle.fill").foregroundStyle(.fine).accessibilityLabel("Fine")
+        case "warn": Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.caution).accessibilityLabel("Warning")
         default: Image(systemName: "info.circle").foregroundStyle(.secondary).accessibilityLabel("Note")
         }
     }

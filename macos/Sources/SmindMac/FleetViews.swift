@@ -84,7 +84,7 @@ struct FleetList: View {
                 Text(host.alias).font(.ui(.headline))
                 if let label = host.label, !label.isEmpty { Text(label) }
             }
-            if let trouble = host.linkTrouble { Label(trouble, systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled) }
+            if let trouble = host.linkTrouble { Label(trouble, systemImage: "exclamationmark.triangle").foregroundStyle(.trouble).textSelection(.enabled) }
             if host.pendingApproval { LabeledContent("Compare the code on both computers, then say yes or no.") { Button("Compare…") { sheet = .approve(host) } } } else if host.isPending, let code = host.code {
                 LabeledContent {
                     Text(code).font(.code(.title3)).textSelection(.enabled)
@@ -207,7 +207,7 @@ private struct FleetAddSheet: View {
             } else {
                 TextField("Invite", text: $invite, prompt: Text("smind-host://…"), axis: .vertical).lineLimit(2...4)
                 TextField("Name, if you like", text: $alias)
-                if let problem { Text(problem).foregroundStyle(.orange) }
+                if let problem { Text(problem).foregroundStyle(.caution) }
                 SecureField("Password of the other daemon", text: $password)
                 Toggle(isOn: $allowsCleartext) {
                     Text("Allow a link without encryption")
@@ -275,7 +275,7 @@ struct FleetAccessSheet: View {
             }
             .formStyle(.grouped)
             .frame(height: isApproval ? 270 : 360)
-            if let problem = grant.problem { Text(problem).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+            if let problem = grant.problem { Text(problem).foregroundStyle(.caution).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
@@ -305,7 +305,7 @@ private struct FleetLabelSheet: View {
                 }
             }
             Button("Add a Label") { labels.rows.append(.init()) }.disabled(labels.rows.count >= FleetLabels.most)
-            if let problem = labels.problem { Text(problem).foregroundStyle(.orange) }
+            if let problem = labels.problem { Text(problem).foregroundStyle(.caution) }
         }
     }
 }

@@ -116,7 +116,7 @@ struct ToolServerEditor: View {
             }
             .formStyle(.grouped)
             .frame(width: 520, height: 380)
-            if let problem = draft.problem, !draft.name.isEmpty { Text(problem).foregroundStyle(.orange) }
+            if let problem = draft.problem, !draft.name.isEmpty { Text(problem).foregroundStyle(.caution) }
         }
     }
 

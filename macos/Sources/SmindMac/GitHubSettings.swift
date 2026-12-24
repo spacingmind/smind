@@ -25,7 +25,7 @@ struct GitHubForm: View {
         Form {
             Section {
                 if !access.cli.installed {
-                    Label("The GitHub program `gh` is not installed on the daemon's computer. Install it there first.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Label("The GitHub program `gh` is not installed on the daemon's computer. Install it there first.", systemImage: "exclamationmark.triangle").foregroundStyle(.caution)
                 }
                 ForEach(access.signedIn) { host in
                     LabeledContent {
@@ -43,7 +43,7 @@ struct GitHubForm: View {
             if access.cli.installed {
                 Section {
                     if !canType {
-                        Text("Others could read what this connection carries, so no token goes over it. Connect over SSH, the relay or TLS.").foregroundStyle(.orange)
+                        Text("Others could read what this connection carries, so no token goes over it. Connect over SSH, the relay or TLS.").foregroundStyle(.caution)
                     }
                     SecureField("Token", text: $token)
                     TextField("Host", text: $host, prompt: Text("github.com"))

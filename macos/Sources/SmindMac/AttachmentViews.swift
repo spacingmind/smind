@@ -128,7 +128,7 @@ struct SentAttachments: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if let error { Text(error).font(.ui(.callout)).foregroundStyle(.red) }
+            if let error { Text(error).font(.ui(.callout)).foregroundStyle(.trouble) }
         }
         .quickLookPreview($preview)
     }
@@ -162,7 +162,7 @@ private struct SentImage: View {
     var body: some View {
         Group {
             if let image {
-                Image(nsImage: image).resizable().scaledToFill()
+                Image(nsImage: image).resizable().scaledToFill().accessibilityLabel(item.label)
             } else if hasFailed {
                 Label(item.label, systemImage: "photo.badge.exclamationmark").foregroundStyle(.secondary)
             } else {

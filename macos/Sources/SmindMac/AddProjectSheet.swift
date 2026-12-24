@@ -127,7 +127,7 @@ struct AddProjectSheet: View {
             }
             .font(.ui(.callout))
         case .failed(let error):
-            Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.trouble).fixedSize(horizontal: false, vertical: true)
         case .done, nil: EmptyView()
         }
     }
@@ -143,7 +143,7 @@ struct AddProjectSheet: View {
             SearchList(prompt: "Search GitHub repositories", id: \ForgeRepo.fullName, key: 0) {
                 try await app.projects.repos(matching: $0)
             } row: { repo in
-                Image(systemName: repo.private == true ? "lock" : "book.closed").foregroundStyle(.secondary)
+                Image(systemName: repo.private == true ? "lock" : "book.closed").accessibilityLabel(repo.private == true ? "Private" : "Public").foregroundStyle(.secondary)
                 VStack(alignment: .leading) {
                     Text(repo.fullName)
                     if let text = repo.description, !text.isEmpty { Text(text).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1) }

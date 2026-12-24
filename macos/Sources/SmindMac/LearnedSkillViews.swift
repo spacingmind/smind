@@ -158,7 +158,7 @@ private struct BudgetRows: View {
             .tint(budget.isTight ? .orange : nil)
         } label: {
             Text("Used in the last \(budget.windowHours) hours")
-            if budget.isUsedUp { Text("Learning waits until the use drops. Nothing is lost.").foregroundStyle(.orange) }
+            if budget.isUsedUp { Text("Learning waits until the use drops. Nothing is lost.").foregroundStyle(.caution) }
             if let count = budget.unreportedRuns, count > 0 { Text(count == 1 ? "One run did not say what it used, so that is a guess." : "\(count) runs did not say what they used, so that is a guess.") }
         }
     }
@@ -228,13 +228,13 @@ struct ProposalPage: View {
                     if let note = proposal.note, !note.isEmpty { Text("Note: \(note)") }
                     Text("Proposed \(proposal.createdAt.formatted(.relative(presentation: .named)))")
                 }
-                if proposal.malformed == true { Label("It cannot be read, so it cannot be approved. Reject it to clear it.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                if proposal.malformed == true { Label("It cannot be read, so it cannot be approved. Reject it to clear it.", systemImage: "exclamationmark.triangle").foregroundStyle(.caution) }
                 if let duplicate = proposal.duplicate {
                     Label(detail.merge == nil ? "\(duplicate). That one is yours or a plugin's, and is never changed. This can still be a skill of its own." : "\(duplicate). Merge this into it to keep one, or keep both.", systemImage: "doc.on.doc")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.caution)
                 }
                 if !troubles.isEmpty {
-                    Label(troubles.joined(separator: " ") + " Reject it. It can be proposed again.", systemImage: "clock.arrow.circlepath").foregroundStyle(.orange)
+                    Label(troubles.joined(separator: " ") + " Reject it. It can be proposed again.", systemImage: "clock.arrow.circlepath").foregroundStyle(.caution)
                 }
                 if proposal.isPending {
                     HStack {
@@ -324,7 +324,7 @@ struct ProposalSheet: View {
                 LongField(title: "Instructions", help: "\(SkillText.lines(text)) of \(SkillText.mostLines) lines", text: $text, height: 160)
                 DisclosureGroup("What was proposed") { ScrollView { SkillBody(text: detail.proposal.items?.first?.body ?? "") }.frame(height: 110) }
             }
-            if let problem { Text(problem).foregroundStyle(.orange) }
+            if let problem { Text(problem).foregroundStyle(.caution) }
         }
     }
 }
@@ -365,8 +365,8 @@ struct ProbeSection: View {
                     ForEach(contrast.metrics ?? []) { metric in
                         LabeledContent(metric.title) {
                             Text("\(metric.text(metric.a)) without, \(metric.text(metric.b)) with: \(metric.change)" + (metric.noise.map { ", chance ±\(metric.text($0))" } ?? ""))
-                                .foregroundStyle(metric.worse ? .orange : .secondary)
-                            if metric.worse { Text("Worse").foregroundStyle(.orange) }
+                                .foregroundStyle(metric.worse ? .caution : .secondary)
+                            if metric.worse { Text("Worse").foregroundStyle(.caution) }
                         }
                     }
                 }
@@ -528,7 +528,7 @@ struct SkillExportSheet: View {
                 .onChange(of: target) { (result, replaces) = (nil, false) }
             if let result {
                 if result.isRefused {
-                    Text("Another SKILL.md is there and was left alone: \((result.skipped ?? []).joined(separator: ", "))").foregroundStyle(.orange).textSelection(.enabled)
+                    Text("Another SKILL.md is there and was left alone: \((result.skipped ?? []).joined(separator: ", "))").foregroundStyle(.caution).textSelection(.enabled)
                     Toggle("Replace it", isOn: $replaces)
                 } else {
                     Text(result.files?.isEmpty != false ? "It was there already, as it is now." : "Written to \(result.dir)").textSelection(.enabled)

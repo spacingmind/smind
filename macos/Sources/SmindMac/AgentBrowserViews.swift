@@ -105,7 +105,7 @@ struct AgentBrowserForm: View {
     }
 
     private func problem(_ text: String) -> some View {
-        Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).textSelection(.enabled)
+        Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(.caution).textSelection(.enabled)
     }
 
     private func add() {
@@ -134,7 +134,7 @@ struct BrowserIndicator: View {
         Group {
             if let live, live.sessionLive {
                 HStack(spacing: 8) {
-                    Image(systemName: "globe").foregroundStyle(.orange)
+                    Image(systemName: "globe").accessibilityHidden(true).foregroundStyle(.caution)
                     Text(live.taskId == task.id || live.taskId == nil ? "An agent uses the browser" : "An agent of “\(live.taskId.flatMap { app.sidebar.task($0)?.title } ?? "another task")” uses the browser")
                     if let page = live.currentURL, !page.isEmpty { Text(page).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(page) }
                     Spacer(minLength: 0)

@@ -34,7 +34,7 @@ struct SaveRow: View {
     var body: some View {
         if isChanged {
             HStack {
-                if let problem { Text(problem).foregroundStyle(.orange) } else { Text("Not saved yet").foregroundStyle(.secondary) }
+                if let problem { Text(problem).foregroundStyle(.caution) } else { Text("Not saved yet").foregroundStyle(.secondary) }
                 if doing.isBusy { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("Revert", action: revert).disabled(doing.isBusy)
@@ -116,7 +116,7 @@ private struct NewMemory: View {
             HStack {
                 Picker("Kind", selection: $kind) { ForEach(MemoryEntry.Kind.known, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
                 Spacer()
-                if text.utf8.count > AgentMemory.longest { Text("\(text.utf8.count) of \(AgentMemory.longest) bytes").foregroundStyle(.orange) }
+                if text.utf8.count > AgentMemory.longest { Text("\(text.utf8.count) of \(AgentMemory.longest) bytes").foregroundStyle(.caution) }
                 Button("Add") {
                     Task {
                         if await doing.run("add", { try await AgentMemory(source.client).add(kind, text, in: project) }) {

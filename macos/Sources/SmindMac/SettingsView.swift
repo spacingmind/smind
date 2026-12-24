@@ -39,7 +39,7 @@ struct GeneralPreferences: View {
                     Text("Links that start with smind://")
                     Text(linkApp.map { "They open a task in \($0)." } ?? "They open a task.")
                 }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.trouble) }
             }
             WorkPreferences()
             ScratchSettings()

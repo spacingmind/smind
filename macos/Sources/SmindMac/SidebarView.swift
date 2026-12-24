@@ -163,7 +163,7 @@ private struct ActivityMark: View {
         switch activity {
         case .idle: if isUnread { Circle().fill(.tint).frame(width: 7, height: 7).accessibilityLabel("Unread") }
         case .running: ProgressView().controlSize(.mini).accessibilityLabel("Running")
-        case .needsYou: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange).accessibilityLabel("Needs your answer")
+        case .needsYou: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.caution).accessibilityLabel("Needs your answer")
         }
     }
 }
@@ -286,11 +286,11 @@ private struct GitMarks: View {
     var body: some View {
         HStack(spacing: 4) {
             if git.conflict?.state == "conflicts" {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).accessibilityLabel("Conflicts")
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.trouble).accessibilityLabel("Conflicts")
             }
             if let pr = git.pr {
                 Image(systemName: "arrow.triangle.pull")
-                    .foregroundStyle(pr.state == "merged" ? .purple : pr.state == "open" ? .green : .secondary)
+                    .foregroundStyle(pr.state == "merged" ? .purple : pr.state == "open" ? .fine : .secondary)
                     .accessibilityLabel("Pull request \(pr.number), \(pr.state)")
             } else if let mark = git.marks.first {
                 Text(mark).font(.ui(.caption2)).monospacedDigit().foregroundStyle(.secondary)

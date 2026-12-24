@@ -11,7 +11,7 @@ struct AskCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: symbol)
                 .font(.ui(.headline))
-                .foregroundStyle(.orange)
+                .foregroundStyle(.caution)
             content
         }
         .padding(14)
@@ -49,7 +49,7 @@ struct AnswerError: View {
     var body: some View {
         if let text {
             Text(text)
-                .foregroundStyle(.red)
+                .foregroundStyle(.trouble)
                 .font(.ui(.callout))
                 .textSelection(.enabled)
         }

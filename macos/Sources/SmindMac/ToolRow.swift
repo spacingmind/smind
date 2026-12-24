@@ -50,7 +50,7 @@ private struct PlainToolRow: View {
                 }
             }
             if call.status == "failure", let line = call.output.textLines.last(where: { !$0.allSatisfy(\.isWhitespace) }) {
-                Text(String(line)).font(.ui(.callout)).foregroundStyle(.red).lineLimit(2).padding(.leading, 44).help(call.output)
+                Text(String(line)).font(.ui(.callout)).foregroundStyle(.trouble).lineLimit(2).padding(.leading, 44).help(call.output)
             }
         }
         .font(.ui(.callout))
@@ -85,7 +85,7 @@ struct ToolGroupRow: View {
             HStack(spacing: 6) {
                 ToolStatus(status: calls.contains { $0.status == "running" } ? "running" : failed > 0 ? "failure" : "success")
                 Text("\(calls.count) tool calls")
-                if failed > 0 { Text("\(failed) failed").foregroundStyle(.red) }
+                if failed > 0 { Text("\(failed) failed").foregroundStyle(.trouble) }
                 Text(summary(of: calls)).foregroundStyle(.secondary).lineLimit(1)
             }
             .font(.ui(.callout))
@@ -110,8 +110,8 @@ private struct ToolStatus: View {
     var body: some View {
         Group {
             switch status {
-            case "success": Image(systemName: "checkmark").foregroundStyle(.green).accessibilityLabel("Done")
-            case "failure": Image(systemName: "xmark").foregroundStyle(.red).accessibilityLabel("Failed")
+            case "success": Image(systemName: "checkmark").foregroundStyle(.fine).accessibilityLabel("Done")
+            case "failure": Image(systemName: "xmark").foregroundStyle(.trouble).accessibilityLabel("Failed")
             default: ProgressView().controlSize(.mini).accessibilityLabel("Running")
             }
         }

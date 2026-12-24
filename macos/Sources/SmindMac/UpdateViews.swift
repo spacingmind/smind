@@ -130,7 +130,7 @@ struct AppUpdateSheet: View {
         case .failed(let why, _): ErrorText(why)
         }
         if !AppUpdater.isRelease, case .available = updater.state {
-            Label("This build is from a branch. The release may lack what is in it.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            Label("This build is from a branch. The release may lack what is in it.", systemImage: "exclamationmark.triangle").foregroundStyle(.caution)
         }
     }
 

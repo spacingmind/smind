@@ -33,7 +33,7 @@ struct WorkRail: View {
                         Button { isOpen.toggle() } label: { Chip(symbol: "list.bullet.indent", text: "Sub-tasks: \(summary)") }
                             .popover(isPresented: $isOpen, arrowEdge: .top) { ChildList { isOpen = false } }
                     }
-                    if let trouble = node.trouble(at: .now) { Chip(symbol: "hourglass", text: trouble, color: .orange) }
+                    if let trouble = node.trouble(at: .now) { Chip(symbol: "hourglass", text: trouble, color: .caution) }
                     if let used = node.usage.subtree.text {
                         Chip(symbol: "sum", text: "Task \(used)").help("This task and all below it" + (node.usage.own.text.map { ". This one alone: \($0)" } ?? ""))
                     }
@@ -52,7 +52,7 @@ struct WorkRail: View {
             Circle().fill(child.tone.color).frame(width: 7, height: 7)
             Text(child.name).lineLimit(1).frame(maxWidth: 180).fixedSize(horizontal: true, vertical: false)
             if let host = child.host { Text(host).foregroundStyle(.secondary) }
-            if child.trouble(at: .now) != nil { Image(systemName: "hourglass").foregroundStyle(.orange) }
+            if child.trouble(at: .now) != nil { Image(systemName: "hourglass").foregroundStyle(.caution) }
         }
         .modifier(ChipShape())
         .help(child.trouble(at: .now) ?? child.state)
@@ -118,7 +118,7 @@ struct ChildUpdateView: View {
             Label("News from sub-tasks", systemImage: "arrow.turn.right.up")
             if update.blocks.isEmpty { Text(AttributedString(prompt).marking(sought)) }
             ForEach(Array(update.blocks.enumerated()), id: \.offset) { _, block in
-                Text(AttributedString(block.line).marking(sought)).foregroundStyle(block.isTrouble ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                Text(AttributedString(block.line).marking(sought)).foregroundStyle(block.isTrouble ? AnyShapeStyle(.caution) : AnyShapeStyle(.secondary))
                 if let response = block.response {
                     DisclosureGroup("What it said") { Text(AttributedString(response).marking(sought)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4) }
                 }

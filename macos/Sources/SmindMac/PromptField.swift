@@ -263,12 +263,13 @@ struct CompletionList: View {
                         .onChange(of: completer.active) {
                             if completer.rows.indices.contains(completer.active) { scroll.scrollTo(completer.rows[completer.active].id) }
                         }
+                        .announces(completer.rows.indices.contains(completer.active) ? completer.rows[completer.active].id : nil)
                     }
                 }
                 if completer.isRunning {
                     Label("Asking the plugin…", systemImage: "puzzlepiece").foregroundStyle(.secondary).padding(8)
                 } else if let error = completer.error {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).padding(8)
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.trouble).padding(8)
                 }
             }
             .font(.ui(.callout))
@@ -288,7 +289,7 @@ private struct CompletionRow: View {
             case .file(let path):
                 let trimmed = path.hasSuffix("/") ? String(path.dropLast()) : path
                 let name = (trimmed as NSString).lastPathComponent
-                Image(systemName: path.hasSuffix("/") ? "folder" : "doc").foregroundStyle(.secondary)
+                Image(systemName: path.hasSuffix("/") ? "folder" : "doc").accessibilityHidden(true).foregroundStyle(.secondary)
                 Text(name).lineLimit(1).layoutPriority(1)
                 Text((trimmed as NSString).deletingLastPathComponent)
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)

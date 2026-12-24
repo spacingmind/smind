@@ -12,7 +12,7 @@ struct GitBar: View {
     var body: some View {
         if let git = app.git.byTask[task.id], let branch = git.branch {
             HStack(spacing: 8) {
-                Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary)
+                Image(systemName: "arrow.triangle.branch").accessibilityHidden(true).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(branch.name).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Text(standing(git)).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
@@ -41,7 +41,7 @@ struct GitBar: View {
             .padding(.vertical, 7)
             if git.hasConflicts {
                 HStack {
-                    Label("Conflicts with \(git.baseName)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Label("Conflicts with \(git.baseName)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.caution)
                         .help(git.conflict?.files?.prefix(12).joined(separator: "\n") ?? "")
                     Spacer()
                     Button("Update…") { app.sheet = .update(task) }.disabled(git.actions?["updateFromBase"]?.enabled != true)
@@ -129,7 +129,7 @@ struct UpdateSheet: View {
                     Toggle("Rebase instead of merge", isOn: $rebases)
                     if rebases, git?.isPublished == true {
                         Label("The branch is already published. After a rebase it cannot be pushed as usual.", systemImage: "exclamationmark.triangle")
-                            .font(.ui(.callout)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                            .font(.ui(.callout)).foregroundStyle(.caution).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -212,7 +212,7 @@ struct CreatePRSheet: View {
             Text("New Pull Request").font(.ui(.headline))
             HStack {
                 Text(preview?.head.branch ?? git?.branch?.name ?? "").lineLimit(1).truncationMode(.middle)
-                Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                Image(systemName: "arrow.right").accessibilityLabel("into").foregroundStyle(.secondary)
                 BranchField(base: $base, workspaceID: task.workspaceID)
             }
             if let parent = git?.base?.parentBranch.nonEmpty {
@@ -220,7 +220,7 @@ struct CreatePRSheet: View {
                     .font(.ui(.callout)).foregroundStyle(.secondary)
             }
             ForEach(preview?.blockers ?? [], id: \.code) { blocker in
-                Label(blocker.reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                Label(blocker.reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.caution).fixedSize(horizontal: false, vertical: true)
             }
             TextField("Title", text: Binding(get: { title ?? preview?.defaults.title ?? "" }, set: { title = $0 })).textFieldStyle(.roundedBorder)
             TextEditor(text: Binding(get: { text ?? preview?.defaults.body ?? "" }, set: { text = $0 }))
@@ -288,7 +288,7 @@ struct CreatePRSheet: View {
 struct ErrorText: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.ui(.callout)).foregroundStyle(.red).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+    var body: some View { Text(text).font(.ui(.callout)).foregroundStyle(.trouble).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).announces(text) }
 }
 
 // MARK: - Pull request
@@ -341,8 +341,8 @@ struct PullRequestPanel: View {
             HStack(spacing: 8) {
                 Text("#\(pr.number)").foregroundStyle(.secondary)
                 Text(pr.state == "merged" ? "Merged" : pr.state == "closed" ? "Closed" : pr.draft ? "Draft" : "Open")
-                    .foregroundStyle(pr.state == "merged" ? .purple : pr.state == "closed" ? .red : .green)
-                if pr.mergeable == "conflicting" { Text("Conflicts").foregroundStyle(.orange) }
+                    .foregroundStyle(pr.state == "merged" ? .purple : pr.state == "closed" ? .trouble : .fine)
+                if pr.mergeable == "conflicting" { Text("Conflicts").foregroundStyle(.caution) }
                 Spacer()
                 if page.isLoading { ProgressView().controlSize(.mini) }
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await page.refresh() } }.labelStyle(.iconOnly).buttonStyle(.borderless)
@@ -390,8 +390,8 @@ struct PullRequestPanel: View {
             ForEach(Array((pr.reviews.items ?? []).enumerated()), id: \.offset) { _, review in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
-                        Image(systemName: review.state == "approved" ? "checkmark.circle.fill" : review.state == "changes_requested" ? "exclamationmark.bubble.fill" : "bubble.left")
-                            .foregroundStyle(review.state == "approved" ? .green : review.state == "changes_requested" ? .orange : .secondary)
+                        Image(systemName: review.state == "approved" ? "checkmark.circle.fill" : review.state == "changes_requested" ? "exclamationmark.bubble.fill" : "bubble.left").accessibilityHidden(true)
+                            .foregroundStyle(review.state == "approved" ? .fine : review.state == "changes_requested" ? .caution : .secondary)
                         Text(review.author).bold() + Text(" \(review.stateName)")
                     }
                     if !review.body.isEmpty { MarkdownView(source: review.body + (review.bodyTruncated ? " …" : "")) }
@@ -429,7 +429,8 @@ private struct CheckRow: View {
                     HStack(spacing: 7) {
                         if check.state == "pending" { ProgressView().controlSize(.mini) } else {
                             Image(systemName: check.state == "failure" ? "xmark.circle.fill" : check.state == "success" ? "checkmark.circle.fill" : "minus.circle")
-                                .foregroundStyle(check.state == "failure" ? .red : check.state == "success" ? .green : .secondary)
+                                .accessibilityLabel(["failure": "Failed", "success": "Passed"][check.state] ?? "Skipped")
+                                .foregroundStyle(check.state == "failure" ? .trouble : check.state == "success" ? .fine : .secondary)
                         }
                         Text(check.name).lineLimit(1).truncationMode(.middle)
                     }

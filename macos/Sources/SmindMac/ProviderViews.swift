@@ -271,12 +271,12 @@ struct ProviderPage: View {
                 if let kind = provider.endpointKind { LabeledContent("Endpoint", value: kind) }
                 if let vendor = provider.vendor, vendor != "generic" { LabeledContent("Vendor", value: vendor) }
                 if provider.thinking == "hidden" { LabeledContent("Thinking", value: "Cannot be turned off here") }
-                if provider.unverified == true { Label("This recipe was never tried with the real service.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                if provider.unverified == true { Label("This recipe was never tried with the real service.", systemImage: "exclamationmark.triangle").foregroundStyle(.caution) }
                 ForEach(provider.notes ?? [], id: \.self) { Text($0).foregroundStyle(.secondary) }
             } else {
                 ForEach((provider.envEffective ?? [:]).sorted { $0.key < $1.key }, id: \.key) { key, folder in
                     LabeledContent(key == "CODEX_HOME" ? "Codex home" : "Config folder") { Text(folder.path).textSelection(.enabled) }
-                    if !folder.exists { Text("This folder does not exist yet.").foregroundStyle(.orange) }
+                    if !folder.exists { Text("This folder does not exist yet.").foregroundStyle(.caution) }
                 }
             }
             LabeledContent {
@@ -320,8 +320,8 @@ private struct FolderSection: View {
                     Button("Save") { save(typed, own.key) }.disabled(typed.isEmpty || typed == saved || !ProviderSettings.isFolder(typed))
                 }
                 .disabled(doing.isBusy)
-                if !typed.isEmpty, !ProviderSettings.isFolder(typed) { Text("Enter a whole path, or one that starts with ~/").foregroundStyle(.orange) }
-                if !folder.exists { Text("This folder does not exist yet.").foregroundStyle(.orange) }
+                if !typed.isEmpty, !ProviderSettings.isFolder(typed) { Text("Enter a whole path, or one that starts with ~/").foregroundStyle(.caution) }
+                if !folder.exists { Text("This folder does not exist yet.").foregroundStyle(.caution) }
                 ErrorText(doing.errors["save"])
             } footer: {
                 Text("From the next run on. One that has started keeps its folder.").foregroundStyle(.secondary)
@@ -588,7 +588,7 @@ private struct RemoveSheet: View {
             Text("Its key, its usage history and its links to projects are gone from the daemon.").fixedSize(horizontal: false, vertical: true)
             if isLast { Text(users.contains { $0.credentialKind != "api-key" } ? "The next run uses the program's own sign-in." : "Runs on this provider then have no account.") }
             if running > 0 {
-                Label(isLast ? "\(running) running now will fail." : "\(running) running now go on with another account.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label(isLast ? "\(running) running now will fail." : "\(running) running now go on with another account.", systemImage: "exclamationmark.triangle").foregroundStyle(.caution)
             }
         }
         .task { running = (try? await ProviderSettings(source.client).running(on: Set(users.map(\.id)))) ?? 0 }
@@ -723,7 +723,7 @@ private struct RecipeSheet: View {
                 ForEach(recipe.notes ?? [], id: \.self) { Text($0).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 if recipe.unverified == true {
                     Label("Never tried with the real service" + (recipe.unverifiedAspects?.isEmpty == false ? ": " + (recipe.unverifiedAspects ?? []).joined(separator: ", ") : "") + ".", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(.caution).fixedSize(horizontal: false, vertical: true)
                 }
                 if let page = recipe.page { Link("Its documentation", destination: page) }
                 Form {

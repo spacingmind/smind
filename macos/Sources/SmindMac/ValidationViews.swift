@@ -54,7 +54,7 @@ struct ValidationCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Pill(text: validation.label, tone: validation.tone)
-                if validation.mergeReady == true { Text("Ready to merge").foregroundStyle(.green) } else {
+                if validation.mergeReady == true { Text("Ready to merge").foregroundStyle(.fine) } else {
                     Text("Not ready to merge" + (reason.map { ": \($0)" } ?? "")).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -64,7 +64,7 @@ struct ValidationCard: View {
             let about = ["Commit \(validation.commit)", validation.contractVersion.map { "contract version \($0)" }, validation.validatorProfile.nonEmpty].compactMap { $0 }
             Text(about.joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(.secondary)
             if validation.isBehind(head) {
-                Label(head.map { "The pull request is at \($0.prefix(7)) now" } ?? "The branch has moved on since", systemImage: "clock.arrow.circlepath").font(.ui(.caption)).foregroundStyle(.orange)
+                Label(head.map { "The pull request is at \($0.prefix(7)) now" } ?? "The branch has moved on since", systemImage: "clock.arrow.circlepath").font(.ui(.caption)).foregroundStyle(.caution)
             }
             if let when = validation.finishedAt ?? validation.createdAt {
                 Text("\(validation.finishedAt == nil ? "Started" : "Finished") \(when, format: .relative(presentation: .named))").font(.ui(.caption)).foregroundStyle(.secondary)

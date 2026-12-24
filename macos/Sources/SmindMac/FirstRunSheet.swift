@@ -48,13 +48,13 @@ struct FirstRunSheet: View {
     private func card(_ kind: Choice, _ symbol: String, _ title: String, _ text: String) -> some View {
         Button { choice = kind } label: {
             HStack(spacing: 12) {
-                Image(systemName: symbol).font(.ui(.title2)).frame(width: 32)
+                Image(systemName: symbol).accessibilityHidden(true).font(.ui(.title2)).frame(width: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).bold()
                     Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                 }
                 Spacer()
-                Image(systemName: choice == kind ? "checkmark.circle.fill" : "circle").foregroundStyle(choice == kind ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                Image(systemName: choice == kind ? "checkmark.circle.fill" : "circle").accessibilityHidden(true).foregroundStyle(choice == kind ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
             }
             .padding(12)
             .contentShape(.rect)
@@ -128,7 +128,7 @@ struct AgentChecklist: View {
                             Spacer()
                             switch checks[provider.id]?.state {
                             case nil: ProgressView().controlSize(.small)
-                            case .ready: Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                            case .ready: Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.fine)
                             case .notInstalled:
                                 Text("Not installed").foregroundStyle(.secondary)
                                 Link("Install Guide", destination: ProviderCheck.guide)

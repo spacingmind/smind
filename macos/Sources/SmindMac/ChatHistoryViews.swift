@@ -10,7 +10,7 @@ struct CompactionBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: "rectangle.compress.vertical")
+                Image(systemName: "rectangle.compress.vertical").accessibilityHidden(true)
                 Text("A summary stands in for \(compaction.turnsSummarised) older turns. The last \(compaction.turnsKept) go to the agent word for word.")
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
@@ -63,7 +63,7 @@ struct ProviderDivider: View {
                 }
                 if carry == "summary" {
                     DisclosureGroup("What the new agent was told", isExpanded: $isOpen) {
-                        if let summary { CodeBlock(text: summary) } else if let error { Text(error).foregroundStyle(.red) } else if isOpen {
+                        if let summary { CodeBlock(text: summary) } else if let error { Text(error).foregroundStyle(.trouble) } else if isOpen {
                             ProgressView().controlSize(.small).task {
                                 do { summary = try await chat.carriedSummary(of: run) } catch { self.error = error.localizedDescription }
                             }
@@ -158,7 +158,7 @@ struct UndoFilesSheet: View {
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             } else if let error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(.trouble)
             } else {
                 ProgressView().frame(maxWidth: .infinity)
             }

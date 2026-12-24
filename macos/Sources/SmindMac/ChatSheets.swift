@@ -93,7 +93,7 @@ struct ForkOrigin: View {
         let parent = app.chat.chats.first { $0.id == fork.parentChatId }
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "arrow.triangle.branch")
+                Image(systemName: "arrow.triangle.branch").accessibilityHidden(true)
                 Text(parent.map { "Forked from “\($0.name)”" } ?? "Forked from an archived chat")
                 if let parent { Button("Show") { app.chat.open(chatID: parent.id) }.buttonStyle(.link) }
             }
@@ -102,7 +102,7 @@ struct ForkOrigin: View {
                     if let summary {
                         CodeBlock(text: summary)
                     } else if let error {
-                        Text(error).foregroundStyle(.red)
+                        Text(error).foregroundStyle(.trouble)
                     } else if isOpen {
                         ProgressView().controlSize(.small).task {
                             do { summary = try await app.chat.forkSummary(of: chat) } catch { self.error = error.localizedDescription }

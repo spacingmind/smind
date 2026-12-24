@@ -37,8 +37,8 @@ struct ChangesPanel: View {
             .labelsHidden()
             .help("Stage every file")
             Text(tree.changed.count == 1 ? "1 file" : "\(tree.changed.count) files")
-            Text("+\(tree.diffs.values.reduce(0) { $0 + $1.added })").foregroundStyle(.green)
-            Text("−\(tree.diffs.values.reduce(0) { $0 + $1.removed })").foregroundStyle(.red)
+            Text("+\(tree.diffs.values.reduce(0) { $0 + $1.added })").foregroundStyle(.fine)
+            Text("−\(tree.diffs.values.reduce(0) { $0 + $1.removed })").foregroundStyle(.trouble)
             Spacer()
             Button("Show All") { app.openDiff("") }.buttonStyle(.link)
             Button("Refresh", systemImage: "arrow.clockwise") { tree.refresh() }.labelStyle(.iconOnly).buttonStyle(.borderless)
@@ -60,8 +60,8 @@ struct ChangesPanel: View {
                     let notes = app.review.notes(task.id).count { $0.path == file.path }
                     if notes > 0 { Label("\(notes)", systemImage: "text.bubble").foregroundStyle(.tint).labelStyle(.titleAndIcon) }
                     if let diff = tree.diffs[file.path] {
-                        Text("+\(diff.added)").foregroundStyle(.green)
-                        Text("−\(diff.removed)").foregroundStyle(.red)
+                        Text("+\(diff.added)").foregroundStyle(.fine)
+                        Text("−\(diff.removed)").foregroundStyle(.trouble)
                     }
                 }
                 .font(.ui(.callout))
@@ -423,7 +423,7 @@ private struct NoteView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "text.bubble").foregroundStyle(.tint)
+            Image(systemName: "text.bubble").accessibilityHidden(true).foregroundStyle(.tint)
             if let text {
                 TextField("Note", text: Binding(get: { text }, set: { self.text = $0 }), axis: .vertical).lineLimit(1...8).textFieldStyle(.roundedBorder)
                 Button("Save") {

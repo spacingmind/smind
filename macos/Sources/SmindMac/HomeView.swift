@@ -117,7 +117,7 @@ struct HomeView: View {
                     RunOptionsBar(chat: chat)
                     Spacer(minLength: 0)
                     if chat.isSending { ProgressView().controlSize(.small) }
-                    Button(action: start) { Image(systemName: "arrow.up.circle.fill").imageScale(.large) }
+                    Button(action: start) { Image(systemName: "arrow.up.circle.fill").imageScale(.large).accessibilityLabel("Start the task") }
                         .buttonStyle(.plain)
                         .foregroundStyle(canStart ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                         .disabled(!canStart)
@@ -179,7 +179,7 @@ struct HomeView: View {
 
     private func step(_ title: String, _ status: String, isDone: Bool, @ViewBuilder _ action: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Image(systemName: isDone ? "checkmark.circle.fill" : "circle").foregroundStyle(isDone ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+            Image(systemName: isDone ? "checkmark.circle.fill" : "circle").foregroundStyle(isDone ? AnyShapeStyle(.fine) : AnyShapeStyle(.secondary))
                 .accessibilityLabel(isDone ? "Done" : "To do")
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)

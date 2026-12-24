@@ -74,7 +74,7 @@ struct ProfilesPage: View {
             Text(state.summary(profile))
             if let notes = profile.notes, !notes.isEmpty { Text(notes).lineLimit(2) }
             if let limits = profile.limitsNotEnforced, !limits.isEmpty {
-                Text("Its agent cannot keep to: \(limits.map { $0.replacingOccurrences(of: "_", with: " ") }.joined(separator: ", "))").foregroundStyle(.orange)
+                Text("Its agent cannot keep to: \(limits.map { $0.replacingOccurrences(of: "_", with: " ") }.joined(separator: ", "))").foregroundStyle(.caution)
             }
         }
     }
@@ -151,7 +151,7 @@ struct ProfileEditor: View {
             }
             .formStyle(.grouped)
             .frame(width: 520, height: 460)
-            if let problem, !draft.name.isEmpty { Text(problem).foregroundStyle(.orange) }
+            if let problem, !draft.name.isEmpty { Text(problem).foregroundStyle(.caution) }
         }
     }
 
@@ -172,7 +172,7 @@ struct ProfileEditor: View {
             } label: {
                 Text("Mode")
                 if let mode = info?.mode(draft.permissionMode) {
-                    if mode.autoApproves == true { Text(mode.description ?? "Acts without asking.").foregroundStyle(.orange) } else if let text = mode.description { Text(text) }
+                    if mode.autoApproves == true { Text(mode.description ?? "Acts without asking.").foregroundStyle(.caution) } else if let text = mode.description { Text(text) }
                 }
             }
         }

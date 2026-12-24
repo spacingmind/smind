@@ -26,6 +26,7 @@ struct ChatView: View {
                     .allowsHitTesting(false)
             }
         }
+        .modifier(AnnouncesTurns(chat: app.chat))
         .environment(\.askChat) { app.chatSheet = $0 }
         // An agent's text is untrusted: only web links may leave the app.
         .environment(\.openURL, OpenURLAction { url in
@@ -85,6 +86,7 @@ struct ChatView: View {
             .frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.bottom)
+        .accessibilityRotor("Turns", entries: chat.runs, entryID: \.id, entryLabel: \.prompt)
     }
 
     /// A lazy list knows where a turn is only roughly until it has drawn it, so this goes in steps.

@@ -20,6 +20,7 @@ struct MarkdownView: View {
             Text(inline(text))
                 .font(level == 1 ? .content(.title2).bold() : level == 2 ? .content(.title3).bold() : .content(.headline))
                 .padding(.top, 4)
+                .accessibilityAddTraits(.isHeader)
         case .paragraph(let text): Text(inline(text)).lineSpacing(3)
         case .listItem(let marker, let depth, let text):
             HStack(alignment: .firstTextBaseline, spacing: 7) {

@@ -63,6 +63,7 @@ struct FinderView: View {
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.separator) }
         .shadow(color: .black.opacity(0.25), radius: 24, y: 8)
         .onChange(of: query) { active = 0 }
+        .announces(rows.indices.contains(active) ? rows[active].title : query.isEmpty ? nil : "Nothing fits.")
         .onAppear { if kind == .files { app.chat.completer.loadPathsIfNeeded() } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(kind == .files ? "Quick open" : "Command palette")
@@ -76,7 +77,7 @@ struct FinderView: View {
     private func line(_ row: FoundRow, isActive: Bool) -> some View {
         Button { pick(row) } label: {
             HStack(spacing: 10) {
-                Image(systemName: row.symbol).frame(width: 18).foregroundStyle(.secondary)
+                Image(systemName: row.symbol).accessibilityHidden(true).frame(width: 18).foregroundStyle(.secondary)
                 Text(row.title).lineLimit(1).layoutPriority(1)
                 Text(row.detail).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
