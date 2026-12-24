@@ -63,6 +63,7 @@ struct AppAction: Identifiable {
         AppAction(id: "panel.files", title: "Show Files", section: .navigation, symbol: "folder", standard: Shortcut("e", [.command, .shift]), isEnabled: hasTask) { $0.show(.files) },
         AppAction(id: "panel.changes", title: "Show Changes", section: .navigation, symbol: "plus.forwardslash.minus", standard: Shortcut("g", [.command, .shift]), words: ["diff"], isEnabled: hasTask) { $0.show(.changes) },
         AppAction(id: "panel.pullRequest", title: "Show Pull Request", section: .navigation, symbol: "arrow.triangle.pull", standard: Shortcut("p", [.command, .shift]), isEnabled: hasTask) { $0.show(.pullRequest) },
+        AppAction(id: "panel.agents", title: "Show Agents", section: .navigation, symbol: "list.bullet.indent", standard: Shortcut("a", [.command, .shift]), words: ["sub-tasks", "tree", "context", "cost"], isEnabled: hasTask) { $0.show(.agents) },
         AppAction(id: "home.open", title: "Home", section: .navigation, symbol: "house", standard: Shortcut("h", [.command, .shift]), words: ["start"], isEnabled: { $0.isMain }) { $0.show(.home) },
         AppAction(id: "inbox.open", title: "Inbox", section: .navigation, symbol: "tray", standard: Shortcut("i", [.command, .shift]), words: ["waiting", "review", "approve"], isEnabled: { $0.isMain }) { $0.show(.inbox) },
         AppAction(id: "task.new", title: "New Task…", section: .navigation, symbol: "square.and.pencil", standard: Shortcut("n", [.command, .shift]), isEnabled: { !$0.sidebar.sections.isEmpty }) { $0.newTask() },

@@ -65,7 +65,7 @@ public final class DaemonConnection {
         "provider.updated", "profile.created", "profile.updated", "profile.deleted", "config.updated", "plugin.updated",
         // Asking for this one also makes the daemon look at git from time to time.
         "task.git", "watch.pr", "account.usage", "workspace.clone.progress", "workspace.clone.done", "workspace.clone.failed",
-        "inbox.changed", "steward.updated",
+        "inbox.changed", "steward.updated", "validation.updated",
     ]
 
     /// A connection that stayed up this long starts the delays over when it drops.

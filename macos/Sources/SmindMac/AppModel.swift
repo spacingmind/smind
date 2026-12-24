@@ -15,7 +15,8 @@ final class AppModel {
     let workbench: Workbench
     let worktree = Worktree()
     let pullRequest = PullRequestPage()
-    var models: [any DaemonModel] { [chat, shells, worktree, pullRequest] }
+    let family = TaskFamily()
+    var models: [any DaemonModel] { [chat, shells, worktree, pullRequest, family] }
 
     /// The window with the sidebar, of which there is one. Every other window shows one task.
     let isMain: Bool
@@ -295,6 +296,7 @@ final class AppModel {
         chat.open(taskID: selectedTaskID)
         if isNew, opensTerminal { wantsTerminal = selectedTaskID } else { wantsTerminal = nil }
         worktree.open(taskID: selectedTaskID)
+        family.open(taskID: selectedTaskID)
     }
 
     /// Goes to a task as the user asked: in this window, or in the one that has it already. A task is never open twice,

@@ -134,9 +134,11 @@ public struct RunSummary: Decodable, Identifiable, Equatable, Sendable {
     public var failoverOf: String?
     /// How this turn's agent got the turns before: "native", "summary" or "none".
     public var carry: String?
+    /// "child_event" when the daemon wrote the prompt, to tell of the task's children.
+    public var origin: String?
 
     enum CodingKeys: String, CodingKey {
-        case attachments
+        case attachments, origin
         case id = "ID", taskID = "TaskID", chatID = "ChatID", provider = "Provider", prompt = "Prompt"
         case status = "Status", startedAt = "StartedAt", finishedAt = "FinishedAt", error = "Err"
         case pendingPermission = "PendingPermission"

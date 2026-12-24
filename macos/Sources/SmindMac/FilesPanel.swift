@@ -5,7 +5,7 @@ import SwiftUI
 /// What stands beside the panes of a task.
 struct SidePanel: View {
     enum Page: String, CaseIterable, Identifiable {
-        case files = "Files", changes = "Changes", pullRequest = "Pull Request"
+        case files = "Files", changes = "Changes", pullRequest = "PR", agents = "Agents"
         var id: String { rawValue }
     }
 
@@ -27,6 +27,7 @@ struct SidePanel: View {
                 case .files: FilesPanel(task: task)
                 case .changes: ChangesPanel(task: task)
                 case .pullRequest: PullRequestPanel(task: task)
+                case .agents: AgentsPanel(task: task)
                 }
             }
             .id(task.id)

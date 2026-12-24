@@ -22,6 +22,7 @@ struct LiveDaemonTests {
         let git = GitModel()
         let pullRequest = PullRequestPage()
         let inbox = Inbox()
+        let family = TaskFamily()
         let screen = RecordingScreen()
 
         init(_ daemon: LiveDaemon) {
@@ -30,7 +31,7 @@ struct LiveDaemonTests {
                 try await Task.sleep(for: .milliseconds(100))
             })
             workbench = Workbench(layouts: layouts, chat: chat)
-            let models: [any DaemonModel] = [sidebar, chat, shells, projects, layouts, worktree, documents, git, pullRequest, inbox]
+            let models: [any DaemonModel] = [sidebar, chat, shells, projects, layouts, worktree, documents, git, pullRequest, inbox, family]
             connection.onConnect = { client in models.forEach { $0.connected(client) } }
             connection.onDisconnect = { models.forEach { $0.disconnected() } }
             connection.onNotification = { n in models.forEach { $0.handle(n) } }
@@ -378,6 +379,34 @@ struct LiveDaemonTests {
             chat.setDraft("next", for: .home)
             chat.forgetDaemon()
             #expect(chat.draft(.home) == "next", "it belongs to no daemon")
+        }
+    }
+
+    @Test func theTreeBelowATaskIsFollowed() async throws {
+        try await withApp { app, parent in
+            app.family.open(taskID: parent.id)
+            try await eventually("the task itself is known") { app.family.node?.id == parent.id && app.family.tree?.childSummary == nil }
+            var new = NewTask(workspaceID: parent.workspaceID, title: "Child")
+            new.parentID = parent.id
+            let child = try await app.sidebar.create(new)
+            try await eventually("the child joins") { app.family.children.map(\.id) == [child.id] }
+            #expect(app.family.children.first?.state == "Idle" && app.family.tree?.childSummary == "1 idle")
+
+            app.chat.open(taskID: child.id)
+            try await eventually("the chat opens") { app.chat.chatID != nil }
+            app.chat.options.choose(provider: "fake", model: "")
+            try app.script("permission", for: child)
+            #expect(await app.chat.send("go"))
+            try await eventually("it waits") { app.family.children.first?.needsYou == true && app.family.node?.counts.text == "1 need you" }
+            let run = try #require(app.family.runs[child.id])
+            #expect(run.status == .running)
+            try await app.family.stop(run)
+            try await eventually("it stopped") { app.family.children.first?.state == "Stopped" }
+
+            app.family.disconnected()
+            #expect(app.family.isStale && app.family.tree != nil)
+            app.family.open(taskID: child.id)
+            #expect(app.family.tree == nil, "nothing of the task before stays")
         }
     }
 

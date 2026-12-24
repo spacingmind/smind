@@ -116,6 +116,7 @@ private struct AppCommands: Commands {
             item("panel.files")
             item("panel.changes")
             item("panel.pullRequest")
+            item("panel.agents")
             item("terminal.toggle", hub.front?.showsTerminal == true ? "Hide Terminals" : "Show Terminals")
             Divider()
             Picker("Tool Calls", selection: $toolDetail) {
