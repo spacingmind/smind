@@ -28,6 +28,7 @@ final class Hub {
     let agents = AgentHealth()
     let inbox = Inbox()
     let care = DaemonCare()
+    let changes = Changes()
     private var link: DaemonLink
     let shortcuts = ShortcutTable(
         AppAction.all.map { .init(id: $0.id, title: $0.title, section: $0.section.rawValue, standard: $0.standard) },
@@ -38,7 +39,7 @@ final class Hub {
     private(set) var windows: [AppModel] = []
     var main: AppModel? { windows.first { $0.isMain } }
 
-    private var models: [any DaemonModel] { [sidebar, usage, git, projects, layouts, documents, inbox, care, Look.store] + windows.flatMap(\.models) }
+    private var models: [any DaemonModel] { [sidebar, usage, git, projects, layouts, documents, inbox, care, changes, Look.store] + windows.flatMap(\.models) }
 
     static let startsDaemonKey = "startsDaemon"
 
@@ -193,6 +194,13 @@ final class Hub {
     /// Set by the main window. It can open that window again after it was closed.
     @ObservationIgnored var openMainWindow: () -> Void = {}
     @ObservationIgnored var openSettings: () -> Void = {}
+    /// The page that the settings show.
+    var settingsPage = SettingsPage.general
+
+    func show(_ page: SettingsPage) {
+        settingsPage = page
+        openSettings()
+    }
     @ObservationIgnored var openUsage: () -> Void = {}
 
     func bringForward(_ app: AppModel? = nil) {

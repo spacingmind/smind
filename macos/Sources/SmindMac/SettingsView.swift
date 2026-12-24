@@ -2,24 +2,7 @@ import AppKit
 import SmindKit
 import SwiftUI
 
-struct SettingsView: View {
-    var body: some View {
-        TabView {
-            GeneralPreferences().tabItem { Label("General", systemImage: "gearshape") }
-            AppearanceSettings().tabItem { Label("Appearance", systemImage: "paintpalette") }
-            NoticePreferences().tabItem { Label("Notifications", systemImage: "bell.badge") }
-            ShortcutList(isEditable: true).padding(16).tabItem { Label("Shortcuts", systemImage: "keyboard") }
-            TerminalPreferences().tabItem { Label("Terminal", systemImage: "terminal") }
-            DaemonSettings().tabItem { Label("Daemon", systemImage: "gearshape.2") }
-            ConnectionSettings().tabItem { Label("Connections", systemImage: "network") }
-            AboutSettings().tabItem { Label("About", systemImage: "info.circle") }
-        }
-        .frame(width: 680, height: 540)
-        .modifier(Dressed())
-    }
-}
-
-private struct GeneralPreferences: View {
+struct GeneralPreferences: View {
     @AppStorage(MenuBarItems.isShownKey) private var showsMenuBarItem = true
     /// The app that gets links now.
     @State private var linkOwner: URL?
@@ -67,7 +50,7 @@ private struct GeneralPreferences: View {
     }
 }
 
-private struct TerminalPreferences: View {
+struct TerminalPreferences: View {
     @AppStorage(TerminalSettings.gpuKey) private var usesGPU = true
     @AppStorage(TerminalSettings.fontSizeKey) private var fontSize = TerminalSettings.defaultFontSize
     @AppStorage(TerminalSettings.fontKey) private var fontName = ""

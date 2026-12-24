@@ -1,0 +1,68 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import SmindKit
+@testable import SmindMac
+
+/// What a daemon says to each page of the settings, so that every part of a page is drawn.
+private let answers: [String: String] = [
+    "provider.list": """
+    {"providers":[
+     {"id":"claude-native","label":"Claude Code","credentialKind":"cli","accountProvider":"anthropic","models":[{"id":"m","label":"M"}],"defaultModel":"gone",
+      "envEffective":{"CLAUDE_CONFIG_DIR":{"path":"/x","source":"default","exists":false}}},
+     {"id":"glm","label":"GLM","credentialKind":"api-key","accountProvider":"zai"},
+     {"id":"work","label":"Work","custom":true,"extends":"claude-native","harness":"claude-code","recipe":"r","endpointKind":"gateway","unverified":true,"notes":["note"],
+      "secrets":[{"name":"api-key","env":"KEY","set":true,"fingerprint":"wxyz"}],"instance":{"additionalModels":[{"id":"a"}],"disallowedTools":["B"],"allowGatewayAuto":true}},
+     {"id":"p","label":"P","plugin":"tool","inactive":true,"pluginState":"global_off","secretSlots":[{"name":"K","required":true}]}]}
+    """,
+    "account.list": #"[{"id":1,"provider":"zai","label":"one","credentialType":"api-key"},{"id":2,"provider":"old","label":"two","credentialType":"oauth"}]"#,
+    "provider.recipes": #"{"recipes":[{"id":"r","label":"R","description":"d","endpointKind":"gateway","needsKey":true,"unverified":true}]}"#,
+    "provider.dirSuggestions": #"{"suggestions":[{"name":".claude-b","dir":"/b","extends":"claude-native","suggestedId":"b","suggestedLabel":"B"}]}"#,
+]
+
+@MainActor
+@Suite(.serialized, .timeLimit(.minutes(1)))
+struct SettingsTests {
+    private func draw(_ name: String, _ view: some View, in app: AppModel) async throws {
+        _ = NSApplication.shared
+        let content = NSHostingView(rootView: view.environment(app))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 620), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = content
+        window.orderFrontRegardless()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(content.fittingSize.height > 20, "\(name)")
+        window.close()
+    }
+
+    /// Reading a model that is not there, or a page in a place that it cannot be in, stops the app here.
+    @Test func everyPageDraws() async throws {
+        let app = AppModel()
+        let page = app.hub.settingsPage
+        for page in SettingsPage.allCases {
+            app.hub.settingsPage = page
+            try await draw("\(page) without a daemon", SettingsView(), in: app)
+        }
+        let client = await ScriptedDaemon.client { method, _ in answers[method] }
+        app.hub.changes.connected(client)
+        for page in SettingsPage.allCases {
+            app.hub.settingsPage = page
+            try await draw("\(page)", SettingsView(), in: app)
+        }
+        app.hub.settingsPage = page
+    }
+
+    @Test func everyProviderAndItsSheetsDraw() async throws {
+        let app = AppModel()
+        let client = await ScriptedDaemon.client { method, _ in answers[method] }
+        let settings = ProviderSettings(client)
+        let state = ProvidersState(providers: try await settings.providers(), accounts: try await settings.accounts())
+        #expect(state.groups.map(\.title) == ["Built In", "Added", "From Plugins"] && state.strays.map(\.id) == [2])
+        let source = PageSource(client: client, reload: {})
+        for provider in state.providers { try await draw(provider.id, NavigationStack { ProviderPage(provider: provider, state: state, source: source) }, in: app) }
+        let work = try #require(state.providers.first { $0.id == "work" }), account = state.accounts[0]
+        for sheet in [ProviderSheet.recipe, .instance, .key(nil), .replaceKey(account), .rename(account), .remove(account), .secret(work, work.keys[0])] {
+            try await draw(sheet.id, ProviderSheetView(sheet: sheet, state: state, source: source), in: app)
+        }
+    }
+}

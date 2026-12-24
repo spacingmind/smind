@@ -1,0 +1,60 @@
+import Foundation
+import Observation
+
+/// Counts what the daemon says has changed, by topic, for pages that read again when it does.
+@MainActor
+@Observable
+public final class Changes: DaemonModel {
+    private var counts: [String: Int] = [:]
+    /// Another one for every connection.
+    public private(set) var connection = 0
+    public private(set) var client: RPCClient?
+
+    public init() {}
+
+    /// Changes with every event whose topic starts with one of these, and with every new connection.
+    public func count(_ prefixes: [String]) -> Int {
+        counts.reduce(connection) { sum, entry in prefixes.contains { entry.key.hasPrefix($0) } ? sum + entry.value : sum }
+    }
+
+    public func connected(_ client: RPCClient) {
+        self.client = client
+        connection += 1
+    }
+    public func disconnected() { client = nil }
+    public func forgetDaemon() {}
+
+    public func handle(_ n: DaemonNotification) {
+        if n.meansRefetch { connection += 1 } else { counts[n.topic, default: 0] += 1 }
+    }
+}
+
+/// What a page is doing, by a name for each thing, with what went wrong. The same thing never runs twice at once.
+@MainActor
+@Observable
+public final class Doing {
+    public private(set) var busy: Set<String> = []
+    public private(set) var errors: [String: String] = [:]
+    public var isBusy: Bool { !busy.isEmpty }
+
+    public init() {}
+
+    public func forget(_ name: String) { errors[name] = nil }
+
+    /// True when it went well.
+    @discardableResult
+    public func run(_ name: String, _ work: @MainActor () async throws -> Void) async -> Bool {
+        guard busy.insert(name).inserted else { return false }
+        defer { busy.remove(name) }
+        errors[name] = nil
+        do {
+            try await work()
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            errors[name] = error.localizedDescription
+            return false
+        }
+    }
+}

@@ -502,6 +502,50 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func providersCanBeSetUp() async throws {
+        try await withApp { app, _ in
+            let settings = ProviderSettings(try #require(app.connection.client))
+            #expect(try await settings.providers().contains { $0.id == "fake" && $0.custom == true })
+            #expect(try await !settings.recipes().isEmpty)
+            _ = try await settings.loginFolders()
+
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            try await settings.addInstance(of: "claude-native", id: "claude-work", label: "Work", folder: folder)
+            var change = ProviderSettings.Change(id: "claude-work")
+            change.additionalModels = [.init(id: "my-model")]
+            change.disallowedTools = ["WebSearch"]
+            try await settings.update(change)
+            let work = try #require(try await settings.providers().first { $0.id == "claude-work" })
+            #expect(work.extends == "claude-native" && work.name == "Work")
+            #expect(work.instance?.additionalModels?.map(\.id) == ["my-model"] && work.instance?.disallowedTools == ["WebSearch"])
+
+            try await settings.setFolder(folder, key: "CLAUDE_CONFIG_DIR", of: "claude-native")
+            var claude = try #require(try await settings.providers().first { $0.id == "claude-native" })
+            #expect(claude.env?["CLAUDE_CONFIG_DIR"] == folder && claude.envEffective?["CLAUDE_CONFIG_DIR"]?.exists == false)
+            try await settings.setFolder(nil, key: "CLAUDE_CONFIG_DIR", of: "claude-native")
+            claude = try #require(try await settings.providers().first { $0.id == "claude-native" })
+            #expect(claude.env?["CLAUDE_CONFIG_DIR"] == nil)
+
+            let recipe = try #require(try await settings.recipes().first { $0.needsKey == true && $0.needsBaseUrl != true && $0.models?.isEmpty == false })
+            try await settings.add(.init(recipe: recipe.id, id: "mine", models: (recipe.models ?? []).map(\.id), key: "abcd-1234-wxyz"))
+            let mine = try #require(try await settings.providers().first { $0.id == "mine" })
+            #expect(mine.recipe == recipe.id && mine.keys.first?.isSet == true && mine.keys.first?.fingerprint?.isEmpty == false)
+            #expect(!mine.diagnostic(accounts: [], check: nil, usage: []).contains("wxyz"))
+            let key = try #require(mine.keys.first)
+            try await settings.clearKey(key.name, of: "mine")
+            #expect(try await settings.providers().first { $0.id == "mine" }?.keys.first?.isSet != true)
+
+            if let kind = try await settings.providers().first(where: { $0.credentialKind == "api-key" })?.accountProvider {
+                try await settings.addAccount(provider: kind, label: "one", key: "k-123456", address: "")
+                let account = try #require(try await settings.accounts().first)
+                try await settings.rename(account.id, to: "two")
+                #expect(try await settings.accounts().first?.label == "two")
+                try await settings.remove(account.id)
+                #expect(try await settings.accounts().isEmpty)
+            }
+        }
+    }
+
     @Test func looksAreSharedAcrossDevices() async throws {
         try await withApp { app, _ in
             let client = try #require(app.connection.client)

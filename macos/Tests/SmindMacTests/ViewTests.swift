@@ -5,7 +5,7 @@ import Testing
 @testable import SmindMac
 
 /// A daemon made of answers by method and task.
-private final class ScriptedDaemon: WireTransport, @unchecked Sendable {
+final class ScriptedDaemon: WireTransport, @unchecked Sendable {
     private struct Sent: Decodable {
         struct Params: Decodable { var taskId: Int64? }
         var id: String?
