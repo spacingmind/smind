@@ -29,7 +29,18 @@ struct SmindMacApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var hub: Hub?
+    var hub: Hub? {
+        didSet {
+            // Links that opened the app come before its window.
+            if !urls.isEmpty { hub?.open(urls) }
+            urls = []
+        }
+    }
+    private var urls: [URL] = []
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if let hub { hub.open(urls) } else { self.urls += urls }
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         hub?.mayQuit() == false ? .terminateCancel : .terminateNow

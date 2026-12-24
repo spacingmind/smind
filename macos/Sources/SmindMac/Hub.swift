@@ -112,13 +112,30 @@ final class Hub {
     func open(task: Int64, chat: Int64? = nil) {
         guard let app = windows.first(where: { $0.selectedTaskID == task }) ?? main else { return }
         bringForward(app)
-        guard sidebar.task(task) != nil || !sidebar.hasLoaded else {
-            app.alert = "This task is not there any more."
-            return
+        guard sidebar.task(task) == nil else { return show(task, chat, in: app) }
+        let daemon = connections.selectedID
+        Task {
+            let isThere = await sidebar.find(task)
+            // The user may have left for another daemon meanwhile.
+            guard daemon == connections.selectedID else { return }
+            switch isThere {
+            case true?: show(task, chat, in: app)
+            case false?: app.alert = "This task is not there any more."
+            case nil: app.alert = "The task cannot be shown until this app is connected to the daemon."
+            }
         }
+    }
+
+    private func show(_ task: Int64, _ chat: Int64?, in app: AppModel) {
         // Before the task: it opens at the chat that its layout names.
         if let chat { app.workbench.edit(task) { $0.open(.chat(chat)) } }
         app.selectedTaskID = task
+    }
+
+    func open(_ urls: [URL]) {
+        bringForward()
+        // Anything else that says it is ours only brings the app to the front.
+        if let link = urls.lazy.compactMap(DeepLink.init).first { open(task: link.taskID) }
     }
 
     /// Set by the main window. It can open that window again after it was closed.

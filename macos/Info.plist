@@ -24,6 +24,20 @@
 	<string>public.app-category.developer-tools</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<!-- The desktop app takes these links too. Which one gets them is the user's choice, in Settings > General. -->
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>dev.spacingmind.native</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>smind</string>
+			</array>
+		</dict>
+	</array>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<!-- A tab that is dragged to another pane. -->

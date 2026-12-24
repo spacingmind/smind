@@ -135,6 +135,24 @@ public final class SidebarModel {
 
     public func task(_ id: Int64) -> TaskItem? { tasksByID[id] }
 
+    /// Waits for a task that this app may not know yet: it has just opened, or the task was just made. False when it is
+    /// not there, nil when the daemon did not say in time.
+    public func find(_ id: Int64, patience: Duration = .seconds(15)) async -> Bool? {
+        if tasksByID[id] != nil { return true }
+        let end = ContinuousClock.now + patience
+        var hasAsked = false
+        while ContinuousClock.now < end {
+            if client != nil, !hasAsked {
+                hasAsked = true
+                reload()
+            }
+            if tasksByID[id] != nil { return true }
+            if hasAsked, hasLoaded, loading == nil { return false }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return nil
+    }
+
     public func activity(of taskID: Int64) -> TaskActivity {
         var result = TaskActivity.idle
         for (run, live) in liveRuns where live.task == taskID {

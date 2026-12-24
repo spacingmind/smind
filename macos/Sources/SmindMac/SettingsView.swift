@@ -1,3 +1,4 @@
+import AppKit
 import SmindKit
 import SwiftUI
 
@@ -17,6 +18,25 @@ struct SettingsView: View {
 
 private struct GeneralPreferences: View {
     @AppStorage(MenuBarItems.isShownKey) private var showsMenuBarItem = true
+    /// The app that gets links now.
+    @State private var linkOwner: URL?
+    @State private var error: String?
+
+    private var opensLinks: Bool { linkOwner?.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL }
+    private var linkApp: String? { linkOwner.map { FileManager.default.displayName(atPath: $0.path) } }
+
+    private func readLinkOwner() { linkOwner = URL(string: "smind://task/1").flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) } }
+
+    private func takeLinks() {
+        error = nil
+        NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: DeepLink.scheme) { @Sendable failure in
+            let text = failure?.localizedDescription
+            Task { @MainActor in
+                error = text
+                readLinkOwner()
+            }
+        }
+    }
 
     var body: some View {
         Form {
@@ -25,9 +45,19 @@ private struct GeneralPreferences: View {
                     Text("Show in the menu bar")
                     Text("How many runs wait for you. The Dock icon shows the number either way. Closing the window leaves the app open.")
                 }
+                LabeledContent {
+                    if opensLinks { Text("This app") } else {
+                        Button("Use This App") { takeLinks() }
+                    }
+                } label: {
+                    Text("Links that start with smind://")
+                    Text(linkApp.map { "They open a task in \($0)." } ?? "They open a task.")
+                }
+                if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             }
         }
         .formStyle(.grouped)
+        .onAppear(perform: readLinkOwner)
     }
 }
 
