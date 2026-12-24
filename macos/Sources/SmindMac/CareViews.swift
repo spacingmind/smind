@@ -8,7 +8,7 @@ struct WorkPreferences: View {
 
     @Environment(AppModel.self) private var app
     @AppStorage(InterfaceMode.key) private var mode = InterfaceMode.coding
-    @AppStorage(Self.budgetsKey) private var showsBudgets = false
+    @AppStorage(WorkPreferences.budgetsKey) private var showsBudgets = false
     @AppStorage("getStartedDismissed") private var isGuideDismissed = false
 
     var body: some View {

@@ -146,7 +146,11 @@ struct Dressed: ViewModifier {
             .foregroundStyle(Look.themed("foreground", .labelColor).map { AnyShapeStyle($0) } ?? AnyShapeStyle(.primary))
             .environment(\.backgroundStyle, Look.themed("background", .windowBackgroundColor).map { AnyShapeStyle($0) })
             .scrollContentBackground(looks.theme == nil ? .automatic : .hidden)
-            .transaction { if Look.isStill { ($0.animation, $0.disablesAnimations) = (nil, true) } }
+            .transaction { change in
+                guard Look.isStill else { return }
+                change.animation = nil
+                change.disablesAnimations = true
+            }
     }
 }
 
