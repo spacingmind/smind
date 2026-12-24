@@ -520,6 +520,26 @@ struct ViewTests {
         #expect(app.documents.unsaved.map(\.text) == ["mine"])
     }
 
+    /// Task 1 of one daemon is not task 1 of the next.
+    @Test func nothingOfADaemonStaysWhenItIsLeft() async throws {
+        let app = makeApp(tasks: 1...1)
+        let task = try #require(app.sidebar.task(1)), other = SavedConnection(id: "left-in-a-test", name: "Other", kind: .url("ws://127.0.0.1:9"))
+        defer {
+            app.hub.connection.stop()
+            app.connections.select(app.connections.local.id)
+            app.connections.remove(other.id)
+        }
+        app.sheet = .budget(task)
+        app.hub.settingsWorkspace = 1
+        app.open(panel: PluginPanelID(plugin: "p", panel: "q"))
+        #expect(app.panel != nil)
+        #expect(app.hub.connect(to: other))
+        #expect(app.sheet == nil && app.panel == nil && app.hub.settingsWorkspace == nil && app.selectedTaskID == nil)
+        app.sheet = .addConnection
+        #expect(app.sheet?.isTiedToDaemon == false, "the sheet that switches ends by itself")
+        app.sheet = nil
+    }
+
     @Test func aHiddenSheetStillTellsThatItFailed() async throws {
         let (go, start) = AsyncStream<Void>.makeStream()
         struct Failure: LocalizedError { var errorDescription: String? { "no network" } }
