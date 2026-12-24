@@ -157,6 +157,41 @@ struct ViewTests {
         #expect(content.fittingSize.height > oneLine * 2)
     }
 
+    /// A theme, a zoom and a scheme reach the views and windows, and going back leaves nothing of them.
+    @Test func theLooksReachTheWindows() throws {
+        let before = Look.settings
+        defer { Look.settings = before; Look.apply(to: []) }
+        Look.settings = Appearance()
+        let plain = Look.size(.body, .content)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        var tokens = Dictionary(uniqueKeysWithValues: Theme.tokens.map { ("--" + $0, "#102030") })
+        tokens["--primary"] = "#ff0000"
+        Look.settings.theme = Theme(plugin: "test", id: "t", qualified: "test:t", label: "T", schemes: ["dark": tokens])
+        Look.settings.zoom = 1.5
+        Look.settings.scheme = .dark
+        Look.settings.taskWindows = .light
+        Look.settings.opacity = 0.8
+        Look.apply(to: [(window, true)])
+        #expect(Look.size(.body, .content) == plain * 1.5)
+        #expect(NSApp.appearance?.isDark == true && window.appearance?.isDark == false)
+        #expect(abs(window.alphaValue - 0.8) < 0.01)
+        func shown(_ color: NSColor, _ name: NSAppearance.Name) -> NSColor? {
+            var found: NSColor?
+            NSAppearance(named: name)?.performAsCurrentDrawingAppearance { found = color.usingColorSpace(.sRGB) }
+            return found
+        }
+        let color = Look.color("background", .white)
+        #expect(shown(color, .darkAqua) == NSColor(rgb: 0x102030).usingColorSpace(.sRGB))
+        #expect(shown(color, .aqua) == NSColor.white.usingColorSpace(.sRGB), "the theme has no light colors")
+        #expect(TerminalTheme.named(TerminalTheme.system, isDark: true)?.background == 0x102030 && TerminalTheme.named(TerminalTheme.system, isDark: false) == nil)
+
+        Look.settings = Appearance()
+        Look.apply(to: [(window, true)])
+        #expect(NSApp.appearance == nil && window.appearance == nil && window.alphaValue == 1)
+        #expect(Look.tint == nil && Look.color("background", .white) == .white)
+    }
+
     /// Each sheet, card and row lays out without a daemon: one that reads a model it was not given stops the app here.
     @Test func everySheetAndTurnDraws() async throws {
         let app = AppModel()
@@ -218,6 +253,7 @@ struct ViewTests {
             ("add project", AnyView(TaskSheetView(sheet: .addProject))),
             ("sidebar", AnyView(SidebarView())),
             ("about", AnyView(AboutSettings())),
+            ("appearance", AnyView(AppearanceSettings())),
             ("general settings", AnyView(Form { WorkPreferences(); ScratchSettings(); PushSettings() })),
             ("panes", AnyView(WorkbenchView(task: task).frame(width: 700, height: 500))),
             ("settings", AnyView(SettingsView())),

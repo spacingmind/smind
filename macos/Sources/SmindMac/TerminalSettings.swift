@@ -1,4 +1,5 @@
 import AppKit
+import SmindKit
 @preconcurrency import SwiftTerm
 
 /// How terminals look. Kept in the app's preferences.
@@ -7,6 +8,7 @@ enum TerminalSettings {
     static let fontKey = "terminalFont"
     static let fontSizeKey = "terminalFontSize"
     static let defaultFontSize = 12.0
+    static let followsCodeKey = "terminalFollowsCodeSize"
     static let themeKey = "terminalTheme"
     static let scrollbackKey = "terminalScrollback"
     static let defaultScrollback = 5000
@@ -25,7 +27,7 @@ enum TerminalSettings {
 }
 
 /// A color theme: background, text, cursor, and the sixteen colors that programs name by number.
-struct TerminalTheme: Identifiable, Sendable {
+struct TerminalTheme: Identifiable, Equatable, Sendable {
     var id: String
     var name: String
     var background: Int
@@ -36,8 +38,23 @@ struct TerminalTheme: Identifiable, Sendable {
     /// Follows the system: its window colors, with one set of sixteen for light and one for dark.
     static let system = "system"
 
-    static func named(_ id: String, isDark: Bool) -> TerminalTheme? {
-        id == system ? nil : all.first { $0.id == id }
+    /// Nil when the terminal looks as macOS does. The app's own theme also colors terminals that follow the app.
+    @MainActor static func named(_ id: String, isDark: Bool) -> TerminalTheme? {
+        if let own = all.first(where: { $0.id == id }) { return own }
+        let theme = id == system ? Look.settings.theme : Look.store.themes.first { $0.qualified == id }
+        return theme.flatMap { TerminalTheme($0, isDark: isDark) }
+    }
+
+    init(id: String, name: String, background: Int, text: Int, cursor: Int, colors: [Int]) {
+        (self.id, self.name, self.background, self.text, self.cursor, self.colors) = (id, name, background, text, cursor, colors)
+    }
+
+    init?(_ theme: Theme, isDark: Bool) {
+        guard let colors = theme.terminalColors(dark: isDark), let background = theme.color("terminal-bg", dark: isDark), let text = theme.color("terminal-fg", dark: isDark) else { return nil }
+        self.init(
+            id: theme.qualified, name: theme.label, background: background.rgb, text: text.rgb,
+            cursor: (theme.color("terminal-cursor", dark: isDark) ?? text).rgb, colors: colors.map(\.rgb)
+        )
     }
 
     static func ansi(isDark: Bool) -> [Int] { (isDark ? dark : light).colors }
@@ -76,6 +93,10 @@ struct TerminalTheme: Identifiable, Sendable {
                      0x4C566A, 0xBF616A, 0xA3BE8C, 0xEBCB8B, 0x81A1C1, 0xB48EAD, 0x8FBCBB, 0xECEFF4]
         ),
     ]
+}
+
+extension Theme {
+    var isForTerminals: Bool { [false, true].contains { TerminalTheme(self, isDark: $0) != nil } }
 }
 
 extension NSColor {

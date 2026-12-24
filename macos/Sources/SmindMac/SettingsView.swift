@@ -6,6 +6,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             GeneralPreferences().tabItem { Label("General", systemImage: "gearshape") }
+            AppearanceSettings().tabItem { Label("Appearance", systemImage: "paintpalette") }
             NoticePreferences().tabItem { Label("Notifications", systemImage: "bell.badge") }
             ShortcutList(isEditable: true).padding(16).tabItem { Label("Shortcuts", systemImage: "keyboard") }
             TerminalPreferences().tabItem { Label("Terminal", systemImage: "terminal") }
@@ -13,7 +14,8 @@ struct SettingsView: View {
             ConnectionSettings().tabItem { Label("Connections", systemImage: "network") }
             AboutSettings().tabItem { Label("About", systemImage: "info.circle") }
         }
-        .frame(width: 620, height: 480)
+        .frame(width: 680, height: 540)
+        .modifier(Dressed())
     }
 }
 
@@ -69,6 +71,7 @@ private struct TerminalPreferences: View {
     @AppStorage(TerminalSettings.gpuKey) private var usesGPU = true
     @AppStorage(TerminalSettings.fontSizeKey) private var fontSize = TerminalSettings.defaultFontSize
     @AppStorage(TerminalSettings.fontKey) private var fontName = ""
+    @AppStorage(TerminalSettings.followsCodeKey) private var followsCode = true
     @AppStorage(TerminalSettings.themeKey) private var theme = TerminalTheme.system
     @AppStorage(TerminalSettings.scrollbackKey) private var scrollback = TerminalSettings.defaultScrollback
 
@@ -80,13 +83,18 @@ private struct TerminalPreferences: View {
                     ForEach(TerminalSettings.fontFamilies, id: \.self) { Text($0).tag($0) }
                 }
                 Picker("Colors", selection: $theme) {
-                    Text("Follow the System").tag(TerminalTheme.system)
+                    Text("Follow the App").tag(TerminalTheme.system)
                     ForEach(TerminalTheme.all) { Text($0.name).tag($0.id) }
+                    ForEach(Look.store.themes.filter(\.isForTerminals), id: \.qualified) { Text("\($0.label), \($0.plugin)").tag($0.qualified) }
                 }
                 Picker("Lines kept", selection: $scrollback) {
                     ForEach([1000, 5000, 20_000, 100_000], id: \.self) { Text($0.formatted()).tag($0) }
                 }
-                Stepper("Font size: \(Int(fontSize))", value: $fontSize, in: 9...24)
+                Stepper(value: $fontSize, in: 9...24) {
+                    Text("Font size: \(Int(fontSize))")
+                    Text("Also of the file editor. The zoom comes on top of it.")
+                }
+                Toggle("Follow the size of code in Appearance", isOn: $followsCode)
                 Toggle("Draw with the GPU", isOn: $usesGPU)
             }
         }

@@ -32,7 +32,7 @@ struct ValidationList: View {
         let all = app.family.validations
         let head = app.selectedTaskID.flatMap { app.git.byTask[$0]?.pr?.headSha }
         VStack(alignment: .leading, spacing: 10) {
-            Text("Validation").font(.headline)
+            Text("Validation").font(.ui(.headline))
             if let newest = all.first { ValidationCard(validation: newest, head: head) } else { Text("No validation yet.").foregroundStyle(.secondary) }
             if all.count > 1 {
                 DisclosureGroup("Earlier validations (\(all.count - 1))", isExpanded: $showsAll) {
@@ -62,12 +62,12 @@ struct ValidationCard: View {
                 Text(text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
             let about = ["Commit \(validation.commit)", validation.contractVersion.map { "contract version \($0)" }, validation.validatorProfile.nonEmpty].compactMap { $0 }
-            Text(about.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+            Text(about.joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(.secondary)
             if validation.isBehind(head) {
-                Label(head.map { "The pull request is at \($0.prefix(7)) now" } ?? "The branch has moved on since", systemImage: "clock.arrow.circlepath").font(.caption).foregroundStyle(.orange)
+                Label(head.map { "The pull request is at \($0.prefix(7)) now" } ?? "The branch has moved on since", systemImage: "clock.arrow.circlepath").font(.ui(.caption)).foregroundStyle(.orange)
             }
             if let when = validation.finishedAt ?? validation.createdAt {
-                Text("\(validation.finishedAt == nil ? "Started" : "Finished") \(when, format: .relative(presentation: .named))").font(.caption).foregroundStyle(.secondary)
+                Text("\(validation.finishedAt == nil ? "Started" : "Finished") \(when, format: .relative(presentation: .named))").font(.ui(.caption)).foregroundStyle(.secondary)
             }
             HStack {
                 if let id = validation.validatorTaskId { Button("Open Validator") { app.select(id) } }

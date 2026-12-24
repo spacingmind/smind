@@ -9,13 +9,18 @@ struct TerminalPane: View {
     @AppStorage(TerminalSettings.fontKey) private var fontName = ""
     @AppStorage(TerminalSettings.fontSizeKey) private var fontSize = TerminalSettings.defaultFontSize
     @AppStorage(TerminalSettings.themeKey) private var theme = TerminalTheme.system
+    @AppStorage(TerminalSettings.followsCodeKey) private var followsCode = true
     @AppStorage(TerminalSettings.scrollbackKey) private var scrollback = TerminalSettings.defaultScrollback
     let shell: TerminalModel
     let task: TaskItem
 
     var body: some View {
         TerminalHost(
-            shell: shell, looks: TerminalLooks(usesGPU: usesGPU, font: fontName, fontSize: fontSize, theme: theme, scrollback: scrollback),
+            shell: shell, looks: TerminalLooks(
+                usesGPU: usesGPU, font: fontName,
+                fontSize: fontSize * (followsCode ? Look.settings.scale(.code) : Look.settings.zoom),
+                light: TerminalTheme.named(theme, isDark: false), dark: TerminalTheme.named(theme, isDark: true), scrollback: scrollback
+            ),
             open: { app.openFile($0.path, line: $0.line) },
             send: { app.send(toChat: $0, about: "From the terminal:") }, worktree: task.worktreePath
         )
@@ -25,7 +30,10 @@ struct TerminalPane: View {
     }
 
     private var background: SwiftUI.Color {
-        TerminalTheme.named(theme, isDark: false).map { SwiftUI.Color(nsColor: NSColor(rgb: $0.background)) } ?? SwiftUI.Color(nsColor: .textBackgroundColor)
+        let light = TerminalTheme.named(theme, isDark: false), dark = TerminalTheme.named(theme, isDark: true)
+        return SwiftUI.Color(nsColor: NSColor(name: nil) { @Sendable appearance in
+            (appearance.isDark ? dark : light).map { NSColor(rgb: $0.background) } ?? .textBackgroundColor
+        })
     }
 
     @ViewBuilder private var status: some View {
@@ -52,7 +60,8 @@ struct TerminalLooks: Equatable {
     var usesGPU = false
     var font = ""
     var fontSize = TerminalSettings.defaultFontSize
-    var theme = TerminalTheme.system
+    var light: TerminalTheme?
+    var dark: TerminalTheme?
     var scrollback = TerminalSettings.defaultScrollback
 }
 
@@ -189,8 +198,8 @@ final class SmindTerminalView: TerminalView {
 
     /// SwiftTerm resolves a color once, when it is set, so a dynamic one does not follow light and dark by itself.
     private func applyColors() {
-        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        if let theme = TerminalTheme.named(looks.theme, isDark: isDark) {
+        let isDark = effectiveAppearance.isDark
+        if let theme = isDark ? looks.dark : looks.light {
             installColors(theme.colors.map(SwiftTerm.Color.init(rgb:)))
             nativeForegroundColor = NSColor(rgb: theme.text)
             nativeBackgroundColor = NSColor(rgb: theme.background)

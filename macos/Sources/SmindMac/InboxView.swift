@@ -24,7 +24,7 @@ struct Pill: View {
             if let symbol { Image(systemName: symbol) }
             Text(text)
         }
-        .font(.caption.weight(.medium))
+        .font(.ui(.caption).weight(.medium))
         .foregroundStyle(tone.color)
         .padding(.horizontal, 7)
         .padding(.vertical, 2)
@@ -144,17 +144,17 @@ private struct InboxRow: View {
                 HStack(spacing: 6) {
                     Text(item.title.isEmpty ? "Task" : item.title).fontWeight(item.isNew ? .semibold : nil).lineLimit(1)
                     pills
-                    if item.isNew { Text("New").font(.caption.weight(.medium)).foregroundStyle(.tint) }
+                    if item.isNew { Text("New").font(.ui(.caption).weight(.medium)).foregroundStyle(.tint) }
                     Spacer(minLength: 4)
-                    Text(item.createdAt, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
+                    Text(item.createdAt, format: .relative(presentation: .named)).font(.ui(.caption)).foregroundStyle(.secondary)
                 }
                 Text(item.text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                if let profile = item.validatorProfile { Text("Validator: \(profile)").font(.callout).foregroundStyle(.secondary) }
+                if let profile = item.validatorProfile { Text("Validator: \(profile)").font(.ui(.callout)).foregroundStyle(.secondary) }
                 if let axes = item.axes, !axes.isEmpty {
                     HStack { ForEach(Array(axes.enumerated()), id: \.offset) { Pill($0.element.state.outcome, prefix: $0.element.state.name + ": ") } }
                 }
                 if ["budget", "quota"].contains(item.subKind), let budget = item.budgetUsd {
-                    Text("Proposed budget: \(budget, format: .currency(code: "USD"))").font(.callout).foregroundStyle(.secondary)
+                    Text("Proposed budget: \(budget, format: .currency(code: "USD"))").font(.ui(.callout)).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 8) {
                     if item.expands { Button(isOpen ? "Hide" : item.kind == "review" ? "Show Review" : "Answer…", action: toggle) }
@@ -246,7 +246,7 @@ struct StewardReviewView: View {
                 Pill(review.outcome)
                 if review.isPartial { Pill(text: "Partial") }
                 if let number = review.prNumber { Text("PR #\(String(number))").foregroundStyle(.secondary) }
-                Text(review.commit).font(.callout.monospaced()).foregroundStyle(.secondary)
+                Text(review.commit).font(.code(.callout)).foregroundStyle(.secondary)
                 if let stale = review.stale.nonEmpty { Text("Stale: \(stale)").foregroundStyle(.orange) }
             }
             if let sentence = review.sentence { Text(sentence).fixedSize(horizontal: false, vertical: true) }
@@ -268,7 +268,7 @@ struct StewardReviewView: View {
             if !review.findingsByFile.isEmpty {
                 part("Findings") {
                     ForEach(review.findingsByFile) { group in
-                        Text((group.axis.map { StewardReview.Axis.name(of: $0) + ": " } ?? "") + group.file).font(.callout.monospaced().bold())
+                        Text((group.axis.map { StewardReview.Axis.name(of: $0) + ": " } ?? "") + group.file).font(.code(.callout).bold())
                         ForEach(Array(group.findings.enumerated()), id: \.offset) { FindingRow(finding: $0.element) }
                     }
                 }
@@ -297,7 +297,7 @@ struct StewardReviewView: View {
 
     private func part(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.subheadline.bold())
+            Text(title).font(.ui(.subheadline).bold())
             content()
         }
     }
@@ -305,8 +305,8 @@ struct StewardReviewView: View {
     private func line(_ symbol: String, _ name: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: symbol).imageScale(.small)
-            Text(name).font(.callout.monospaced())
-            Text(text).font(.callout).foregroundStyle(.secondary)
+            Text(name).font(.code(.callout))
+            Text(text).font(.ui(.callout)).foregroundStyle(.secondary)
         }
     }
 
@@ -318,16 +318,16 @@ struct StewardReviewView: View {
                 HStack {
                     Text(axis.name).bold()
                     Pill(axis.outcome)
-                    if let model = axis.model.nonEmpty { Text(model).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                    if let model = axis.model.nonEmpty { Text(model).font(.code(.caption)).foregroundStyle(.secondary) }
                 }
                 if let summary = axis.summary.nonEmpty { Text(summary).fixedSize(horizontal: false, vertical: true) }
                 if let problem = axis.problem { Text(problem).foregroundStyle(.red) }
-                if let count = axis.count { Text(count).font(.caption).foregroundStyle(.secondary) }
+                if let count = axis.count { Text(count).font(.ui(.caption)).foregroundStyle(.secondary) }
                 ForEach(axis.criteria ?? []) { criterion in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: ["met": "checkmark", "unmet": "xmark.octagon"][criterion.status] ?? "questionmark").imageScale(.small)
                         Text("\(["met": "Met", "unmet": "Unmet"][criterion.status] ?? "Unverifiable"): \(criterion.id)" + (criterion.evidence.nonEmpty.map { ". \($0)" } ?? ""))
-                            .font(.callout).fixedSize(horizontal: false, vertical: true)
+                            .font(.ui(.callout)).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -343,7 +343,7 @@ struct StewardReviewView: View {
                     Pill(text: finding.severity.nonEmpty ?? "unrated")
                     Text("Line \(String(finding.line)): \(finding.why)").fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Check: \(finding.check)" + (finding.rule.nonEmpty.map { "\nRule: \($0)" } ?? "")).font(.caption).foregroundStyle(.secondary)
+                Text("Check: \(finding.check)" + (finding.rule.nonEmpty.map { "\nRule: \($0)" } ?? "")).font(.ui(.caption)).foregroundStyle(.secondary)
             }
         }
     }
@@ -363,7 +363,7 @@ private struct FrameView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 110)
             .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 6))
-            Text("\(frame.name) · \(frame.viewport) px, \(frame.theme)").font(.caption).foregroundStyle(.secondary)
+            Text("\(frame.name) · \(frame.viewport) px, \(frame.theme)").font(.ui(.caption)).foregroundStyle(.secondary)
         }
         .task {
             image = (try? await app.hub.inbox.frame(frame.name, of: review)).flatMap(NSImage.init(data:))
@@ -382,7 +382,7 @@ private struct VerdictLabel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Your call on this verdict").font(.subheadline.bold())
+            Text("Your call on this verdict").font(.ui(.subheadline).bold())
             if let label = review.humanLabel {
                 Text((label.label == "agree" ? "You agreed" : "You disagreed") + (label.reason.nonEmpty.map { ": \($0)" } ?? "")).foregroundStyle(.secondary)
             }
@@ -390,7 +390,7 @@ private struct VerdictLabel: View {
             HStack {
                 Button("Agree") { save(true) }
                 Button("Disagree") { save(false) }.disabled(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Text("Kept to judge the reviewer by. The review does not change.").font(.caption).foregroundStyle(.secondary)
+                Text("Kept to judge the reviewer by. The review does not change.").font(.ui(.caption)).foregroundStyle(.secondary)
             }
             .controlSize(.small)
             .disabled(isBusy)

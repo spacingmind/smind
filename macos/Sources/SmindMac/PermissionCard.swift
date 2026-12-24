@@ -53,7 +53,7 @@ struct PermissionCard: View {
             TextField("Tell the agent what to do instead", text: $reason, axis: .vertical)
                 .lineLimit(2...4)
                 .onChange(of: reason) { reason = reason.clamped(to: DenyReason.maxLength) }
-            Text("Sent with your denial.").font(.caption).foregroundStyle(.secondary)
+            Text("Sent with your denial.").font(.ui(.caption)).foregroundStyle(.secondary)
         }
     }
 
@@ -79,7 +79,7 @@ private struct PermissionDetailView: View {
         VStack(alignment: .leading, spacing: 7) {
             if let path = detail.path {
                 Text(path)
-                    .font(.callout.monospaced())
+                    .font(.code(.callout))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(path)
@@ -108,7 +108,7 @@ private struct PermissionDetailView: View {
                 HeredocView(heredoc: heredoc) { try await app.chat.reveal(heredoc, of: request) }
             }
         }
-        .font(.callout)
+        .font(.ui(.callout))
     }
 
     private func warning(_ text: String) -> some View {
@@ -123,7 +123,7 @@ private struct PermissionDetailView: View {
         if let files = rule.stagedFiles, !files.isEmpty {
             let more = files.count - 8
             Text(files.prefix(8).joined(separator: "\n") + (more > 0 || rule.stagedTruncated == true ? "\nand more" : ""))
-                .font(.callout.monospaced())
+                .font(.code(.callout))
                 .textSelection(.enabled)
         }
         if let note = rule.note { Text(note).foregroundStyle(.secondary) }
@@ -137,7 +137,7 @@ struct DiffText: View {
     var body: some View {
         ScrollView([.horizontal, .vertical]) {
             Text(colored)
-                .font(.callout.monospaced())
+                .font(.code(.callout))
                 .textSelection(.enabled)
                 .fixedSize()
                 .padding(10)
@@ -220,6 +220,6 @@ private struct GrantControl: View {
             }
             .padding(.top, 4)
         }
-        .font(.callout)
+        .font(.ui(.callout))
     }
 }

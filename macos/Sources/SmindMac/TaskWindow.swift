@@ -42,5 +42,6 @@ private struct TaskWindowView: View {
         WorkArea()
             .frame(minWidth: 560, minHeight: 400)
             .modifier(WindowParts())
+            .modifier(Dressed())
     }
 }

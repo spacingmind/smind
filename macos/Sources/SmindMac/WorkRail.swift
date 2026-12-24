@@ -10,9 +10,9 @@ struct SpawnedBy: View {
         if let id = task.parentID {
             if let parent = app.sidebar.task(id) {
                 Button { app.select(id) } label: { Label("Sub-task of \(parent.title)", systemImage: "arrow.turn.left.up").lineLimit(1) }
-                    .buttonStyle(.link).font(.callout).help("Open the task that made this one")
+                    .buttonStyle(.link).font(.content(.callout)).help("Open the task that made this one")
             } else if app.sidebar.hasLoaded {
-                Label("Sub-task of an archived task", systemImage: "arrow.turn.left.up").font(.callout).foregroundStyle(.secondary)
+                Label("Sub-task of an archived task", systemImage: "arrow.turn.left.up").font(.content(.callout)).foregroundStyle(.secondary)
             }
         }
     }
@@ -67,7 +67,7 @@ struct WorkRail: View {
         var body: some View {
             let nodes = Array((app.family.tree?.nodes ?? []).dropFirst())
             VStack(alignment: .leading, spacing: 10) {
-                Text("Sub-tasks").font(.headline)
+                Text("Sub-tasks").font(.content(.headline))
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(nodes, id: \.key) { node in
@@ -124,7 +124,7 @@ struct ChildUpdateView: View {
                 }
             }
         }
-        .font(.callout)
+        .font(.content(.callout))
         .foregroundStyle(.secondary)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)

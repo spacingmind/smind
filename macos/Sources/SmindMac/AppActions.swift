@@ -50,6 +50,12 @@ struct AppAction: Identifiable {
         },
         AppAction(id: "updates.check", title: "Check for Updates…", section: .general, symbol: "arrow.down.circle", words: ["upgrade", "version"]) { $0.hub.checkForUpdates() },
         AppAction(id: "usage.open", title: "Usage", section: .general, symbol: "gauge.with.dots.needle.67percent", standard: Shortcut("u", [.command, .shift]), words: ["plan", "limits", "tokens", "cost", "quota"]) { $0.hub.openUsage() },
+        AppAction(id: "zoom.in", title: "Zoom In", section: .general, symbol: "plus.magnifyingglass", standard: Shortcut("="), words: ["bigger", "larger", "text"]) { _ in Look.settings.zoomIn() },
+        AppAction(id: "zoom.out", title: "Zoom Out", section: .general, symbol: "minus.magnifyingglass", standard: Shortcut("-"), words: ["smaller", "text"]) { _ in Look.settings.zoomOut() },
+        AppAction(id: "zoom.reset", title: "Actual Size", section: .general, symbol: "1.magnifyingglass", standard: Shortcut("0"), words: ["zoom", "reset", "100%"]) { _ in Look.settings.zoom = 1 },
+        AppAction(id: "theme.cycle", title: "Switch Between Light, Dark and System", section: .general, symbol: "circle.lefthalf.filled", standard: Shortcut("t", [.command, .option]), words: ["theme", "appearance"]) { _ in
+            Look.settings.nextScheme()
+        },
         AppAction(id: "logs.open", title: "Open Log Folder", section: .general, symbol: "folder", words: ["diagnostics"]) { _ in NSWorkspace.shared.open(AppLog.folder) },
         AppAction(id: "github.open", title: "sMind on GitHub", section: .general, symbol: "arrow.up.right.square", words: ["source", "issues"]) { _ in
             if let url = URL(string: "https://github.com/spacingmind/smind") { NSWorkspace.shared.open(url) }

@@ -27,6 +27,7 @@ struct RootView: View {
             }
         }
         .modifier(WindowParts())
+        .modifier(Dressed())
     }
 }
 
@@ -39,7 +40,10 @@ struct WindowParts: ViewModifier {
         content
             .navigationTitle(app.selectedTask?.title ?? (app.isMain ? app.page.title : "sMind"))
             .navigationSubtitle(app.selectedTask?.branch ?? "")
-            .background(WindowReader { app.window = $0 })
+            .background(WindowReader {
+                app.window = $0
+                app.hub.dress()
+            })
             .modifier(FinderOverlay())
             .sheet(item: $app.sheet) { TaskSheetView(sheet: $0) }
             .sheet(item: $app.chatSheet) { ChatSheetView(sheet: $0) }
@@ -59,6 +63,8 @@ struct WorkArea: View {
     var body: some View {
         @Bindable var app = app
         detail
+            .overlay(alignment: .top) { if let task = app.selectedTask { FinishedMark(task: task) } }
+            .background { Look.themed("background", .windowBackgroundColor)?.ignoresSafeArea() }
             .safeAreaInset(edge: .top, spacing: 0) { ConnectionBanner() }
             .toolbar {
                 if let task = app.selectedTask, task.worktreePath != nil, app.isDaemonHere {

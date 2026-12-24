@@ -149,7 +149,7 @@ struct SetupSheet: View {
         let status = task?.setupStatus ?? ""
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Setup of \(task?.title ?? "the task")").font(.headline).lineLimit(1)
+                Text("Setup of \(task?.title ?? "the task")").font(.ui(.headline)).lineLimit(1)
                 Spacer()
                 if status == "running" { ProgressView().controlSize(.small) }
                 Text(["running": "Running", "ok": "Done", "failed": "Failed", "blocked": "Not run"][status] ?? "")
@@ -157,13 +157,13 @@ struct SetupSheet: View {
             }
             if let error = task?.setupError.nonEmpty { ErrorText(error) }
             ScrollView {
-                Text(task?.setupLog.nonEmpty ?? "No output.").font(.callout.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                Text(task?.setupLog.nonEmpty ?? "No output.").font(.code(.callout)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10)
             }
             .defaultScrollAnchor(.bottom)
             .frame(height: 300)
             .background(.background.secondary, in: .rect(cornerRadius: 8))
             HStack {
-                if let port = task?.port { Text("SMIND_PORT is \(String(port))").font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
+                if let port = task?.port { Text("SMIND_PORT is \(String(port))").font(.ui(.callout)).foregroundStyle(.secondary).textSelection(.enabled) }
                 Spacer()
                 if let task { Button("Run Again") { app.perform { try await app.sidebar.runSetup(task) } }.disabled(status == "running") }
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
@@ -192,7 +192,7 @@ struct ActionSheet<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.headline)
+            Text(title).font(.ui(.headline))
             content
             if let error = work.error {
                 Label(error, systemImage: "exclamationmark.triangle")
@@ -301,7 +301,7 @@ private struct ArchiveSheet: View {
         } else if preview.ownsBranch {
             Toggle("Delete the branch anyway: \(preview.forceCost)", isOn: $deletesBranch)
         } else if let reason = preview.deleteBlockedReason {
-            Text(reason).font(.callout).foregroundStyle(.secondary)
+            Text(reason).font(.ui(.callout)).foregroundStyle(.secondary)
         }
     }
 }
@@ -316,7 +316,7 @@ private struct ArchivedTasksSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Archived tasks in \(workspace.title)").font(.headline)
+            Text("Archived tasks in \(workspace.title)").font(.ui(.headline))
             if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
             List(tasks ?? []) { task in
                 HStack {
@@ -326,7 +326,7 @@ private struct ArchivedTasksSheet: View {
                             if let when = task.archivedAt { Text(when, format: .relative(presentation: .named)) }
                             if task.branchDeletedAt != nil { Text("· its branch is deleted, so there is nothing to restore") }
                         }
-                        .font(.caption)
+                        .font(.ui(.caption))
                         .foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -454,7 +454,7 @@ private struct BudgetSheet: View {
             }
             TextField("Limit in USD", text: $text, prompt: Text("No limit")).textFieldStyle(.roundedBorder)
             Text("At the limit, agents cannot start new runs or tasks in this tree. You always can, and nothing that runs is stopped.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { text = budget.map { String(format: "%.2f", $0.limit) } ?? "" }
     }
@@ -465,7 +465,7 @@ struct BudgetMeter: View {
 
     var body: some View {
         HStack {
-            ProgressView(value: budget.ratio).tint(budget.isOver ? .red : budget.isNear ? .orange : .accentColor).frame(maxWidth: 160)
+            ProgressView(value: budget.ratio).tint(budget.isOver ? .red : budget.isNear ? .orange : Look.accent).frame(maxWidth: 160)
             Text("\(Budget.dollars(budget.spent))\(budget.isPartial ? "+" : "") of \(Budget.dollars(budget.limit))").monospacedDigit()
         }
     }

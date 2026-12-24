@@ -43,7 +43,7 @@ struct ChangesPanel: View {
             Button("Show All") { app.openDiff("") }.buttonStyle(.link)
             Button("Refresh", systemImage: "arrow.clockwise") { tree.refresh() }.labelStyle(.iconOnly).buttonStyle(.borderless)
         }
-        .font(.callout)
+        .font(.ui(.callout))
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .disabled(isBusy)
@@ -64,7 +64,7 @@ struct ChangesPanel: View {
                         Text("−\(diff.removed)").foregroundStyle(.red)
                     }
                 }
-                .font(.callout)
+                .font(.ui(.callout))
                 .monospacedDigit()
                 .listRowSeparator(.hidden)
                 .tag(file.path)
@@ -90,7 +90,7 @@ struct ChangesPanel: View {
                     Spacer()
                     SendReviewButton(task: task)
                 }
-                .font(.callout)
+                .font(.ui(.callout))
                 Divider()
             }
             TextField("Commit message", text: Binding(get: { tree.message }, set: { tree.message = $0 }), axis: .vertical).lineLimit(2...6).textFieldStyle(.roundedBorder)
@@ -103,7 +103,7 @@ struct ChangesPanel: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(staged == 0 || isBusy || tree.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            if let commit = tree.lastCommit { Text("Committed \(commit.commit.prefix(7)): \(commit.subject)").font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+            if let commit = tree.lastCommit { Text("Committed \(commit.commit.prefix(7)): \(commit.subject)").font(.ui(.caption)).foregroundStyle(.secondary).textSelection(.enabled) }
         }
         .padding(12)
     }
@@ -162,7 +162,7 @@ struct DiffTab: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            .font(.callout)
+            .font(.ui(.callout))
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             Divider()
@@ -201,7 +201,7 @@ struct DiffTab: View {
                 .labelsHidden()
                 .help(file.staged ? "Staged" : "Stage")
             StatusMark(status: file.status)
-            Text((tree.diffs[file.path]?.oldPath).map { "\($0) → \(file.path)" } ?? file.path).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+            Text((tree.diffs[file.path]?.oldPath).map { "\($0) → \(file.path)" } ?? file.path).font(.ui(.callout).weight(.medium)).lineLimit(1).truncationMode(.middle)
             Spacer()
             if file.status != "deleted" { Button("Open File") { app.openFile(file.path) }.buttonStyle(.link) }
         }
@@ -266,7 +266,7 @@ private struct FileDiffView: View {
         }
     }
 
-    private func hint(_ text: String) -> some View { Text(text).font(.callout).foregroundStyle(.secondary).padding(14) }
+    private func hint(_ text: String) -> some View { Text(text).font(.ui(.callout)).foregroundStyle(.secondary).padding(14) }
 
     private func content(_ diff: FileDiff) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -281,7 +281,7 @@ private struct FileDiffView: View {
                     }
                     .labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
                 }
-                .font(.caption.monospaced())
+                .font(.code(.caption))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 3)
                 .frame(maxWidth: width, alignment: .leading)
@@ -303,7 +303,7 @@ private struct FileDiffView: View {
                 }
             }
         }
-        .font(.callout.monospaced())
+        .font(.code(.callout))
         .padding(.bottom, 10)
     }
 
@@ -359,16 +359,16 @@ private struct FileDiffView: View {
         let text = NSMutableAttributedString(string: line.text)
         for token in colors.tokens(of: line) { text.addAttribute(.foregroundColor, value: token.kind.color, range: token.range) }
         if let edited = line.edited {
-            text.addAttribute(.backgroundColor, value: (line.kind == .added ? NSColor.systemGreen : .systemRed).withAlphaComponent(0.3), range: NSRange(edited))
+            text.addAttribute(.backgroundColor, value: (line.kind == .added ? Look.color("diff-added-foreground", .systemGreen) : Look.color("diff-removed-foreground", .systemRed)).withAlphaComponent(0.3), range: NSRange(edited))
         }
         return AttributedString(text)
     }
 
     private func tint(_ line: FileDiff.Line, _ hunk: FileDiff.Hunk) -> Color {
-        if let picked, picked.hunk == hunk.id, pickedLines(hunk).contains(where: { $0.id == line.id }) { return .accentColor.opacity(0.22) }
+        if let picked, picked.hunk == hunk.id, pickedLines(hunk).contains(where: { $0.id == line.id }) { return Look.accent.opacity(0.22) }
         switch line.kind {
-        case .added: return .green.opacity(0.12)
-        case .removed: return .red.opacity(0.12)
+        case .added: return Look.themed("diff-added", .clear) ?? .green.opacity(0.12)
+        case .removed: return Look.themed("diff-removed", .clear) ?? .red.opacity(0.12)
         case .same: return .clear
         }
     }
@@ -398,7 +398,7 @@ private struct FileDiffView: View {
         ForEach(notes) { NoteView(note: $0, task: task).frame(maxWidth: width, alignment: .leading) }
         if let picked, picked.hunk == hunk.id, ids.contains(picked.to) {
             VStack(alignment: .trailing, spacing: 6) {
-                TextField("Note for the agent", text: $note, axis: .vertical).lineLimit(2...8).textFieldStyle(.roundedBorder).font(.body)
+                TextField("Note for the agent", text: $note, axis: .vertical).lineLimit(2...8).textFieldStyle(.roundedBorder).font(.ui(.body))
                 HStack {
                     Button("Cancel", role: .cancel) { (self.picked, note) = (nil, "") }
                     Button("Add Note") {
@@ -437,7 +437,7 @@ private struct NoteView: View {
                 Button("Delete note", systemImage: "trash") { app.review.remove([note.id], from: task.id) }.labelStyle(.iconOnly).buttonStyle(.borderless)
             }
         }
-        .font(.body)
+        .font(.ui(.body))
         .padding(10)
         .background(.background.secondary, in: .rect(cornerRadius: 8))
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }

@@ -23,7 +23,7 @@ struct SmindMacApp: App {
 
         Settings { SettingsView().environment(app) }
 
-        Window("Usage", id: UsageWindow.id) { UsageWindow().environment(app) }
+        Window("Usage", id: UsageWindow.id) { UsageWindow().environment(app).modifier(Dressed()) }
             .defaultSize(width: 760, height: 560)
 
         MenuBarExtra(isInserted: $showsMenuBarItem) { MenuBarItems(hub: app.hub) } label: { MenuBarLabel(hub: app.hub) }
@@ -127,6 +127,12 @@ private struct AppCommands: Commands {
                 Text("Show Each").tag(ToolDetail.detailed)
                 Text("Always Fold").tag(ToolDetail.overview)
             }
+            Divider()
+            item("zoom.in")
+            item("zoom.out")
+            item("zoom.reset")
+            item("theme.cycle")
+            Divider()
             // A menu has nothing of the window's environment.
             if let app = hub.front { Menu("Connection") { ConnectionPicker().environment(app) } }
             item("connection.retry")

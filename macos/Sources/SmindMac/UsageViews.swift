@@ -50,7 +50,7 @@ struct UsageSummary: View {
                         .help("\(item.account.name): \(item.window.name)")
                     }
                 }
-                .font(.caption)
+                .font(.ui(.caption))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .clipped()
                 .contentShape(.rect)
@@ -62,7 +62,7 @@ struct UsageSummary: View {
 }
 
 private enum UsageColor {
-    static func of(_ used: Double) -> Color { used >= 90 ? .red : used >= 75 ? .orange : .accentColor }
+    static func of(_ used: Double) -> Color { used >= 90 ? .red : used >= 75 ? .orange : Look.accent }
 }
 
 struct PlanUsageView: View {
@@ -108,11 +108,11 @@ private struct AccountCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(account.name).font(.headline)
+                Text(account.name).font(.ui(.headline))
                 if let plan = account.report?.planLabel.nonEmpty { Pill(text: plan) }
                 Spacer()
                 if account.stale == true { Pill(text: "Old numbers", tone: .warning) }
-                if let read = account.report?.fetched { Text("Read \(read, format: .relative(presentation: .named))").font(.caption).foregroundStyle(.secondary) }
+                if let read = account.report?.fetched { Text("Read \(read, format: .relative(presentation: .named))").font(.ui(.caption)).foregroundStyle(.secondary) }
                 Button("Refresh", systemImage: "arrow.clockwise") { refresh() }.labelStyle(.iconOnly).buttonStyle(.borderless)
                     .disabled(isBusy || account.inFlight == true || account.refreshObstacle != nil).help(account.refreshObstacle ?? "Ask the provider now")
             }
@@ -147,7 +147,7 @@ private struct AccountCard: View {
                         .help("An estimate from the numbers read \(pace.sampled.formatted(.relative(presentation: .named))): about \(Int(pace.projected))% by the reset")
                 }
             }
-            .font(.caption)
+            .font(.ui(.caption))
             .foregroundStyle(.secondary)
         }
     }
@@ -197,7 +197,7 @@ private struct TokenUsageView: View {
                     Spacer()
                     Text("Costs are estimates at API prices. A subscription is not billed by the token.")
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.ui(.caption)).foregroundStyle(.secondary)
             } else if error == nil { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .padding(16)
@@ -253,25 +253,25 @@ private struct UsageHistoryView: View {
                     Button("Refresh", systemImage: "arrow.clockwise") { round += 1 }.labelStyle(.iconOnly).buttonStyle(.borderless)
                 }
                 if let error { ErrorText(error) }
-                Text("Tokens in the last 7 days").font(.headline)
+                Text("Tokens in the last 7 days").font(.ui(.headline))
                 if days.isEmpty, error == nil { ProgressView().frame(maxWidth: .infinity) } else {
                     Chart(bars) { BarMark(x: .value("Day", $0.day, unit: .day), y: .value("Tokens", $0.value)).foregroundStyle(by: .value("Kind", $0.kind)) }
                         .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.weekday(.abbreviated).day()) } }
                         .frame(height: 200)
-                    if days.contains(where: { $0.rows == nil }) { Text("Some days could not be read.").font(.caption).foregroundStyle(.orange) }
+                    if days.contains(where: { $0.rows == nil }) { Text("Some days could not be read.").font(.ui(.caption)).foregroundStyle(.orange) }
                 }
-                Text("Recent chats").font(.headline)
+                Text("Recent chats").font(.ui(.headline))
                 if recent.isEmpty { Text("None in this time.").foregroundStyle(.secondary) }
                 ForEach(recent.filter { provider.isEmpty || $0.providers.contains(provider) }.prefix(10)) { chat in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(app.sidebar.task(chat.taskID)?.title ?? "Task \(chat.taskID)").lineLimit(1)
-                            Text([chat.runs == 1 ? "1 turn" : "\(chat.runs) turns", chat.models.joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text([chat.runs == 1 ? "1 turn" : "\(chat.runs) turns", chat.models.joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()
-                        if let share = chat.cacheShare { Text("\(share, format: .percent.precision(.fractionLength(0))) cached").font(.caption).foregroundStyle(.secondary) }
+                        if let share = chat.cacheShare { Text("\(share, format: .percent.precision(.fractionLength(0))) cached").font(.ui(.caption)).foregroundStyle(.secondary) }
                         Text("\(chat.input.map(\.compact) ?? "–") in, \(chat.output.map(\.compact) ?? "–") out").monospacedDigit()
-                        Text(chat.last, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary).frame(width: 90, alignment: .trailing)
+                        Text(chat.last, format: .relative(presentation: .named)).font(.ui(.caption)).foregroundStyle(.secondary).frame(width: 90, alignment: .trailing)
                         Button("Open") { app.hub.open(task: chat.taskID, chat: chat.id) }.controlSize(.small).disabled(app.sidebar.task(chat.taskID) == nil)
                     }
                 }
@@ -324,7 +324,7 @@ private struct EfficiencyView: View {
                 }
                 .monospacedDigit()
                 .overlay { if report.aggregates?.isEmpty != false { Text("No runs in this time.").foregroundStyle(.secondary) } }
-                if report.truncated == true { Text("Only the newest runs are counted.").font(.caption).foregroundStyle(.secondary) }
+                if report.truncated == true { Text("Only the newest runs are counted.").font(.ui(.caption)).foregroundStyle(.secondary) }
             } else if error == nil { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .padding(16)

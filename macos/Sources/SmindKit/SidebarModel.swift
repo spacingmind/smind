@@ -187,6 +187,9 @@ public final class SidebarModel {
         return result
     }
 
+    /// Of the task's newest turn, as far as it is known.
+    public func latestStatus(of taskID: Int64) -> RunStatus? { activity(of: taskID) == .idle ? lastStatus[taskID] : .running }
+
     /// Turns that run now, in every task.
     public var runningCount: Int { liveRuns.count }
 

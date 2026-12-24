@@ -13,7 +13,7 @@ struct ChatView: View {
             if let task = app.selectedTask { SetupBanner(task: task) }
             if let compaction = chat.compaction { CompactionBanner(compaction: compaction) }
             if app.findsInChat { FindBar(query: $query) }
-            transcript.environment(\.soughtText, app.findsInChat ? query.trimmingCharacters(in: .whitespacesAndNewlines) : "")
+            transcript.environment(\.font, .content(.body)).environment(\.soughtText, app.findsInChat ? query.trimmingCharacters(in: .whitespacesAndNewlines) : "")
             ComposerView()
         }
         .dropDestination(for: URL.self) { urls, _ in chat.attach(urls) } isTargeted: { isDropTarget = $0 }
@@ -65,7 +65,7 @@ struct ChatView: View {
     private var scroll: some View {
         let chat = app.chat
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
+            LazyVStack(alignment: .leading, spacing: Look.room(22)) {
                 if chat.hasEarlierRuns {
                     Button("Load Earlier Turns") { chat.loadEarlierRuns() }
                         .frame(maxWidth: .infinity)
@@ -73,7 +73,7 @@ struct ChatView: View {
                 if !chat.hasEarlierRuns, let open = chat.chat, let fork = open.fork { ForkOrigin(chat: open, fork: fork) }
                 ForEach(chat.runs) { run in
                     // One view per turn, so that the scroll view can find it.
-                    VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: Look.room(22)) {
                         ProviderDivider(run: run)
                         RunView(run: run)
                     }

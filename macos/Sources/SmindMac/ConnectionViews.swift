@@ -15,7 +15,7 @@ struct ConnectionSettings: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(connection.name)
-                            Text(connection.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Text(connection.detail).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         }
                         Spacer()
                         if connection.id == list.selectedID { Text(state).foregroundStyle(.secondary) } else { Button("Connect") { app.hub.connect(to: connection) } }
@@ -30,7 +30,7 @@ struct ConnectionSettings: View {
                 }
                 Button("Add Connection…") { app.sheet = .addConnection }
             }
-            Text("Passwords and sessions are not saved. After this app has quit, a connection with a password asks for it again.").font(.callout).foregroundStyle(.secondary)
+            Text("Passwords and sessions are not saved. After this app has quit, a connection with a password asks for it again.").font(.ui(.callout)).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
         .alert("Rename connection", isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } })) {
@@ -75,7 +75,7 @@ struct AddConnectionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Add a connection").font(.headline)
+            Text("Add a connection").font(.ui(.headline))
             Picker("How", selection: $way) { ForEach(ConnectionForm.Way.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
             ConnectionForm(way: $way) { dismiss() }
             HStack {
@@ -144,14 +144,14 @@ struct ConnectionForm: View {
             if probe.needsPassword { SecureField("Password of the daemon", text: $entry.password) }
             if let endpoint = try? Endpoint(address: entry.address), !endpoint.isEncrypted, !endpoint.isLoopback {
                 Label("This connection is not encrypted. The password and everything after it can be read on the way, unless a VPN such as Tailscale carries it.", systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(.callout)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
     @ViewBuilder private var ssh: some View {
         Text("Goes through the system's ssh with your keys and settings. Nothing changes on that machine, and the daemon must already run there.")
-            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         TextField("Host, such as homelab or user@10.0.0.5", text: $host)
         HStack {
             TextField("SSH port (optional)", text: $sshPort)
@@ -161,7 +161,7 @@ struct ConnectionForm: View {
 
     @ViewBuilder private var relay: some View {
         Text("On the daemon's machine, run `smind relay offer --desktop` and paste the link here. It is like a password: do not share it.")
-            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         SecureField("Pairing link", text: $pairing)
         if let offer {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {

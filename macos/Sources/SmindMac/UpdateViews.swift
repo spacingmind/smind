@@ -86,7 +86,7 @@ struct AppUpdateSheet: View {
     var body: some View {
         let updater = app.hub.updater
         VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.title2.bold())
+            Text(title).font(.ui(.title2).bold())
             content
             HStack {
                 Spacer()

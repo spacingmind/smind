@@ -11,7 +11,7 @@ struct RunView: View {
     @Environment(\.soughtText) private var sought
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Look.room(12)) {
             if run.summary.origin == "child_event" { ChildUpdateView(prompt: run.prompt) } else {
                 Text(AttributedString(run.prompt).marking(sought))
                     .textSelection(.enabled)
@@ -26,7 +26,7 @@ struct RunView: View {
             }
             if run.isTruncated {
                 Text("The oldest part of this turn is left out because it is very long.")
-                    .font(.callout)
+                    .font(.content(.callout))
                     .foregroundStyle(.secondary)
             }
             ForEach(TimelineGroup.fold(run.items, detail, isRunning: run.isRunning)) { group in
@@ -84,7 +84,7 @@ private struct TimelineRow: View {
         case .plan(let entries): PlanRow(entries: entries)
         case .note(let text):
             Text(AttributedString(text).marking(sought))
-                .font(.callout)
+                .font(.content(.callout))
                 .foregroundStyle(.secondary)
         }
     }
@@ -101,7 +101,7 @@ private struct ThinkingRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 4)
         }
-        .font(.callout)
+        .font(.content(.callout))
         .foregroundStyle(.secondary)
     }
 }

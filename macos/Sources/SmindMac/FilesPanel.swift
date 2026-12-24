@@ -41,7 +41,7 @@ struct StatusMark: View {
     let status: String
 
     var body: some View {
-        Text(letter).font(.caption.monospaced().bold()).foregroundStyle(Self.color(status)).accessibilityLabel(status)
+        Text(letter).font(.code(.caption).bold()).foregroundStyle(Self.color(status)).accessibilityLabel(status)
     }
 
     private var letter: String { status == "added" ? "A" : status == "deleted" ? "D" : status == "modified" ? "M" : String(status.prefix(1)).uppercased() }

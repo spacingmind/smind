@@ -29,11 +29,11 @@ struct RunFooter: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .help(details(summary))
-                    .opacity(isVisible || outcome.sentence != nil ? 1 : 0.5)
+                    .opacity(isVisible || outcome.sentence != nil ? 1 : Look.settings.transcript == .compact ? 0 : 0.5)
             }
             if summary.hitLimit { failover(isLast) }
         }
-        .font(.callout)
+        .font(.content(.callout))
     }
 
     @ViewBuilder private func failover(_ isLast: Bool) -> some View {
@@ -135,7 +135,7 @@ struct EfficiencyButton: View {
                         }
                     } else if let error { Text(error).foregroundStyle(.red) } else { ProgressView().controlSize(.small) }
                 }
-                .font(.callout)
+                .font(.content(.callout))
                 .padding()
                 .task {
                     do { found = try await app.chat.efficiency(of: run) } catch { self.error = error.localizedDescription }
@@ -208,7 +208,7 @@ struct FindBar: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
-        .font(.callout)
+        .font(.content(.callout))
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
         .background(.bar)

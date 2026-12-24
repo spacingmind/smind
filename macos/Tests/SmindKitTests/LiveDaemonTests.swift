@@ -502,6 +502,30 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func looksAreSharedAcrossDevices() async throws {
+        try await withApp { app, _ in
+            let client = try #require(app.connection.client)
+            let mac = AppearanceStore(read: { nil }, write: { _ in }), other = AppearanceStore(read: { nil }, write: { _ in })
+            mac.connected(client)
+            try await eventually("the daemon keeps looks") { mac.canSync == true }
+            mac.settings.synced = [.accent]
+            mac.settings.accent = .violet
+            mac.settings.scheme = .dark
+            mac.settings.accent = .rose
+            struct Reply: Decodable, Sendable { struct Entry: Decodable, Sendable { var value: JSONValue }; var groups: [String: Entry] }
+            for _ in 0..<100 {
+                let reply: Reply = try await app.call("appearance.get", NoParams())
+                #expect(reply.groups["theme"] == nil, "only what the user shares")
+                if reply.groups["accent"]?.value == .object(["id": .string("rose")]) { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            other.settings.synced = [.accent]
+            other.connected(client)
+            try await eventually("the other device follows") { other.settings.accent == .rose }
+            #expect(other.settings.scheme == .system)
+        }
+    }
+
     @Test func theSidebarGroupsTasksOfThisAndOtherClients() async throws {
         try await withApp { app, first in
             app.projects.clientID = { app.sidebar.clientID }

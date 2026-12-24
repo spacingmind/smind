@@ -59,11 +59,13 @@ struct SidebarView: View {
                     Text("No task fits the filter.").foregroundStyle(.secondary)
                     Button("Show All Tasks") { (sidebar.filter.automations, sidebar.filter.hidesOtherClients) = (false, false) }.buttonStyle(.link)
                 }
-                .font(.callout)
+                .font(.ui(.callout))
                 .selectionDisabled()
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(SidebarBackground.isOwn ? .hidden : .automatic)
+        .background(SidebarBackground())
         .toolbar {
             ToolbarItem { SidebarOptions() }
             ToolbarItem {
@@ -245,7 +247,7 @@ private struct TaskRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .fontWeight(isUnread ? .semibold : nil)
-                if let project { Text(project).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if let project { Text(project).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 4)
             if let git { GitMarks(git: git) }
@@ -279,7 +281,7 @@ private struct GitMarks: View {
                     .foregroundStyle(pr.state == "merged" ? .purple : pr.state == "open" ? .green : .secondary)
                     .accessibilityLabel("Pull request \(pr.number), \(pr.state)")
             } else if let mark = git.marks.first {
-                Text(mark).font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+                Text(mark).font(.ui(.caption2)).monospacedDigit().foregroundStyle(.secondary)
             }
         }
         .imageScale(.small)

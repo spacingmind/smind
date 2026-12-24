@@ -146,7 +146,7 @@ struct NewTaskSheet: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private var baseName: String { branches?.defaultBase.flatMap { $0.isEmpty ? nil : $0 } ?? "the workspace default" }

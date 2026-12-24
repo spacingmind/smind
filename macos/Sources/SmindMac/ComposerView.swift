@@ -18,7 +18,7 @@ struct ComposerView: View {
                     Button("Dismiss") { chat.dismissError() }
                         .buttonStyle(.link)
                 }
-                .font(.callout)
+                .font(.ui(.callout))
             }
             ForEach(chat.unsent) { item in
                 HStack(alignment: .firstTextBaseline) {
@@ -28,7 +28,7 @@ struct ComposerView: View {
                     Spacer()
                     Button("Dismiss") { chat.dismiss(item) }.buttonStyle(.link)
                 }
-                .font(.callout)
+                .font(.ui(.callout))
             }
             ForEach(chat.queued) { QueuedRow(chat: chat, item: $0) }
             QuotaBanner()
@@ -107,7 +107,7 @@ private struct QueuedRow: View {
                 Label(item.isChildUpdate ? "Child updates" : item.prompt, systemImage: "clock")
                     .lineLimit(1)
                     .help(item.isChildUpdate ? "News from child tasks" : item.prompt)
-                if let note = item.note { Text(note).font(.caption) }
+                if let note = item.note { Text(note).font(.ui(.caption)) }
             }
             .foregroundStyle(.secondary)
             Spacer(minLength: 4)
@@ -125,6 +125,6 @@ private struct QueuedRow: View {
                 .help("Remove it from the queue")
         }
         .buttonStyle(.borderless)
-        .font(.callout)
+        .font(.ui(.callout))
     }
 }

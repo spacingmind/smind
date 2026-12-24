@@ -13,7 +13,7 @@ struct FirstRunSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(isConnected ? "Your agents" : "Welcome to sMind").font(.title2.bold())
+            Text(isConnected ? "Your agents" : "Welcome to sMind").font(.ui(.title2).bold())
             if isConnected { AgentChecklist() } else {
                 Text("Choose where the daemon runs. It does the work, and this app shows it. You can change this later in Settings.").foregroundStyle(.secondary)
                 card(.here, "desktopcomputer", "On this Mac", here)
@@ -22,7 +22,7 @@ struct FirstRunSheet: View {
                     Picker("How", selection: $way) { ForEach(ConnectionForm.Way.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
                     ConnectionForm(way: $way) { isConnected = true }
                 }
-                if choice == .here, [.install, .update].contains(step), !isRunning, app.localDaemon.isBundledUnreleased { UnreleasedWarning().font(.callout) }
+                if choice == .here, [.install, .update].contains(step), !isRunning, app.localDaemon.isBundledUnreleased { UnreleasedWarning().font(.ui(.callout)) }
                 if let error = app.localDaemon.error, choice == .here { ErrorText(error) }
             }
             HStack {
@@ -48,7 +48,7 @@ struct FirstRunSheet: View {
     private func card(_ kind: Choice, _ symbol: String, _ title: String, _ text: String) -> some View {
         Button { choice = kind } label: {
             HStack(spacing: 12) {
-                Image(systemName: symbol).font(.title2).frame(width: 32)
+                Image(systemName: symbol).font(.ui(.title2)).frame(width: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).bold()
                     Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)

@@ -45,7 +45,7 @@ struct FinderView: View {
                         LazyVStack(alignment: .leading, spacing: 1) {
                             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                                 if kind == .commands, index == 0 || rows[index - 1].group != row.group {
-                                    Text(row.group).font(.caption.bold()).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, index == 0 ? 2 : 8)
+                                    Text(row.group).font(.ui(.caption).bold()).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, index == 0 ? 2 : 8)
                                 }
                                 line(row, isActive: index == active).id(row.id)
                             }

@@ -49,7 +49,7 @@ struct ChatBar: View {
     var body: some View {
         let chat = app.chat
         HStack(spacing: 8) {
-            Text(chat.chat?.name ?? "").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Text(chat.chat?.name ?? "").font(.ui(.callout)).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             OutlineButton()
             Button("Find in Chat", systemImage: "magnifyingglass") { app.findsInChat.toggle() }
@@ -111,7 +111,7 @@ struct ForkOrigin: View {
                 }
             }
         }
-        .font(.callout)
+        .font(.ui(.callout))
         .foregroundStyle(.secondary)
     }
 }

@@ -102,7 +102,7 @@ struct AddProjectSheet: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var cloneFields: some View {
@@ -124,7 +124,7 @@ struct AddProjectSheet: View {
                 Spacer()
                 Button("Stop") { Task { await app.projects.cancelClone() } }
             }
-            .font(.callout)
+            .font(.ui(.callout))
         case .failed(let error):
             Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         case .done, nil: EmptyView()
@@ -145,7 +145,7 @@ struct AddProjectSheet: View {
                 Image(systemName: repo.private == true ? "lock" : "book.closed").foregroundStyle(.secondary)
                 VStack(alignment: .leading) {
                     Text(repo.fullName)
-                    if let text = repo.description, !text.isEmpty { Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    if let text = repo.description, !text.isEmpty { Text(text).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1) }
                 }
             } pick: { repo in
                 url = usesSSH ? repo.sshUrl ?? repo.cloneUrl : repo.cloneUrl
@@ -165,10 +165,10 @@ struct AddProjectSheet: View {
         } row: { project in
             VStack(alignment: .leading) {
                 Text((project.path as NSString).lastPathComponent)
-                Text(project.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(project.path).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
-            Text(project.alreadyWorkspace ? "Added" : "\(project.sessions) sessions").font(.caption).foregroundStyle(.secondary)
+            Text(project.alreadyWorkspace ? "Added" : "\(project.sessions) sessions").font(.ui(.caption)).foregroundStyle(.secondary)
         } pick: { project in
             app.perform { try await open(project.path) }
         }

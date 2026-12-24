@@ -43,7 +43,7 @@ struct HomeView: View {
         ScrollView {
             VStack(spacing: 20) {
                 Image(systemName: "macwindow.and.cursorarrow").font(.system(size: 44, weight: .thin)).foregroundStyle(.tertiary).accessibilityHidden(true)
-                Text(greeting).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                Text(greeting).font(.ui(.title2).weight(.semibold)).multilineTextAlignment(.center)
                 VStack(alignment: .leading, spacing: 12) {
                     if app.sidebar.hasLoaded, app.sidebar.sections.isEmpty {
                         firstSteps(readiness)
@@ -161,7 +161,7 @@ struct HomeView: View {
     private var getStarted: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Get started").font(.headline)
+                Text("Get started").font(.ui(.headline))
                 Spacer()
                 Button("Dismiss") { isDismissed = true }.buttonStyle(.link)
             }
@@ -179,7 +179,7 @@ struct HomeView: View {
                 .accessibilityLabel(isDone ? "Done" : "To do")
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(status).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(status).font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             action()
@@ -191,13 +191,13 @@ struct HomeView: View {
         let providers = app.chat.options.providers, ready = app.hub.agents.ready(of: providers)
         return VStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Add a project", systemImage: "folder").font(.headline)
+                Label("Add a project", systemImage: "folder").font(.ui(.headline))
                 Text("Choose a folder with your code. Each task works in its own copy of it.").foregroundStyle(.secondary)
                 Button("Add Project…") { app.sheet = .addProject }.keyboardShortcut(.defaultAction)
             }
             .cardShape()
             VStack(alignment: .leading, spacing: 8) {
-                Label("Agents", systemImage: "cpu").font(.headline)
+                Label("Agents", systemImage: "cpu").font(.ui(.headline))
                 Text(readiness == .ready ? "Ready: " + ready.map(\.label).joined(separator: ", ") : app.hub.agents.summary(of: providers))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Show Agents…") { app.sheet = .agents }
@@ -220,7 +220,7 @@ struct AgentsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Your agents").font(.headline)
+            Text("Your agents").font(.ui(.headline))
             AgentChecklist()
             HStack {
                 Spacer()

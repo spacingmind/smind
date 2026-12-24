@@ -32,7 +32,7 @@ struct RunOptionsBar: View {
             .controlSize(.small)
             .fixedSize(horizontal: false, vertical: true)
         } else if options.isSettled {
-            Text("No agent can run now. Set one up in the sMind app.").font(.callout).foregroundStyle(.secondary)
+            Text("No agent can run now. Set one up in the sMind app.").font(.ui(.callout)).foregroundStyle(.secondary)
         }
     }
 
@@ -246,7 +246,7 @@ private struct ModelPicker: View {
 
     private func heading(_ text: String) -> some View {
         Text(text)
-            .font(.caption.bold())
+            .font(.ui(.caption).bold())
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
             .padding(.top, 6)
@@ -257,7 +257,7 @@ private struct ModelPicker: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).lineLimit(1)
-                if let note { Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if let note { Text(note).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)

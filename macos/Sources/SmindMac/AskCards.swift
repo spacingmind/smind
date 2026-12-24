@@ -10,7 +10,7 @@ struct AskCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: symbol)
-                .font(.headline)
+                .font(.ui(.headline))
                 .foregroundStyle(.orange)
             content
         }
@@ -50,7 +50,7 @@ struct AnswerError: View {
         if let text {
             Text(text)
                 .foregroundStyle(.red)
-                .font(.callout)
+                .font(.ui(.callout))
                 .textSelection(.enabled)
         }
     }

@@ -37,14 +37,14 @@ private struct RelationPill: View {
         .accessibilityLabel("\(group.name): \(group.summary)")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(group.name).font(.headline)
+                Text(group.name).font(.ui(.headline))
                 ForEach(group.issues, id: \.self) { number in
                     Button("Issue #\(String(number))") { show(issue: number) }.buttonStyle(.link)
                 }
                 let rows = group.active + (showsArchived ? group.archived : [])
                 if rows.isEmpty, group.issues.isEmpty { Text("Nothing active.").foregroundStyle(.secondary) }
                 ForEach(Array(rows.enumerated()), id: \.offset) { row($0.element) }
-                if !group.archived.isEmpty { Toggle("Show \(group.archived.count) archived", isOn: $showsArchived).font(.callout) }
+                if !group.archived.isEmpty { Toggle("Show \(group.archived.count) archived", isOn: $showsArchived).font(.ui(.callout)) }
                 if group.name == "Validations", let task = app.selectedTask {
                     Button("Archive Finished Sub-tasks…") {
                         isOpen = false
@@ -68,7 +68,7 @@ private struct RelationPill: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(relation.title).lineLimit(2)
                 Text([relation.label, relation.commit, relation.hostAlias, relation.isArchived ? "archived" : nil].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 6)
             if let state = relation.state.nonEmpty { Pill(text: state, tone: Relation.tone(state)) }
@@ -97,7 +97,7 @@ struct IssueSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("Issue #\(String(number))", systemImage: "smallcircle.filled.circle").font(.title3.bold())
+                Label("Issue #\(String(number))", systemImage: "smallcircle.filled.circle").font(.ui(.title3).bold())
                 if let title = app.sidebar.workspace(workspaceID)?.title { Pill(text: title) }
                 Spacer()
                 Button("Refresh", systemImage: "arrow.clockwise") { round += 1 }.labelStyle(.iconOnly).buttonStyle(.borderless)
@@ -140,9 +140,9 @@ struct IssueSheet: View {
                             Spacer()
                             if task.archivedAt == nil { Button("Open") { open(task.id) }.controlSize(.small) }
                         }
-                        if let branch = task.branch.nonEmpty { Text(branch).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
+                        if let branch = task.branch.nonEmpty { Text(branch).font(.code(.caption)).foregroundStyle(.secondary).textSelection(.enabled) }
                         ForEach(Array((task.relations ?? []).enumerated()), id: \.offset) { _, relation in
-                            Text("\(relation.label) \(relation.title)" + (relation.state.nonEmpty.map { " · \($0)" } ?? "")).font(.caption).foregroundStyle(.secondary)
+                            Text("\(relation.label) \(relation.title)" + (relation.state.nonEmpty.map { " · \($0)" } ?? "")).font(.ui(.caption)).foregroundStyle(.secondary)
                         }
                     }
                     .cardShape()
@@ -154,8 +154,8 @@ struct IssueSheet: View {
                     HStack {
                         Pill(text: check.validation.label, tone: check.validation.tone)
                         Text(check.task.title).lineLimit(1)
-                        Text(check.validation.commit).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        if let profile = check.validation.validatorProfile.nonEmpty { Text(profile).font(.caption).foregroundStyle(.secondary) }
+                        Text(check.validation.commit).font(.code(.caption)).foregroundStyle(.secondary)
+                        if let profile = check.validation.validatorProfile.nonEmpty { Text(profile).font(.ui(.caption)).foregroundStyle(.secondary) }
                         Spacer()
                         if let id = check.validation.validatorTaskId { Button("Validator") { open(id) }.controlSize(.small) }
                     }
@@ -165,7 +165,7 @@ struct IssueSheet: View {
                 if work.pullRequests.isEmpty { Text("None yet.").foregroundStyle(.secondary) }
                 ForEach(work.pullRequests, id: \.number) { pr in
                     HStack {
-                        Text("#\(String(pr.number))").font(.callout.monospaced())
+                        Text("#\(String(pr.number))").font(.code(.callout))
                         Text(pr.title ?? "").lineLimit(1)
                         if let state = pr.state.nonEmpty { Pill(text: state, tone: Relation.tone(state)) }
                         Spacer()
@@ -178,7 +178,7 @@ struct IssueSheet: View {
 
     private func part(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
+            Text(title).font(.ui(.headline))
             content()
         }
     }

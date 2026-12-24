@@ -15,7 +15,7 @@ struct GitBar: View {
                 Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(branch.name).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                    Text(standing(git)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(standing(git)).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 if isUpdating { ProgressView().controlSize(.small) }
@@ -36,7 +36,7 @@ struct GitBar: View {
                     .disabled(isUpdating)
                 }
             }
-            .font(.callout)
+            .font(.ui(.callout))
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             if git.hasConflicts {
@@ -46,7 +46,7 @@ struct GitBar: View {
                     Spacer()
                     Button("Update…") { app.sheet = .update(task) }.disabled(git.actions?["updateFromBase"]?.enabled != true)
                 }
-                .font(.callout)
+                .font(.ui(.callout))
                 .padding(.horizontal, 12)
                 .padding(.bottom, 7)
             }
@@ -111,7 +111,7 @@ struct UpdateSheet: View {
             } content: {
                 Text("The worktree is in the middle of it. Finish it there, or let the agent do it.").fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 3) {
-                    ForEach(conflict.files.prefix(10), id: \.self) { Text($0).font(.callout.monospaced()).lineLimit(1).truncationMode(.head) }
+                    ForEach(conflict.files.prefix(10), id: \.self) { Text($0).font(.code(.callout)).lineLimit(1).truncationMode(.head) }
                     if conflict.files.count > 10 { Text("and \(conflict.files.count - 10) more").foregroundStyle(.secondary) }
                 }
             }
@@ -129,7 +129,7 @@ struct UpdateSheet: View {
                     Toggle("Rebase instead of merge", isOn: $rebases)
                     if rebases, git?.isPublished == true {
                         Label("The branch is already published. After a rebase it cannot be pushed as usual.", systemImage: "exclamationmark.triangle")
-                            .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                            .font(.ui(.callout)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -209,7 +209,7 @@ struct CreatePRSheet: View {
     var body: some View {
         let git = app.git.byTask[task.id]
         VStack(alignment: .leading, spacing: 12) {
-            Text("New Pull Request").font(.headline)
+            Text("New Pull Request").font(.ui(.headline))
             HStack {
                 Text(preview?.head.branch ?? git?.branch?.name ?? "").lineLimit(1).truncationMode(.middle)
                 Image(systemName: "arrow.right").foregroundStyle(.secondary)
@@ -217,14 +217,14 @@ struct CreatePRSheet: View {
             }
             if let parent = git?.base?.parentBranch.nonEmpty {
                 Text(base == parent ? "Stacked on \(parent)." : "The parent task's branch is not published yet, so this goes to \(base).")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.ui(.callout)).foregroundStyle(.secondary)
             }
             ForEach(preview?.blockers ?? [], id: \.code) { blocker in
                 Label(blocker.reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             TextField("Title", text: Binding(get: { title ?? preview?.defaults.title ?? "" }, set: { title = $0 })).textFieldStyle(.roundedBorder)
             TextEditor(text: Binding(get: { text ?? preview?.defaults.body ?? "" }, set: { text = $0 }))
-                .font(.body.monospaced())
+                .font(.code(.body))
                 .frame(minHeight: 160)
                 .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.separator) }
                 .accessibilityLabel("Description")
@@ -234,11 +234,11 @@ struct CreatePRSheet: View {
                 if let preview {
                     let waiting = preview.uncommitted.count
                     Text("\(preview.commitCount) commit\(preview.commitCount == 1 ? "" : "s")" + (waiting > 0 ? ", \(waiting) uncommitted file\(waiting == 1 ? "" : "s") not included" : ""))
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.ui(.callout)).foregroundStyle(.secondary)
                 } else if error == nil { ProgressView().controlSize(.small) }
             }
             if preview?.isCopy == true {
-                Text("This opens from a rebased copy of the branch. Later commits are not added by themselves.").font(.callout).foregroundStyle(.secondary)
+                Text("This opens from a rebased copy of the branch. Later commits are not added by themselves.").font(.ui(.callout)).foregroundStyle(.secondary)
             }
             if let error {
                 HStack {
@@ -288,7 +288,7 @@ struct CreatePRSheet: View {
 struct ErrorText: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.callout).foregroundStyle(.red).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+    var body: some View { Text(text).font(.ui(.callout)).foregroundStyle(.red).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
 }
 
 // MARK: - Pull request
@@ -337,7 +337,7 @@ struct PullRequestPanel: View {
 
     @ViewBuilder private func head(_ pr: PRDetails, _ page: PullRequestPage) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(pr.title).font(.headline).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Text(pr.title).font(.ui(.headline)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Text("#\(pr.number)").foregroundStyle(.secondary)
                 Text(pr.state == "merged" ? "Merged" : pr.state == "closed" ? "Closed" : pr.draft ? "Draft" : "Open")
@@ -348,12 +348,12 @@ struct PullRequestPanel: View {
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await page.refresh() } }.labelStyle(.iconOnly).buttonStyle(.borderless)
                 if let url = pr.webURL { Button("Open on GitHub", systemImage: "arrow.up.forward.square") { openURL(url) }.labelStyle(.iconOnly).buttonStyle(.borderless) }
             }
-            .font(.callout)
-            if let old = PullRequest.reason(stale: pr.stale) { Label(old, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary) }
+            .font(.ui(.callout))
+            if let old = PullRequest.reason(stale: pr.stale) { Label(old, systemImage: "info.circle").font(.ui(.callout)).foregroundStyle(.secondary) }
             if let error = page.error { ErrorText(error) }
             Toggle(isOn: Binding(get: { page.watch?.isActive == true }, set: { on in app.perform { try await page.watch(on) } })) {
                 Text("Watch this pull request")
-                Text("sMind looks at it now and then, also while this page is closed, and tells you what changed.").font(.caption).foregroundStyle(.secondary)
+                Text("sMind looks at it now and then, also while this page is closed, and tells you what changed.").font(.ui(.caption)).foregroundStyle(.secondary)
             }
             .toggleStyle(.switch)
             .controlSize(.small)
@@ -367,8 +367,8 @@ struct PullRequestPanel: View {
     private func section(_ title: String, _ note: String, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(title).font(.subheadline.bold())
-                Text(note).font(.callout).foregroundStyle(.secondary)
+                Text(title).font(.ui(.subheadline).bold())
+                Text(note).font(.ui(.callout)).foregroundStyle(.secondary)
             }
             content()
         }
@@ -380,7 +380,7 @@ struct PullRequestPanel: View {
             checks.failed > 0 ? "\(checks.failed) failed" : nil, checks.pending > 0 ? "\(checks.pending) running" : nil, checks.passed > 0 ? "\(checks.passed) passed" : nil,
         ].compactMap { $0 }.joined(separator: ", ")) {
             ForEach(checks.sorted) { CheckRow(check: $0, pr: pr) }
-            if checks.truncated { Text("GitHub has more checks than are shown here.").font(.caption).foregroundStyle(.secondary) }
+            if checks.truncated { Text("GitHub has more checks than are shown here.").font(.ui(.caption)).foregroundStyle(.secondary) }
         }
     }
 
@@ -395,9 +395,9 @@ struct PullRequestPanel: View {
                     }
                     if !review.body.isEmpty { MarkdownView(source: review.body + (review.bodyTruncated ? " …" : "")) }
                 }
-                .font(.callout)
+                .font(.ui(.callout))
             }
-            if let waiting = pr.reviews.awaiting, !waiting.isEmpty { Text("Waiting for \(waiting.formatted())").font(.callout).foregroundStyle(.secondary) }
+            if let waiting = pr.reviews.awaiting, !waiting.isEmpty { Text("Waiting for \(waiting.formatted())").font(.ui(.callout)).foregroundStyle(.secondary) }
         }
     }
 
@@ -406,7 +406,7 @@ struct PullRequestPanel: View {
         return section("Conversations", all.isEmpty ? "none" : "\(pr.unresolved.count) unresolved") {
             if !pr.unresolved.isEmpty { Button("Send All Unresolved to the Agent") { app.write(toChat: pr.promptForUnresolved(), app.chat.draftKey) } }
             ForEach(all.filter { !$0.isResolved } + all.filter(\.isResolved)) { ConversationView(thread: $0, pr: pr) }
-            if pr.threads.truncated { Text("GitHub has more conversations than are shown here.").font(.caption).foregroundStyle(.secondary) }
+            if pr.threads.truncated { Text("GitHub has more conversations than are shown here.").font(.ui(.caption)).foregroundStyle(.secondary) }
         }
     }
 }
@@ -446,14 +446,14 @@ private struct CheckRow: View {
             }
             if showsLog {
                 if let log {
-                    ScrollView([.vertical, .horizontal]) { Text(log.text.isEmpty ? "The log is empty." : log.text).font(.caption.monospaced()).textSelection(.enabled).fixedSize().padding(8) }
+                    ScrollView([.vertical, .horizontal]) { Text(log.text.isEmpty ? "The log is empty." : log.text).font(.code(.caption)).textSelection(.enabled).fixedSize().padding(8) }
                         .defaultScrollAnchor(.bottomLeading)
                         .frame(maxWidth: .infinity, maxHeight: 260, alignment: .leading)
                         .background(.background.secondary, in: .rect(cornerRadius: 6))
                 } else if let error { ErrorText(error) } else { ProgressView().controlSize(.small) }
             }
         }
-        .font(.callout)
+        .font(.ui(.callout))
         .task(id: "\(showsLog) \(check.state)") {
             guard showsLog else { return }
             do { (log, error) = (try await app.pullRequest.log(of: check), nil) } catch { self.error = error.localizedDescription }
@@ -507,6 +507,6 @@ private struct ConversationView: View {
                 if thread.isResolved { Text("Resolved").foregroundStyle(.secondary) } else if thread.isOutdated { Text("Outdated").foregroundStyle(.secondary) }
             }
         }
-        .font(.callout)
+        .font(.ui(.callout))
     }
 }

@@ -115,7 +115,7 @@ struct SetupBanner: View {
                 }
                 if showsLog, !log.isEmpty { ScrollView { CodeBlock(text: log) }.frame(maxHeight: 220) }
             }
-            .font(.callout)
+            .font(.ui(.callout))
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(.bar)
@@ -147,7 +147,7 @@ struct QuotaBanner: View {
                 Spacer()
                 Button("Dismiss") { app.usage.dismiss(notice) }.buttonStyle(.link)
             }
-            .font(.callout)
+            .font(.ui(.callout))
         } else if let provider = app.chat.options.provider, let until = provider.rests() {
             CooldownRow(provider: provider, until: until)
         }
@@ -167,7 +167,7 @@ private struct CooldownRow: View {
             Button("Try Again Now") { app.perform { try await app.usage.endCooldown(of: provider.id) } }.buttonStyle(.link)
                 .help("Ends the wait. Turns that were put off for it start again.")
         }
-        .font(.callout)
+        .font(.ui(.callout))
     }
 }
 
@@ -188,7 +188,7 @@ struct Chip: View {
 struct ChipShape: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .font(.callout)
+            .font(.ui(.callout))
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .background(.background.secondary, in: .capsule)

@@ -37,7 +37,7 @@ struct NewSpaceSheet: View {
             return true
         } content: {
             TextField("Name", text: $title).textFieldStyle(.roundedBorder)
-            Text("A space groups tasks in the sidebar.").font(.callout).foregroundStyle(.secondary)
+            Text("A space groups tasks in the sidebar.").font(.ui(.callout)).foregroundStyle(.secondary)
         }
     }
 }
@@ -144,7 +144,7 @@ struct WorkspaceSettingsSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
             control()
-            Text(help).font(.caption).foregroundStyle(.secondary)
+            Text(help).font(.ui(.caption)).foregroundStyle(.secondary)
         }
     }
 }
@@ -154,7 +154,7 @@ private struct ScriptEditor: View {
 
     var body: some View {
         TextEditor(text: $text)
-            .font(.body.monospaced())
+            .font(.code(.body))
             .autocorrectionDisabled()
             .frame(height: 90)
             .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.separator) }
@@ -181,7 +181,7 @@ struct ReadinessSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(finding.title)
                                     ForEach([finding.evidence, finding.status == "pass" ? nil : finding.fix].compactMap { $0.nonEmpty }, id: \.self) {
-                                        Text($0).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                        Text($0).font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                                     }
                                 }
                             }

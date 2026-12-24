@@ -38,7 +38,7 @@ final class Hub {
     private(set) var windows: [AppModel] = []
     var main: AppModel? { windows.first { $0.isMain } }
 
-    private var models: [any DaemonModel] { [sidebar, usage, git, projects, layouts, documents, inbox, care] + windows.flatMap(\.models) }
+    private var models: [any DaemonModel] { [sidebar, usage, git, projects, layouts, documents, inbox, care, Look.store] + windows.flatMap(\.models) }
 
     static let startsDaemonKey = "startsDaemon"
 
@@ -120,6 +120,12 @@ final class Hub {
     func leave(_ tasks: Set<Int64>) {
         for controller in controllers where controller.app.selectedTaskID.map(tasks.contains) == true { controller.close() }
         if let task = main?.selectedTaskID, tasks.contains(task) { main?.selectedTaskID = nil }
+    }
+
+    /// Light or dark, and how much shines through.
+    func dress() {
+        guard NSApp != nil else { return }
+        Look.apply(to: windows.compactMap { app in app.window.map { ($0, !app.isMain) } })
     }
 
     // MARK: - What the user looks at
@@ -228,6 +234,17 @@ final class Hub {
         watchWindows()
         notices.start()
         crashes.look()
+        follow { Look.settings } then: { [weak self] _ in self?.dress() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.dress() }
+        }
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
+            // The system has not changed its own setting yet.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(100))
+                self?.dress()
+            }
+        }
         follow { [sidebar] in sidebar.waiting.count } then: { NSApp.dockTile.badgeLabel = $0 > 0 ? "\($0)" : nil }
         focusChanged()
         start()

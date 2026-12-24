@@ -176,7 +176,7 @@ struct NoticePreferences: View {
                 if let error = center.error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             }
             PushSettings()
-            Text("Banners never show what an agent wrote or a task’s name, since a locked screen shows them too.").font(.callout).foregroundStyle(.secondary)
+            Text("Banners never show what an agent wrote or a task’s name, since a locked screen shows them too.").font(.ui(.callout)).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
         .onAppear { center.refresh() }

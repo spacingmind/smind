@@ -264,7 +264,7 @@ private struct TabButton: View {
                 .imageScale(.small)
                 .opacity(isHovered || isActive ? 1 : 0.35)
         }
-        .font(.callout)
+        .font(.ui(.callout))
         .padding(.horizontal, 9)
         .frame(height: 24)
         .background(isActive ? AnyShapeStyle(isFocused ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.quaternary)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 6))

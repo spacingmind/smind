@@ -39,7 +39,7 @@ struct FileTab: View {
                 Button("Save") { Task { await file.save() } }.disabled(!file.isDirty || file.isSaving)
             }
         }
-        .font(.callout)
+        .font(.ui(.callout))
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .contextMenu { FileActions(path: file.path, task: task) }
@@ -67,7 +67,7 @@ struct FileTab: View {
             }
         case .text where previews && file.isMarkup && file.line == nil: MarkupPreview(file: file)
         case .text:
-            CodeEditor(file: file) { text, lines in
+            CodeEditor(file: file, theme: Look.settings.theme, scale: Look.settings.scale(.code)) { text, lines in
                 app.send(toChat: text, about: "From \(file.path), \(lines):", language: Syntax.language(path: file.path))
             }
         }
@@ -87,7 +87,7 @@ struct FileTab: View {
             Spacer()
             buttons()
         }
-        .font(.callout)
+        .font(.ui(.callout))
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .background(.bar)
@@ -113,7 +113,7 @@ private struct ImagePage: View {
                 Spacer()
                 Toggle("Actual size", isOn: $isFullSize)
             }
-            .font(.callout)
+            .font(.ui(.callout))
             .padding(8)
         }
     }
@@ -192,6 +192,9 @@ private struct WebPage: NSViewRepresentable {
 struct CodeEditor: NSViewRepresentable {
     @AppStorage(TerminalSettings.fontSizeKey) private var fontSize = TerminalSettings.defaultFontSize
     let file: OpenFile
+    /// Of the user's theme, so that a change of it reaches the text.
+    let theme: Theme?
+    let scale: Double
     /// Hands picked text to the agent, with the lines it is from.
     let send: (String, String) -> Void
 
@@ -237,8 +240,9 @@ struct CodeEditor: NSViewRepresentable {
         guard let view = context.coordinator.view else { return }
         context.coordinator.use(file)
         view.send = send
-        let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        let font = NSFont.monospacedSystemFont(ofSize: fontSize * scale, weight: .regular)
         if view.font != font { view.font = font }
+        context.coordinator.wear(theme)
         context.coordinator.show(file.text)
         if let line = file.line {
             file.line = nil
@@ -252,6 +256,17 @@ struct CodeEditor: NSViewRepresentable {
         weak var view: CodeTextView?
         private var coloring: Task<Void, Never>?
         private var syntax: Syntax?
+
+        private var theme: Theme?
+
+        func wear(_ theme: Theme?) {
+            guard theme != self.theme, let view else { return }
+            self.theme = theme
+            view.textColor = Look.color("foreground", .labelColor)
+            view.backgroundColor = Look.color("background", .textBackgroundColor)
+            view.insertionPointColor = view.textColor ?? .textColor
+            color(after: .zero)
+        }
 
         init(_ file: OpenFile) {
             self.file = file

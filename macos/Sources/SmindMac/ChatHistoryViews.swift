@@ -27,7 +27,7 @@ struct CompactionBanner: View {
                 ScrollView { CodeBlock(text: compaction.summary) }.frame(maxHeight: 240)
             }
         }
-        .font(.callout)
+        .font(.ui(.callout))
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.bar)
@@ -71,7 +71,7 @@ struct ProviderDivider: View {
                     }
                 }
             }
-            .font(.callout)
+            .font(.ui(.callout))
             .foregroundStyle(.secondary)
         }
     }
@@ -146,7 +146,7 @@ struct UndoFilesSheet: View {
                         VStack(alignment: .leading, spacing: 3) {
                             ForEach(paths, id: \.path) { file in
                                 Text([file.path, file.action, file.reason].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
+                                    .font(.code(.callout)).lineLimit(1).truncationMode(.middle)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -11,14 +11,17 @@ struct PromptField: NSViewRepresentable {
     let text: String
     let placeholder: String
     let submit: @MainActor () -> Void
+    var size = Look.size(.body, .content)
+    var color = Look.color("foreground", .labelColor)
 
     static let maxLines: CGFloat = 10
 
     func makeNSView(context: Context) -> NSScrollView {
         let view = PromptTextView(frame: .zero)
         view.delegate = controller
-        view.font = .preferredFont(forTextStyle: .body)
-        view.textColor = .labelColor
+        view.font = .systemFont(ofSize: size)
+        view.textColor = color
+        view.insertionPointColor = color
         view.drawsBackground = false
         view.isRichText = false
         view.importsGraphics = false
@@ -49,6 +52,11 @@ struct PromptField: NSViewRepresentable {
         controller.chat = chat
         controller.submit = submit
         controller.show(text, for: key)
+        // Setting these while an input method composes would end it.
+        if let view = controller.view, !view.hasMarkedText() {
+            if view.font?.pointSize != size { view.font = .systemFont(ofSize: size) }
+            if view.textColor != color { (view.textColor, view.insertionPointColor) = (color, color) }
+        }
         controller.view?.placeholder = placeholder
         controller.view?.setAccessibilityLabel("Message")
         controller.view?.setAccessibilityPlaceholderValue(placeholder)
@@ -263,7 +271,7 @@ struct CompletionList: View {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).padding(8)
                 }
             }
-            .font(.callout)
+            .font(.ui(.callout))
             .background(.background.secondary, in: .rect(cornerRadius: 10))
             .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.separator) }
         }

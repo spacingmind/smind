@@ -18,7 +18,7 @@ struct MarkdownView: View {
         switch block {
         case .heading(let level, let text):
             Text(inline(text))
-                .font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
+                .font(level == 1 ? .content(.title2).bold() : level == 2 ? .content(.title3).bold() : .content(.headline))
                 .padding(.top, 4)
         case .paragraph(let text): Text(inline(text)).lineSpacing(3)
         case .listItem(let marker, let depth, let text):
@@ -105,7 +105,7 @@ extension AttributedString {
     }
 
     /// Code in color. A very long one stays plain, since it would hold up the window.
-    init(code: String, language: String) {
+    @MainActor init(code: String, language: String) {
         self.init(code)
         guard code.utf16.count <= 60_000, let syntax = Syntax(language: language) else { return }
         let colored = NSMutableAttributedString(string: code)
@@ -115,16 +115,16 @@ extension AttributedString {
 }
 
 extension Syntax.Kind {
-    /// System colors, so that they suit light and dark.
-    var color: NSColor {
+    /// System colors, so that they suit light and dark, or those of the user's theme.
+    @MainActor var color: NSColor {
         switch self {
-        case .comment: .secondaryLabelColor
-        case .string: .systemRed
-        case .number: .systemBlue
-        case .keyword: .systemPink
-        case .type: .systemTeal
-        case .function: .systemIndigo
-        case .property: .systemBrown
+        case .comment: Look.color("syntax-comment", .secondaryLabelColor)
+        case .string: Look.color("syntax-string", .systemRed)
+        case .number: Look.color("syntax-number", .systemBlue)
+        case .keyword: Look.color("syntax-keyword", .systemPink)
+        case .type: Look.color("syntax-type", .systemTeal)
+        case .function: Look.color("syntax-function", .systemIndigo)
+        case .property: Look.color("syntax-attr", .systemBrown)
         }
     }
 }
@@ -137,7 +137,7 @@ struct CodeBlock: View {
     var body: some View {
         ScrollView(.horizontal) {
             Text(AttributedString(code: text, language: language).marking(sought))
-                .font(.callout.monospaced())
+                .font(.code(.callout))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: true, vertical: true)
                 .padding(10)

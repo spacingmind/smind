@@ -18,7 +18,7 @@ struct QuestionCard: View {
     var body: some View {
         AskCard(title: "The agent has a question", symbol: "questionmark.bubble.fill") {
             if pending.request.truncated == true {
-                Text("Some of this text was shortened.").font(.callout).foregroundStyle(.secondary)
+                Text("Some of this text was shortened.").font(.ui(.callout)).foregroundStyle(.secondary)
             }
             if form.questions.isEmpty {
                 Text("This app can't show this question. Decline it, or answer it in the sMind app.")
@@ -48,7 +48,7 @@ struct QuestionCard: View {
 
     private func field(_ question: QuestionRequest.Question) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let header = question.header { Text(header).font(.caption).foregroundStyle(.secondary) }
+            if let header = question.header { Text(header).font(.ui(.caption)).foregroundStyle(.secondary) }
             Text(verbatim: question.text).textSelection(.enabled)
             ForEach(question.options ?? []) { option in choice(option, in: question) }
             if question.allowsText {
@@ -70,7 +70,7 @@ struct QuestionCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: option.label)
                     if let description = option.description {
-                        Text(verbatim: description).font(.callout).foregroundStyle(.secondary)
+                        Text(verbatim: description).font(.ui(.callout)).foregroundStyle(.secondary)
                     }
                 }
             }

@@ -25,7 +25,7 @@ struct ShortcutList: View {
                 if isEditable { Button("Reset All") { table.resetAll() }.disabled(!table.hasChanges) }
             }
             .padding(.bottom, 8)
-            if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red).font(.callout).padding(.bottom, 6) }
+            if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red).font(.ui(.callout)).padding(.bottom, 6) }
             List {
                 ForEach(AppAction.Section.allCases, id: \.self) { section in
                     let actions = Matching.filter(table.actions.filter { $0.section == section.rawValue }, query) { [($0.title, 1), (table[$0.id]?.description ?? "", 1)] }
@@ -132,7 +132,7 @@ struct ShortcutSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Keyboard Shortcuts").font(.title2.bold())
+            Text("Keyboard Shortcuts").font(.ui(.title2).bold())
             ShortcutList()
             HStack {
                 Text("Change them in Settings > Shortcuts.").foregroundStyle(.secondary)

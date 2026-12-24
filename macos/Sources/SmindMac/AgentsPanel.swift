@@ -16,11 +16,11 @@ struct AgentsPanel: View {
                         Spacer()
                         Button("Try Again") { family.refresh() }.controlSize(.small)
                     }
-                } else if family.isStale { Text("As last known. Not connected.").font(.callout).foregroundStyle(.secondary) }
+                } else if family.isStale { Text("As last known. Not connected.").font(.ui(.callout)).foregroundStyle(.secondary) }
                 if let board = family.overview { boardView(board) }
                 if let tree = family.tree {
                     ForEach(tree.nodes, id: \.key) { AgentRow(node: $0) }
-                    if tree.truncated == true { Text("Only a part of the tree is shown.").font(.callout).foregroundStyle(.secondary) }
+                    if tree.truncated == true { Text("Only a part of the tree is shown.").font(.ui(.callout)).foregroundStyle(.secondary) }
                     if tree.nodes.count > 1 { Button("Archive Finished Sub-tasks…") { app.sheet = .archiveFinished(task) }.controlSize(.small) }
                 } else if family.error == nil { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
             }
@@ -38,7 +38,7 @@ struct AgentsPanel: View {
                     if let count = board.failed, count > 0 { Pill(text: "Failed \(count)", tone: .bad) }
                 }
                 ForEach(board.workstreams ?? [], id: \.authorTaskId) { stream in
-                    Text("**\(stream.authorTitle.nonEmpty ?? "Task \(stream.authorTaskId)")** \(stream.lastBody ?? "")").font(.callout).lineLimit(3)
+                    Text("**\(stream.authorTitle.nonEmpty ?? "Task \(stream.authorTaskId)")** \(stream.lastBody ?? "")").font(.ui(.callout)).lineLimit(3)
                 }
             }
         }
@@ -60,9 +60,9 @@ private struct AgentRow: View {
             }
             let about = [node.tier, run?.profileID.flatMap { id in app.chat.options.profiles.first { $0.id == id }?.name }, run?.usage?.model.nonEmpty ?? run?.model.nonEmpty]
                 .compactMap { $0 }.joined(separator: " · ")
-            if !about.isEmpty { Text(about).font(.caption).foregroundStyle(.secondary) }
+            if !about.isEmpty { Text(about).font(.ui(.caption)).foregroundStyle(.secondary) }
             if let share = run?.usage?.contextShare {
-                ProgressView(value: share) { Text("Context \(share, format: .percent.precision(.fractionLength(0)))").font(.caption).foregroundStyle(.secondary) }
+                ProgressView(value: share) { Text("Context \(share, format: .percent.precision(.fractionLength(0)))").font(.ui(.caption)).foregroundStyle(.secondary) }
                     .tint(share > 0.85 ? .orange : nil)
             }
             HStack(spacing: 10) {
@@ -70,14 +70,14 @@ private struct AgentRow: View {
                 if let own = node.usage.own.text { Text(own).help("Used by this task alone") }
                 if let cost = node.usage.subtree.costUsd { Text(cost, format: .currency(code: "USD")).help("Cost of this task and all below it") }
             }
-            .font(.caption)
+            .font(.ui(.caption))
             .foregroundStyle(.secondary)
-            if let count = node.run.pendingPermissions, count > 0 { Text(count == 1 ? "1 permission waits" : "\(count) permissions wait").font(.caption).foregroundStyle(.orange) }
-            if let trouble = node.trouble(at: .now) { Text(trouble).font(.caption).foregroundStyle(.orange) }
+            if let count = node.run.pendingPermissions, count > 0 { Text(count == 1 ? "1 permission waits" : "\(count) permissions wait").font(.ui(.caption)).foregroundStyle(.orange) }
+            if let trouble = node.trouble(at: .now) { Text(trouble).font(.ui(.caption)).foregroundStyle(.orange) }
             edges
             HStack {
                 if node.isRemote {
-                    Label("Read-only, on \(node.host ?? "another computer")", systemImage: "desktopcomputer").font(.caption).foregroundStyle(.secondary)
+                    Label("Read-only, on \(node.host ?? "another computer")", systemImage: "desktopcomputer").font(.ui(.caption)).foregroundStyle(.secondary)
                 } else {
                     if node.id != app.selectedTaskID { Button("Open") { app.select(node.id) } }
                     if let run, run.status == .running { Button("Stop") { app.perform { try await app.family.stop(run) } }.help("Stops its current turn") }
@@ -96,7 +96,7 @@ private struct AgentRow: View {
     @ViewBuilder private var edges: some View {
         ForEach(Array((app.family.tree?.relations ?? []).filter { $0.fromTaskId == node.id }.enumerated()), id: \.offset) { _, edge in
             let text = "\(edge.label) \(edge.title)" + (edge.state.nonEmpty.map { " · \($0)" } ?? "")
-            if let id = edge.opens { Button(text) { app.select(id) }.buttonStyle(.link).font(.caption) } else { Text(text).font(.caption).foregroundStyle(.secondary) }
+            if let id = edge.opens { Button(text) { app.select(id) }.buttonStyle(.link).font(.ui(.caption)) } else { Text(text).font(.ui(.caption)).foregroundStyle(.secondary) }
         }
     }
 }

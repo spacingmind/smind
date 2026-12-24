@@ -71,7 +71,7 @@ struct AttachmentTray: View {
                             Label(item.label, systemImage: item.number == nil ? "doc.text" : "arrow.triangle.pull").lineLimit(1).frame(maxWidth: 200)
                             Button("Remove \(item.label)", systemImage: "xmark") { chat.drop(item, from: key) }.labelStyle(.iconOnly).buttonStyle(.borderless)
                         }
-                        .font(.callout)
+                        .font(.ui(.callout))
                         .padding(6)
                         .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
                     }
@@ -89,14 +89,14 @@ struct AttachmentTray: View {
                             }
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(file.name).lineLimit(1).truncationMode(.middle)
-                                Text(file.data.count.formatted(.byteCount(style: .file))).font(.caption).foregroundStyle(.secondary)
+                                Text(file.data.count.formatted(.byteCount(style: .file))).font(.ui(.caption)).foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: 180, alignment: .leading)
                             Button("Remove \(file.name)", systemImage: "xmark") { chat.detach(file, from: key) }
                                 .labelStyle(.iconOnly)
                                 .buttonStyle(.borderless)
                         }
-                        .font(.callout)
+                        .font(.ui(.callout))
                         .padding(6)
                         .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
                     }
@@ -128,7 +128,7 @@ struct SentAttachments: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if let error { Text(error).font(.callout).foregroundStyle(.red) }
+            if let error { Text(error).font(.ui(.callout)).foregroundStyle(.red) }
         }
         .quickLookPreview($preview)
     }

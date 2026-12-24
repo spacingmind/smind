@@ -21,12 +21,12 @@ struct ToolRow: View {
                 ToolStatus(status: call.status)
                 Image(systemName: call.symbol).foregroundStyle(.secondary).frame(width: 16).accessibilityLabel(call.kindName)
                 Text(call.headline.textLines.first.map(String.init) ?? "")
-                    .font(.callout.monospaced())
+                    .font(.code(.callout))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(call.headline)
                 if let hits = call.hits {
-                    Text(hits == 1 ? "1 result" : "\(hits) results").font(.caption).foregroundStyle(.secondary).fixedSize()
+                    Text(hits == 1 ? "1 result" : "\(hits) results").font(.ui(.caption)).foregroundStyle(.secondary).fixedSize()
                 }
             }
         }
@@ -50,10 +50,10 @@ private struct PlainToolRow: View {
                 }
             }
             if call.status == "failure", let line = call.output.textLines.last(where: { !$0.allSatisfy(\.isWhitespace) }) {
-                Text(String(line)).font(.callout).foregroundStyle(.red).lineLimit(2).padding(.leading, 44).help(call.output)
+                Text(String(line)).font(.ui(.callout)).foregroundStyle(.red).lineLimit(2).padding(.leading, 44).help(call.output)
             }
         }
-        .font(.callout)
+        .font(.ui(.callout))
     }
 
     /// Only a file of the task can open.
@@ -88,7 +88,7 @@ struct ToolGroupRow: View {
                 if failed > 0 { Text("\(failed) failed").foregroundStyle(.red) }
                 Text(summary(of: calls)).foregroundStyle(.secondary).lineLimit(1)
             }
-            .font(.callout)
+            .font(.ui(.callout))
         }
     }
 
@@ -168,7 +168,7 @@ private struct ToolBody: View {
             case .edit where call.diff != nil:
                 let diff = TextExcerpt(call.diff ?? "")
                 DiffText(text: diff.lines.joined(separator: "\n"))
-                if diff.isCut || diff.cutLines > 0 { Text("Only a part is shown. The changes panel has all of it.").font(.caption).foregroundStyle(.secondary) }
+                if diff.isCut || diff.cutLines > 0 { Text("Only a part is shown. The changes panel has all of it.").font(.ui(.caption)).foregroundStyle(.secondary) }
                 if call.status == "failure", !output.isEmpty { LongText(text: output, showsEnd: true) }
             case .read where !output.isEmpty && call.status != "failure":
                 LongText(text: output, firstLine: call.firstLine)
@@ -184,7 +184,7 @@ private struct ToolBody: View {
 
     private func titled(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.ui(.caption)).foregroundStyle(.secondary)
             LongText(text: text)
         }
     }
@@ -216,7 +216,7 @@ private struct LongText: View {
                     }
                     Text(shown.joined(separator: "\n")).textSelection(.enabled)
                 }
-                .font(.callout.monospaced())
+                .font(.code(.callout))
                 .fixedSize()
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -232,7 +232,7 @@ private struct LongText: View {
                 if excerpt.cutLines > 0 { Text("The ends of very long lines are left out.").foregroundStyle(.secondary) }
                 if excerpt.isCut || excerpt.cutLines > 0 { Button("Copy All") { NSPasteboard.general.copy(text) }.buttonStyle(.link) }
             }
-            .font(.caption)
+            .font(.ui(.caption))
         }
     }
 }
