@@ -112,7 +112,7 @@ struct InboxView: View {
 extension AppModel {
     /// Goes to what an inbox item is about.
     func open(_ item: InboxItem) {
-        if item.isAboutHost { hub.openSettings() } else if let task = item.taskID { hub.open(task: task) } else { return }
+        if item.isAboutHost { hub.show(.fleet) } else if let task = item.taskID { hub.open(task: task) } else { return }
         Task { try? await hub.inbox.markSeen(item) }
     }
 }
@@ -163,7 +163,7 @@ private struct InboxRow: View {
                 HStack(spacing: 8) {
                     if item.expands { Button(isOpen ? "Hide" : item.kind == "review" ? "Show Review" : "Answer…", action: toggle) }
                     ForEach(item.options ?? []) { option in Button(option.label) { act { try await inbox.answer(item, with: option) } } }
-                    if item.isAboutHost { Button("Show Connections") { app.open(item) } } else if item.taskID != nil { Button("Open Task") { app.open(item) } }
+                    if item.isAboutHost { Button("Show Computers") { app.open(item) } } else if item.taskID != nil { Button("Open Task") { app.open(item) } }
                     if item.isNew { Button("Mark as Seen") { act { try await inbox.markSeen(item) } } }
                     if !item.isAnswered {
                         Menu("Snooze") {

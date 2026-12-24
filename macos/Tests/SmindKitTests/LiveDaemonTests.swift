@@ -80,10 +80,10 @@ struct LiveDaemonTests {
         }
     }
 
-    private func withApp(isSeeded: Bool = false, _ body: (App, TaskItem) async throws -> Void) async throws {
+    private func withApp(isSeeded: Bool = false, hasFleet: Bool = false, _ body: (App, TaskItem) async throws -> Void) async throws {
         struct NewWorkspace: Encodable, Sendable { var path: String; var title = "demo"; var routingPolicy = "priority" }
         struct NewTask: Encodable, Sendable { var workspaceId: Int64; var title: String }
-        let daemon = try LiveDaemon(isSeeded: isSeeded)
+        let daemon = try LiveDaemon(isSeeded: isSeeded, hasFleet: hasFleet)
         defer { daemon.cleanUp() }
         try await daemon.start()
         let app = App(daemon)
@@ -838,6 +838,54 @@ struct LiveDaemonTests {
             status = try await api.status()
             #expect(status.pending == 0 && status.workspaces?.contains { $0.learns } == false)
             #expect(try await api.skills(in: project.id).isEmpty)
+        }
+    }
+
+    @Test func twoDaemonsPair() async throws {
+        try await withApp { app, _ in
+            let fleet = Fleet(try #require(app.connection.client))
+            #expect(try await fleet.hosts() == nil, "fleet is off")
+        }
+        try await withApp(hasFleet: true) { app, task in
+            let other = try LiveDaemon(hasFleet: true)
+            defer { other.cleanUp() }
+            try await other.start()
+            let here = Fleet(try #require(app.connection.client)), client = try await other.connect(), there = Fleet(client)
+            await client.start()
+            defer { Task { await client.close() } }
+            #expect(try await here.hosts() == [])
+
+            try await RemoteAccess(try #require(app.connection.client)).setPassword("correct horse battery")
+            let invite = try await here.invite(addresses: ["ws://\(app.daemon.endpoint.label)"])
+            #expect(invite.expiresAt > .now)
+            let added = try #require(try await there.add(invite.invite, alias: "this-one", password: "correct horse battery", allowsCleartext: true))
+            #expect(added.alias == "this-one" && added.isPending && !added.pendingApproval)
+            let asks = try #require(try await here.hosts()?.first)
+            #expect(asks.pendingApproval && asks.code == added.code)
+
+            var grant = asks.inbound.grant
+            #expect(grant.problem != nil)
+            grant.set(project: task.workspaceID, true)
+            await #expect(throws: RPCError.self) { try await here.approve(asks, code: "000 000", grant: grant) }
+            try await here.approve(asks, code: asks.code ?? "", grant: grant)
+            var host = try #require(try await here.hosts()?.first)
+            #expect(host.isApproved && host.inbound.enabled && host.inbound.grant.mayWrite(in: task.workspaceID))
+
+            var labels = FleetLabels(host.labels), row = FleetLabels.Row()
+            (row.key, row.value) = ("os", "linux")
+            labels.rows.append(row)
+            try await here.setLabels(labels, for: host.id)
+            grant.set(.stop, false)
+            try await here.setGrant(grant, for: host.id)
+            try await here.act(.shutOut, on: host.id)
+            host = try #require(try await here.hosts()?.first)
+            #expect(host.labels == ["os": "linux"] && !host.inbound.grant.allows(.stop) && !host.inbound.enabled)
+            _ = try await here.events(of: host.id)
+
+            try await here.act(.revoke, on: host.id)
+            #expect(try await here.hosts()?.first?.state == "revoked")
+            try await here.act(.remove, on: host.id)
+            #expect(try await here.hosts() == [])
         }
     }
 

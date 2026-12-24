@@ -23,7 +23,7 @@ final class LiveDaemon: @unchecked Sendable {
     private var beside: [Process] = []
     private var exited = DispatchSemaphore(value: 0)
 
-    init(isSeeded: Bool = false) throws {
+    init(isSeeded: Bool = false, hasFleet: Bool = false) throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("smindkit-\(UUID().uuidString)")
         endpoint = Endpoint(host: "127.0.0.1", port: Int.random(in: 20000...60000))
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
@@ -46,7 +46,7 @@ final class LiveDaemon: @unchecked Sendable {
               label: Asking agent
               command: \(Self.agentPath!)
               args: [elicit=form]
-
+        \(hasFleet ? "fleet:\n  enabled: true" : "")
         """.write(to: home.appendingPathComponent("config.yaml"), atomically: true, encoding: .utf8)
         try git("init", "-q", "-b", "main")
         try git("config", "user.name", "t")
