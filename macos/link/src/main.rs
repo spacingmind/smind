@@ -10,11 +10,14 @@
 //! follows. In: `m` a message for the daemon, `p` its password. Out: `m` a message from the daemon, `s` the state as
 //! JSON. No secret is ever printed or passed as an argument.
 
+use std::future::Future;
 use std::io::Read;
 use std::path::Path;
+use std::pin::Pin;
 use std::process::ExitCode;
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Wake, Waker};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -25,10 +28,13 @@ use smind_daemon_client::relay::pairing::Offer;
 use smind_daemon_client::relay::pairing_store::{self, RelayPairing};
 use smind_daemon_client::relay::{device, password::MAX_PASSWORD_BYTES};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::mpsc;
 
 const MAX_LINK_BYTES: u64 = 16 << 10;
 const MAX_FRAME_BYTES: usize = 64 << 20;
+/// What may wait for an app that is slow to read. Far more than a busy terminal prints while the app draws.
+const MAX_WAITING_BYTES: usize = 256 << 20;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -134,8 +140,64 @@ fn state(status: &Status, session: u64) -> Vec<u8> {
     value.to_string().into_bytes()
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn run(folder: &Path, id: &str) -> Result<(), String> {
+/// Runs a future inside of the very call that wakes it, on that thread.
+struct InPlace {
+    future: Mutex<Option<Pin<Box<dyn Future<Output = ()> + Send>>>>,
+    woken: AtomicBool,
+}
+
+impl Wake for InPlace {
+    fn wake(self: Arc<Self>) {
+        self.woken.store(true, Ordering::SeqCst);
+        while self.woken.load(Ordering::SeqCst) {
+            // Whoever runs it now looks at the flag again afterwards.
+            let Ok(mut future) = self.future.try_lock() else { return };
+            self.woken.store(false, Ordering::SeqCst);
+            let waker = Waker::from(self.clone());
+            if future.as_mut().is_some_and(|f| f.as_mut().poll(&mut Context::from_waker(&waker)).is_ready()) {
+                *future = None;
+            }
+        }
+    }
+}
+
+/// Takes the daemon's messages off the client and keeps them until the app reads them. The client holds only 64 and
+/// drops older ones, and a terminal that prints a lot brings more than that before any other task or thread gets a turn.
+/// So each one is taken while the client still hands it over.
+fn collect(mut messages: broadcast::Receiver<Vec<u8>>) -> (mpsc::UnboundedReceiver<Result<Vec<u8>, String>>, Arc<AtomicUsize>) {
+    let (keep, kept) = mpsc::unbounded_channel();
+    let waiting = Arc::new(AtomicUsize::new(0));
+    let bytes = waiting.clone();
+    let taking = async move {
+        loop {
+            let next = match messages.recv().await {
+                Ok(message) if bytes.fetch_add(message.len(), Ordering::SeqCst) + message.len() <= MAX_WAITING_BYTES => Ok(message),
+                // Some are gone for good. A new connection reads everything again.
+                Ok(_) | Err(RecvError::Lagged(_)) => Err("The app fell behind.".to_string()),
+                Err(RecvError::Closed) => return,
+            };
+            let failed = next.is_err();
+            if keep.send(next).is_err() || failed {
+                return;
+            }
+        }
+    };
+    // Unconstrained: the client's task would otherwise run out of turns in the middle, and this would wait forever.
+    let taking = Box::pin(tokio::task::unconstrained(taking));
+    Arc::new(InPlace { future: Mutex::new(Some(taking)), woken: AtomicBool::new(false) }).wake();
+    (kept, waiting)
+}
+
+/// Runs until one side is done. A read of stdin that still waits is left behind: ending the runtime the usual way would
+/// wait for it, and the app would never learn that this has ended.
+fn run(folder: &Path, id: &str) -> Result<(), String> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+    let ended = runtime.block_on(carry(folder, id));
+    runtime.shutdown_background();
+    ended
+}
+
+async fn carry(folder: &Path, id: &str) -> Result<(), String> {
     let pairing = pairing_store::load(folder, id).map_err(|e| e.to_string())?.ok_or("This computer is not paired with that host any more.")?;
     let mut options = match device::load_or_create_key(folder, id) {
         Ok(key) => RelayOptions::identity(Arc::new(key)),
@@ -144,7 +206,7 @@ async fn run(folder: &Path, id: &str) -> Result<(), String> {
     // Another name than the desktop app's, so that the two can be told apart in the daemon's list of devices.
     options.label = "sMind Native (macOS)".into();
     let (relay, _task) = client::spawn(pairing, options);
-    let mut messages = relay.subscribe();
+    let (mut messages, waiting) = collect(relay.subscribe());
     let mut status = relay.status();
 
     let writer = async {
@@ -159,10 +221,12 @@ async fn run(folder: &Path, id: &str) -> Result<(), String> {
                     (b's', state(&now, relay.stats().fresh_sessions.load(Ordering::SeqCst)))
                 }
                 message = messages.recv() => match message {
-                    Ok(message) => (b'm', message),
-                    // Some are gone for good. A new connection reads everything again.
-                    Err(RecvError::Lagged(_)) => return Err("The app fell behind.".to_string()),
-                    Err(RecvError::Closed) => return Ok(()),
+                    Some(message) => {
+                        let message = message?;
+                        waiting.fetch_sub(message.len(), Ordering::SeqCst);
+                        (b'm', message)
+                    }
+                    None => return Ok(()),
                 },
             };
             let head = u32::try_from(body.len() + 1).map_err(|_| "A message is too long.".to_string())?.to_be_bytes();
@@ -178,6 +242,8 @@ async fn run(folder: &Path, id: &str) -> Result<(), String> {
 
     let reader = async {
         let mut input = tokio::io::stdin();
+        let mut state = relay.status();
+        let mut session = None;
         loop {
             let mut head = [0u8; 4];
             // The app is gone, or is done with this connection.
@@ -192,7 +258,16 @@ async fn run(folder: &Path, id: &str) -> Result<(), String> {
             input.read_exact(&mut body).await.map_err(|e| e.to_string())?;
             let kind = body.remove(0);
             match kind {
-                b'm' => relay.send(body).await?,
+                b'm' => {
+                    // A daemon that started over gets nothing that was meant for its last session: the app has reported
+                    // it as failed by then, and the user may do it again.
+                    state.wait_for(|s| matches!(s, Status::Connected)).await.map_err(|_| "The relay connection ended.")?;
+                    let now = relay.stats().fresh_sessions.load(Ordering::SeqCst);
+                    if *session.get_or_insert(now) != now {
+                        return Err("The daemon started a new session.".to_string());
+                    }
+                    relay.send(body).await?
+                }
                 b'p' if body.len() <= MAX_PASSWORD_BYTES => relay.set_password(String::from_utf8(body).map_err(|_| "Not a password.")?),
                 _ => return Err("The app sent a frame of an unknown kind.".to_string()),
             }
@@ -200,4 +275,25 @@ async fn run(folder: &Path, id: &str) -> Result<(), String> {
     };
 
     tokio::select! { ended = writer => ended, ended = reader => ended }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The client can go through a whole burst before anything else on its thread runs.
+    #[tokio::test]
+    async fn a_burst_is_kept_whole() {
+        let (from_client, messages) = broadcast::channel(64);
+        let (mut kept, waiting) = collect(messages);
+        for n in 0..10_000u32 {
+            from_client.send(n.to_be_bytes().to_vec()).unwrap();
+        }
+        assert_eq!(waiting.load(Ordering::SeqCst), 40_000);
+        for n in 0..10_000u32 {
+            assert_eq!(kept.recv().await.unwrap().unwrap(), n.to_be_bytes());
+        }
+        drop(from_client);
+        assert!(kept.recv().await.is_none());
+    }
 }

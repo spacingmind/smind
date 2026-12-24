@@ -124,6 +124,43 @@ struct DaemonLinkTests {
         await client.close()
     }
 
+    /// Many small messages, faster than anybody reads them: a helper that drops one has to drop the connection.
+    private func carriesABusyTerminal(_ link: DaemonLink, _ daemon: LiveDaemon) async throws {
+        struct NewWorkspace: Encodable, Sendable { var path: String; var title = "demo"; var routingPolicy = "priority" }
+        struct NewTask: Encodable, Sendable { var workspaceId: Int64; var title = "t" }
+        struct ByTask: Encodable, Sendable { var taskId: Int64 }
+        struct ByTerminal: Encodable, Sendable { var terminalId: String }
+        struct Write: Encodable, Sendable { var terminalId: String; var data: String }
+        struct Created: Decodable, Sendable { var terminalId: String }
+        struct Output: Decodable { var data: Data }
+        let client = try await link.connect()
+        await client.start()
+        let known: [Workspace] = try await client.list("workspace.list", None())
+        let workspace: Workspace = if let first = known.first { first } else { try await client.call("workspace.create", NewWorkspace(path: daemon.repo.path)) }
+        let task: TaskItem = try await client.call("task.create", NewTask(workspaceId: workspace.id))
+        let shell: Created = try await client.call("terminal.create", ByTask(taskId: task.id))
+        try await client.send("terminal.write", Write(
+            terminalId: shell.terminalId, data: "sleep 1; i=0; while [ $i -lt 15000 ]; do echo line $i; i=$((i+1)); done; echo all-$((40+2))\r"
+        ))
+        var last = ""
+        attach: while true {
+            for try await event in await client.stream("terminal.attach", ByTerminal(terminalId: shell.terminalId)) {
+                // The daemon left some out for a slow reader, and says so. Its own copy has the end.
+                if event.name == "resync" { continue attach }
+                guard event.name == "data" else { continue }
+                // The app draws what it gets, and that takes a while.
+                usleep(500)
+                last = String((last + String(decoding: try event.decode(Output.self).data, as: UTF8.self)).suffix(200))
+                if last.contains("all-42") { break attach }
+            }
+            break
+        }
+        #expect(last.contains("all-42"))
+        let again: [Workspace] = try await client.list("workspace.list", None())
+        #expect(again.count == 1, "the same connection still answers")
+        await client.close()
+    }
+
     @Test func aPasswordOpensASession() async throws {
         try await with { daemon in
             _ = try await daemon.command("set-password", "--password-stdin", input: "correct horse battery")
@@ -212,6 +249,15 @@ struct DaemonLinkTests {
             await #expect(throws: ConnectError.passwordNeeded(nil)) { _ = try await link.connect() }
             try await link.logIn("correct horse battery")
             try await works(link)
+            for attempt in 1... {
+                do {
+                    try await carriesABusyTerminal(link, daemon)
+                    break
+                } catch let error as ConnectionClosedError where error.reason.contains("frame counter") && attempt < 4 {
+                    // The relay itself drops frames of a device that is slower than the daemon (200 at most wait there).
+                    // On a machine this busy that can happen, and the app connects again.
+                }
+            }
             try await helper.forget(saved.id)
             await #expect(throws: ConnectError.self) { _ = try await link.connect() }
         }

@@ -147,6 +147,17 @@ public final class ConnectionList {
     }
 }
 
+/// An address being typed. What was found there and the password belong to that address and to no other.
+public struct AddressEntry: Equatable, Sendable {
+    public var address = "" {
+        didSet { if address != oldValue { (password, probe) = ("", nil) } }
+    }
+    public var password = ""
+    public var probe: DaemonProbe?
+
+    public init() {}
+}
+
 /// What answers at an address, asked before it is saved.
 public struct DaemonProbe: Equatable, Sendable {
     public var isDaemon: Bool

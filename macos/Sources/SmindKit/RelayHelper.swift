@@ -145,7 +145,8 @@ final class RelayTransport: WireTransport, @unchecked Sendable {
 
     /// Waits until the daemon has let this device in.
     func open(password: String?) async throws {
-        if let password { try await write("p", Data(password.utf8)) }
+        // A helper that is gone already has said why, and that is read below.
+        if let password { try? await write("p", Data(password.utf8)) }
         let limit = Task { [weak self] in
             try await Task.sleep(for: .seconds(45))
             self?.close()
@@ -175,7 +176,11 @@ final class RelayTransport: WireTransport, @unchecked Sendable {
         let frame = head + Data(String(kind).utf8) + body
         let file = Unchecked(value: input.fileHandleForWriting)
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
-            writing.async { done.resume(with: Result { try file.value.write(contentsOf: frame) }) }
+            writing.async {
+                do { done.resume(returning: try file.value.write(contentsOf: frame)) } catch {
+                    done.resume(throwing: ConnectionClosedError(reason: "The relay connection ended."))
+                }
+            }
         }
     }
 

@@ -79,6 +79,7 @@ jobs:
           export SMIND_TEST_DAEMON="$RUNNER_TEMP/smind" SMIND_TEST_AGENT="$RUNNER_TEMP/fakeagent" SMIND_TEST_LINK="$PWD/build/helpers/smind-link"
           # A test that hangs says nothing by itself: show where before giving up.
           (sleep 420; for p in $(pgrep -f swiftpm-testing); do sample "$p" 2 -mayDie | sed -n '/Call graph/,/Total number/p' | cut -c1-180 | head -28; kill -9 "$p"; done) &
+          cargo test --release --locked --manifest-path link/Cargo.toml --target "$(rustc -vV | sed -n 's/^host: //p')"
           # One after the other: drawing windows keeps the main thread, and the others would miss what is live only briefly.
           swift test --skip-build --filter SmindKitTests
           swift test --skip-build --filter SmindMacTests
