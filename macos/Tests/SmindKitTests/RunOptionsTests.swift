@@ -100,20 +100,23 @@ struct RunOptionsTests {
         let options = RunOptions(memory: Memory())
         options.connected(client)
         options.open(chatID: 1, workspaceID: 5, basis: .nothing)
-        // At launch the agents of no workspace are asked for first, then those of the chat's. Its rules come last.
-        var rules: String?
-        for _ in 0..<5 {
-            let sent = await transport.next()
-            let isOurs = sent.params == .object(["workspaceId": .number(5)])
-            switch sent.method {
-            case "provider.list": transport.push(#"{"id":"\#(sent.id!)","result":\#(Self.providers.replacingOccurrences(of: "\n", with: ""))}"#)
-            case "profile.list": transport.push(#"{"id":"\#(sent.id!)","result":[{"ID":7,"Name":"Small","Provider":"claude-native","Model":"small"}]}"#)
-            default: if isOurs { rules = sent.id }
+        let (rules, asked) = AsyncStream<String>.makeStream()
+        let server = Task {
+            await transport.serve { sent in
+                switch sent.method {
+                case "provider.list": return Self.providers.replacingOccurrences(of: "\n", with: "")
+                case "profile.list": return #"[{"ID":7,"Name":"Small","Provider":"claude-native","Model":"small"}]"#
+                default:
+                    asked.yield(sent.id!)
+                    return FakeTransport.later
+                }
             }
         }
+        defer { server.cancel() }
         for _ in 0..<500 where options.providers.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
         #expect(options.config == nil && !options.hasLoaded, "the workspace may have a default")
-        transport.push(#"{"id":"\#(try #require(rules))","result":{"defaultProfileId":7}}"#)
+        let late = Task { for await id in rules { transport.push(#"{"id":"\#(id)","result":{"defaultProfileId":7}}"#) } }
+        defer { late.cancel() }
         for _ in 0..<500 where !options.hasLoaded { try await Task.sleep(for: .milliseconds(5)) }
         #expect(options.profile?.name == "Small" && options.config?.model == "small")
 
