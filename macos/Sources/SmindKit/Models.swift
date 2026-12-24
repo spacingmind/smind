@@ -114,13 +114,57 @@ public struct RunSummary: Decodable, Identifiable, Equatable, Sendable {
     public var error: String?
     public var pendingPermission: Bool?
     public var attachments: [Attachment]?
+    /// What the user asked for. Empty is the agent's default.
+    public var model: String?
+    public var thinkingLevel: String?
+    public var permissionMode: String?
+    public var autoAccept: Bool?
+    public var profileID: Int64?
+    public var usage: RunUsage?
+    public var stopReason: String?
+    /// "needs-continue" for a turn that hit a limit before it was finished.
+    public var disposition: String?
+    public var sideEffects: String?
+    public var failureKind: String?
+    public var failureAction: Lossy<FailureAction>?
+    public var failureWindow: String?
+    public var failureResetAt: Date?
+    public var failureResetInferred: Bool?
+    /// The failed turn this one goes on from.
+    public var failoverOf: String?
+    /// How this turn's agent got the turns before: "native", "summary" or "none".
+    public var carry: String?
 
     enum CodingKeys: String, CodingKey {
         case attachments
         case id = "ID", taskID = "TaskID", chatID = "ChatID", provider = "Provider", prompt = "Prompt"
         case status = "Status", startedAt = "StartedAt", finishedAt = "FinishedAt", error = "Err"
         case pendingPermission = "PendingPermission"
+        case model = "Model", thinkingLevel = "ThinkingLevel", permissionMode = "PermissionMode", autoAccept = "AutoAccept"
+        case profileID = "ProfileID", usage, stopReason = "StopReason", disposition = "Disposition", sideEffects
+        case failureKind = "FailureKind", failureAction = "FailureAction", failureWindow = "FailureWindow"
+        case failureResetAt = "FailureResetAt", failureResetInferred = "FailureResetInferred", failoverOf = "FailoverOf", carry
     }
+}
+
+/// What a turn used, as far as its agent says.
+public struct RunUsage: Decodable, Equatable, Sendable {
+    public var inputTokens, cachedInputTokens, cacheWriteTokens, outputTokens, reasoningTokens: Int64?
+    public var costUsd: Double?
+    public var model: String?
+    public var contextUsed, contextSize: Int64?
+}
+
+/// What the daemon says about a failure and the way out of it.
+public struct FailureAction: Decodable, Equatable, Sendable {
+    public var kind: String?
+    public var summary: String?
+    public var label: String?
+    public var models: [String]?
+    public var attempt: Int?
+    public var max: Int?
+    public var nextAt: Date?
+    public var profileId: Int64?
 }
 
 struct RunLogs: Decodable, Sendable {

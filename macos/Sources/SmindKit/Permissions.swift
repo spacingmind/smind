@@ -97,7 +97,9 @@ extension String {
 }
 
 /// A part of an event the app can do without: one it cannot read must not take the whole event with it.
-struct Lossy<Value: Decodable & Sendable>: Decodable, Sendable {
-    var value: Value?
-    init(from decoder: any Decoder) { value = try? Value(from: decoder) }
+public struct Lossy<Value: Decodable & Sendable>: Decodable, Sendable {
+    public var value: Value?
+    public init(from decoder: any Decoder) { value = try? Value(from: decoder) }
 }
+
+extension Lossy: Equatable where Value: Equatable {}

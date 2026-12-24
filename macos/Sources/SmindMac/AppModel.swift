@@ -1,6 +1,8 @@
+import AppKit
 import Foundation
 import Observation
 import SmindKit
+import UniformTypeIdentifiers
 
 /// The app's state: one connection, and the models fed by it.
 @MainActor
@@ -46,6 +48,18 @@ final class AppModel {
     func perform(_ action: @escaping @MainActor () async throws -> Void) {
         Task {
             do { try await action() } catch { alert = error.localizedDescription }
+        }
+    }
+
+    /// Asks where to put the page, then writes it.
+    func exportChat(_ chat: Chat) {
+        perform { [self] in
+            let page = try await self.chat.exportHTML()
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.html]
+            panel.nameFieldStringValue = chat.name.replacingOccurrences(of: "/", with: "-")
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            try page.write(to: url, atomically: true, encoding: .utf8)
         }
     }
 

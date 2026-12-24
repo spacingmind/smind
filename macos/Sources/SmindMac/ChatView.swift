@@ -11,6 +11,7 @@ struct ChatView: View {
         VStack(spacing: 0) {
             if !chat.chats.isEmpty { ChatBar(sheet: $sheet) }
             if let task = app.selectedTask { SetupBanner(task: task) }
+            if let compaction = chat.compaction { CompactionBanner(compaction: compaction) }
             transcript
             ComposerView()
         }
@@ -41,7 +42,13 @@ struct ChatView: View {
                         .frame(maxWidth: .infinity)
                 }
                 if !chat.hasEarlierRuns, let open = chat.chat, let fork = open.fork { ForkOrigin(chat: open, fork: fork) }
-                ForEach(chat.runs) { RunView(run: $0) }
+                ForEach(chat.runs) { run in
+                    // One view per turn, so that the scroll view can find it.
+                    VStack(alignment: .leading, spacing: 22) {
+                        ProviderDivider(run: run)
+                        RunView(run: run)
+                    }
+                }
             }
             .frame(maxWidth: 820)
             .padding(.horizontal, 24)

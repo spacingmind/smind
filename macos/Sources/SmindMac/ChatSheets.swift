@@ -8,6 +8,9 @@ enum ChatSheet: Identifiable {
     case archive(Chat)
     case fork(RunEntry)
     case retry(RunEntry)
+    case compact
+    case undo(RunEntry)
+    case rewind(ChatBoundary)
 
     var id: String {
         switch self {
@@ -15,6 +18,9 @@ enum ChatSheet: Identifiable {
         case .archive(let chat): "archive-\(chat.id)"
         case .fork(let run): "fork-\(run.id)"
         case .retry(let run): "retry-\(run.id)"
+        case .compact: "compact"
+        case .undo(let run): "undo-\(run.id)"
+        case .rewind(let boundary): "rewind-\(boundary.id)"
         }
     }
 }
@@ -28,6 +34,9 @@ struct ChatSheetView: View {
         case .archive(let chat): ArchiveChatSheet(chat: chat)
         case .fork(let run): BranchSheet(run: run, isRetry: false)
         case .retry(let run): BranchSheet(run: run, isRetry: true)
+        case .compact: CompactSheet()
+        case .undo(let run): UndoFilesSheet(run: run)
+        case .rewind(let boundary): RewindSheet(boundary: boundary)
         }
     }
 }
@@ -54,6 +63,10 @@ struct ChatBar: View {
                 Menu {
                     Button("Rename…") { sheet = .rename(open) }
                     Button("Archive…") { sheet = .archive(open) }.disabled(chat.liveRun != nil)
+                    Divider()
+                    Button(chat.compaction == nil ? "Compact…" : "Compact Again…") { sheet = .compact }
+                        .disabled(chat.liveRun != nil || chat.runs.count < 2)
+                    Button("Export as HTML…") { app.exportChat(open) }.disabled(chat.runs.isEmpty)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -108,6 +121,7 @@ struct ForkOrigin: View {
 
 /// What can be done with a turn that has ended. Quiet until the pointer is over the turn.
 struct TurnActions: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.askChat) private var ask
     let run: RunEntry
     let isVisible: Bool
@@ -124,6 +138,10 @@ struct TurnActions: View {
             if run.status == .done {
                 Button("Fork from Here", systemImage: "arrow.triangle.branch") { ask(.fork(run)) }
                     .help("Go on from this turn in a new chat")
+            }
+            if app.selectedTask?.hasGit == true {
+                Button("Undo File Changes", systemImage: "arrow.uturn.backward") { ask(.undo(run)) }
+                    .help("Put the files this turn changed back as they were")
             }
             Button("Edit and Retry", systemImage: "arrow.counterclockwise") { ask(.retry(run)) }
                 .help("Change this prompt and send it in a new chat")

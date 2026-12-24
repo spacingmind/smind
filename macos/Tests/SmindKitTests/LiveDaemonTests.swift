@@ -397,6 +397,39 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func aChatIsCompactedRestoredUndoneAndExported() async throws {
+        try await withApp { app, task in
+            let chat = app.chat
+            // Writes envdump.txt into the worktree.
+            try app.script("env-dump", for: task)
+            chat.open(taskID: task.id)
+            try await eventually("the agents are known") { chat.options.hasLoaded && chat.chatID != nil }
+            chat.options.choose(provider: "fake", model: "")
+            for prompt in ["one", "<b>two</b> & on"] {
+                #expect(await chat.send(prompt))
+                try await eventually("\(prompt) ran") { chat.runs.last?.prompt == prompt && chat.runs.last?.status == .done }
+            }
+            try await eventually("how it ran is known") { chat.runs.last?.summary.finishedAt != nil }
+
+            try await chat.compact(keeping: 1)
+            #expect(chat.compaction?.turnsKept == 1 && chat.compaction?.turnsSummarised == 1)
+            try await chat.restoreCompaction()
+            #expect(chat.compaction == nil && chat.compactions.count == 1)
+
+            let file = URL(fileURLWithPath: try #require(task.worktreePath)).appendingPathComponent("envdump.txt")
+            let first = try #require(chat.runs.first)
+            let preview = try await chat.undoFiles(of: first, after: nil)
+            #expect(preview.canGoOn && preview.paths?.contains { $0.path == "envdump.txt" } == true, "\(preview)")
+            #expect(FileManager.default.fileExists(atPath: file.path), "looking changes nothing")
+            _ = try await chat.undoFiles(of: first, after: preview)
+            #expect(!FileManager.default.fileExists(atPath: file.path))
+            #expect(try await chat.undoFiles(of: first, after: nil).obstacle == "These files were already undone.")
+
+            let page = try await chat.exportHTML()
+            #expect(page.contains(">one<") && page.contains("&lt;b&gt;two&lt;/b&gt; &amp; on") && !page.contains("<b>"))
+        }
+    }
+
     @Test func aQuestionIsAnsweredOrDeclined() async throws {
         struct NewProfile: Encodable, Sendable {
             var name = "asker", provider = "asker", questions = "ask"

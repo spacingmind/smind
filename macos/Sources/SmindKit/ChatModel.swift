@@ -15,6 +15,8 @@ public final class RunEntry: Identifiable {
     /// The daemon left out the oldest events of a very long run.
     public internal(set) var isTruncated = false
     public internal(set) var attachments: [Attachment]
+    /// How it ran, for its footer.
+    public internal(set) var summary: RunSummary
     private(set) var timeline = Timeline()
 
     public var items: [TimelineItem] { timeline.items }
@@ -27,6 +29,7 @@ public final class RunEntry: Identifiable {
     }
 
     init(_ run: RunSummary) {
+        summary = run
         id = run.id
         provider = run.provider
         prompt = run.prompt
@@ -69,6 +72,9 @@ public final class ChatModel {
     public private(set) var unsent: [QueueItem] = []
     /// What the next prompt starts with.
     public let options: RunOptions
+    /// Newest first.
+    public internal(set) var compactions: [Compaction] = []
+    public internal(set) var boundaries: [ChatBoundary] = []
     public private(set) var error: String?
     public private(set) var isSending = false
 
@@ -507,6 +513,8 @@ public final class ChatModel {
             guard let p = try? n.decode(RunStatusPayload.self), p.chatId == chatID else { return }
             if let run = runs.first(where: { $0.id == p.runId }) {
                 run.settle(p.status, error: p.err)
+                // The list says how it ended: what it used, why it failed.
+                if p.status != .running { load() }
             } else {
                 load()
             }
@@ -542,6 +550,8 @@ public final class ChatModel {
         cancelStreams()
         runs = []
         history = []
+        compactions = []
+        boundaries = []
         queued = []
         unsent = []
         hasEarlierRuns = false
@@ -553,6 +563,8 @@ public final class ChatModel {
         for stream in streams.values { stream.cancel() }
         streams = [:]
     }
+
+    func reload() { load() }
 
     /// Reads the chat list and the selected chat's runs. Entries already on screen keep their identity and their rows;
     /// only new or unfinished ones fetch events. A newer call replaces one under way.
@@ -604,6 +616,7 @@ public final class ChatModel {
                 self.refreshOptions()
                 self.isLoading = false
                 self.sendOpening()
+                await self.loadHistory(of: chatID, client)
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 self.isLoading = false
@@ -628,6 +641,7 @@ public final class ChatModel {
         runs = shown.map { row in
             guard let entry = known[row.id] else { return RunEntry(row) }
             entry.settle(row.status, error: row.error)
+            if entry.summary != row { entry.summary = row }
             return entry
         }
         let ids = Set(runs.map(\.id))
@@ -651,7 +665,7 @@ public final class ChatModel {
 
     private struct ByRun: Encodable, Sendable { var runId: String }
 
-    private static func loadLog(_ run: RunEntry, _ client: RPCClient) async {
+    static func loadLog(_ run: RunEntry, _ client: RPCClient) async {
         do {
             let logs: RunLogs = try await client.call("run.logs", ByRun(runId: run.id))
             var timeline = Timeline(events: logs.events ?? [])
