@@ -61,6 +61,7 @@ struct UsageSummary: View {
     }
 }
 
+@MainActor
 private enum UsageColor {
     static func of(_ used: Double) -> Color { used >= 90 ? .red : used >= 75 ? .orange : Look.accent }
 }
