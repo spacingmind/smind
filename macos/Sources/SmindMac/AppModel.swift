@@ -12,7 +12,8 @@ final class AppModel {
     let terminal = TerminalModel()
     let git = GitModel()
     let usage: UsageModel
-    private var models: [any DaemonModel] { [sidebar, chat, terminal, git, usage] }
+    let projects = ProjectAdder()
+    private var models: [any DaemonModel] { [sidebar, chat, terminal, git, usage, projects] }
 
     private(set) var endpoint: Endpoint
     private let memory: Memory

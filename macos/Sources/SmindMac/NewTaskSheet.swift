@@ -292,7 +292,7 @@ private struct Picked: View {
 }
 
 /// A search field over a list the daemon fills.
-private struct SearchList<Item, ID: Hashable, Row: View>: View {
+struct SearchList<Item, ID: Hashable, Row: View>: View {
     let prompt: String
     let id: KeyPath<Item, ID>
     /// Loads again when it changes.

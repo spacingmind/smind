@@ -31,6 +31,10 @@ private struct AppCommands: Commands {
             Button("New Chat") { Task { await app.chat.newChat() } }
                 .keyboardShortcut("n")
                 .disabled(app.selectedTask == nil)
+            Divider()
+            Button("Add Project…") { app.sheet = .addProject }
+                .keyboardShortcut("o")
+                .disabled(!app.sidebar.hasLoaded)
         }
         CommandGroup(after: .sidebar) {
             Toggle("Show Terminal", isOn: $app.showsTerminal)

@@ -41,15 +41,28 @@ struct SidebarView: View {
                     .disabled(app.sidebar.sections.isEmpty)
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Button { app.sheet = .addProject } label: { Label("Add Project", systemImage: "folder.badge.plus") }
+                    .buttonStyle(.borderless)
+                    .disabled(!app.sidebar.hasLoaded)
+                Spacer()
+            }
+            .padding(10)
+        }
         .searchable(text: $query, placement: .sidebar, prompt: "Filter tasks")
         .overlay {
             if !app.sidebar.hasLoaded {
                 if app.connection.phase == .connected { ProgressView() }
             } else if sections.isEmpty {
                 if query.isEmpty {
-                    ContentUnavailableView(
-                        "No Workspaces", systemImage: "folder", description: Text("Add one in the sMind app or with the CLI.")
-                    )
+                    ContentUnavailableView {
+                        Label("No Projects", systemImage: "folder")
+                    } description: {
+                        Text("Add a folder or a repository to give agents work in it.")
+                    } actions: {
+                        Button("Add Project…") { app.sheet = .addProject }
+                    }
                 } else {
                     ContentUnavailableView.search(text: query)
                 }

@@ -14,6 +14,7 @@ struct LiveDaemonTests {
         let sidebar = SidebarModel()
         let chat = ChatModel()
         let terminal = TerminalModel()
+        let projects = ProjectAdder()
         let screen = RecordingScreen()
 
         init(_ daemon: LiveDaemon) {
@@ -22,20 +23,10 @@ struct LiveDaemonTests {
                 try await Task.sleep(for: .milliseconds(100))
             })
             terminal.screen = screen
-            connection.onConnect = { [sidebar, chat, terminal] client in
-                sidebar.connected(client)
-                chat.connected(client)
-                terminal.connected(client)
-            }
-            connection.onDisconnect = { [sidebar, chat, terminal] in
-                sidebar.disconnected()
-                chat.disconnected()
-                terminal.disconnected()
-            }
-            connection.onNotification = { [sidebar, chat] n in
-                sidebar.handle(n)
-                chat.handle(n)
-            }
+            let models: [any DaemonModel] = [sidebar, chat, terminal, projects]
+            connection.onConnect = { client in models.forEach { $0.connected(client) } }
+            connection.onDisconnect = { models.forEach { $0.disconnected() } }
+            connection.onNotification = { n in models.forEach { $0.handle(n) } }
         }
 
         func call<P: Encodable & Sendable, R: Decodable & Sendable>(_ method: String, _ params: P) async throws -> R {
@@ -385,6 +376,24 @@ struct LiveDaemonTests {
 
             try await sidebar.delete(workspace)
             try await eventually("the workspace is gone") { sidebar.sections.isEmpty }
+        }
+    }
+
+    @Test func projectsAreAdded() async throws {
+        try await withApp { app, _ in
+            let adder = app.projects
+            let base = app.daemon.root
+            #expect(await adder.usualParent(app.sidebar.sections.map(\.workspace)) == base.path)
+
+            let made = try await adder.createFolder("fresh", in: base.path, git: true)
+            #expect(made.title == "fresh" && made.hasGit)
+
+            // Nothing listens there, so git gives up at once.
+            try await adder.startClone("https://127.0.0.1:1/owner/repo.git", into: base.path, as: "copy")
+            try await eventually("the failure shows") { if case .failed = adder.clone { return true }; return false }
+            adder.forgetClone()
+            #expect(adder.clone == nil)
+            _ = try await adder.pastProjects()
         }
     }
 

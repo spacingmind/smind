@@ -9,6 +9,7 @@ enum TaskSheet: Identifiable {
     case archiveFinished(TaskItem)
     case stopTree(TaskItem)
     case budget(TaskItem)
+    case addProject
     case newSpace(Workspace)
     case deleteSpace(Space)
     case workspace(Workspace)
@@ -23,6 +24,7 @@ enum TaskSheet: Identifiable {
         case .archiveFinished(let task): "finished-\(task.id)"
         case .stopTree(let task): "stop-\(task.id)"
         case .budget(let task): "budget-\(task.id)"
+        case .addProject: "addProject"
         case .newSpace(let workspace): "space-\(workspace.id)"
         case .deleteSpace(let space): "deleteSpace-\(space.id)"
         case .workspace(let workspace): "workspace-\(workspace.id)"
@@ -84,6 +86,7 @@ struct TaskSheetView: View {
         case .archiveFinished(let task): ArchiveFinishedSheet(task: task)
         case .stopTree(let task): StopTreeSheet(task: task)
         case .budget(let task): BudgetSheet(task: task)
+        case .addProject: AddProjectSheet()
         case .newSpace(let workspace): NewSpaceSheet(workspace: workspace)
         case .deleteSpace(let space): DeleteSpaceSheet(space: space)
         case .workspace(let workspace): WorkspaceSettingsSheet(workspace: workspace)

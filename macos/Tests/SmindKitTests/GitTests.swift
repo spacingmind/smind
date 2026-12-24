@@ -53,4 +53,11 @@ struct GitTests {
         task.budgetSpentUsd = 9.996
         #expect(Budget(task)?.text == "Over budget")
     }
+
+    @Test func aRepositoryIsNamedInManyWays() {
+        #expect(CloneSource.expanded("owner/repo.git") == "https://github.com/owner/repo.git")
+        #expect(["https://x.y/a/b", "a/b/c", "a", "../b", "a/"].allSatisfy { CloneSource.expanded($0) == nil })
+        #expect(["https://github.com/o/r.git", "git@host:o/r", "o/r", "ssh://git@h:22/o/r/"].map(CloneSource.folderName) == ["r", "r", "r", "r"])
+        #expect(CloneSource.folderName("https://github.com") == "")
+    }
 }
