@@ -23,12 +23,11 @@ struct SidebarView: View {
         let pinned = query.isEmpty ? app.sidebar.pinnedTasks : []
         List(selection: selection) {
             if query.isEmpty {
-                Section {
-                    ForEach(AppModel.Page.allCases, id: \.self) { page in
-                        Label(page.title, systemImage: page.symbol).badge(page == .inbox ? app.hub.inbox.unseen : 0).tag(SidebarRow.page(page))
-                    }
-                    if waitingSkills > 0 { WaitingSkills(count: waitingSkills) }
+                // Not a section: one without a title takes a row for it.
+                ForEach(AppModel.Page.allCases, id: \.self) { page in
+                    Label(page.title, systemImage: page.symbol).badge(page == .inbox ? app.hub.inbox.unseen : 0).tag(SidebarRow.page(page))
                 }
+                if waitingSkills > 0 { WaitingSkills(count: waitingSkills) }
             }
             if query.isEmpty, !app.hub.panels.sidebar.isEmpty {
                 Section("Plugins") {

@@ -169,6 +169,20 @@ struct SettingsTests {
         try await draw("follow-up", FollowUpSheet(saved: nil, draft: FollowUp.definition(for: 1, in: 1, chat: 1, pr: 1), isWatched: false, areOn: false, source: source), in: app)
     }
 
+    /// A row with nothing to show yet has to ask, or it never has anything.
+    @Test func anEmptyRowAsks() async throws {
+        final class Asked: @unchecked Sendable { var list = 0 }
+        let app = AppModel(), asked = Asked()
+        let client = await ScriptedDaemon.client { method, _ in
+            if method == "automation.list" { asked.list += 1 }
+            return answers[method]
+        }
+        app.hub.changes.connected(client)
+        let task = TaskItem(id: 1, workspaceID: 1, spaceID: nil, parentID: nil, title: "task", status: "created")
+        try await draw("row", VStack { Text("Pull Request").padding(); FollowUpRow(task: task, number: 1, isWatched: true) }, in: app)
+        #expect(asked.list == 1)
+    }
+
     @Test func goalsDraw() async throws {
         let app = AppModel()
         let client = await ScriptedDaemon.client { method, _ in answers[method] }
