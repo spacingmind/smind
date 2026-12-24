@@ -13,7 +13,8 @@ struct ConnectionBanner: View {
             if case .passwordNeeded(let wrong) = app.connection.problem {
                 PasswordBar(name: app.connections.selected.name, wrong: wrong)
             } else {
-                bar("bolt.horizontal.circle", daemon.error ?? reason) {
+                let isTooOld = app.isDaemonHere && daemon.status?.owner == DaemonStatus.Owner.none && daemon.status?.isTooOldForDatabase == true
+                bar("bolt.horizontal.circle", isTooOld ? DaemonError.tooOldForDatabase.localizedDescription : daemon.error ?? reason) {
                     if app.isDaemonHere, let status = daemon.status, status.owner == .none {
                         DaemonStartButton(status: status)
                     }

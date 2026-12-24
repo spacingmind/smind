@@ -298,14 +298,14 @@ public final class SSHTunnel: @unchecked Sendable {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = pipe
-        pipe.fileHandleForReading.readabilityHandler = { said.add($0.availableData) }
+        said.follow(pipe)
         do { try process.run() } catch { throw ConnectError.unexpected("The ssh program could not start.") }
         open.add(process)
         let tunnel = SSHTunnel(process, port)
         let end = ContinuousClock.now + limit
         while ContinuousClock.now < end {
             guard process.isRunning else {
-                try? await Task.sleep(for: .milliseconds(50))
+                for _ in 0..<50 where !said.hasEnded { try? await Task.sleep(for: .milliseconds(10)) }
                 let words = said.text
                 throw ConnectError.unexpected(words.isEmpty ? "ssh ended with status \(process.terminationStatus)." : "ssh: \(words)")
             }
@@ -369,7 +369,21 @@ public final class SSHTunnel: @unchecked Sendable {
 final class SpokenText: @unchecked Sendable {
     private let lock = NSLock()
     private var data = Data()
+    private var isOver = false
 
-    func add(_ more: Data) { lock.withLock { data = (data + more).suffix(8192) } }
+    func follow(_ pipe: Pipe) {
+        pipe.fileHandleForReading.readabilityHandler = { [self] file in
+            let more = file.availableData
+            // At the end the handler would be called again and again.
+            if more.isEmpty { file.readabilityHandler = nil }
+            lock.withLock {
+                data = (data + more).suffix(8192)
+                isOver = more.isEmpty
+            }
+        }
+    }
+
+    /// Nothing more comes. The last words can arrive after the program itself is gone.
+    var hasEnded: Bool { lock.withLock { isOver } }
     var text: String { String(decoding: lock.withLock { data }, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
 }

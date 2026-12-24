@@ -31,8 +31,7 @@ struct FirstRunSheet: View {
                 if isConnected {
                     Button("Done") {
                         app.hasChosenDaemon = true
-                        dismiss()
-                        if app.sidebar.sections.isEmpty { app.sheet = .addProject }
+                        app.sheet = app.sidebar.hasLoaded && app.sidebar.sections.isEmpty ? .addProject : nil
                     }
                     .keyboardShortcut(.defaultAction)
                 } else if choice == .here {

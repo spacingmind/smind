@@ -23,8 +23,7 @@ struct DaemonVersionTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         func shell(_ body: String) throws -> String {
             let url = folder.appendingPathComponent("sh-\(UUID().uuidString)")
-            try "#!/bin/sh\n\(body)\n".write(to: url, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+            try makeProgram(url, "#!/bin/sh\n\(body)\n")
             return url.path
         }
         let own = LoginPath.merged("/usr/bin", folder.path + "/.local/bin")
@@ -100,8 +99,7 @@ struct ManagedDaemonTests {
         try await with { live, managed in
             try FileManager.default.createDirectory(at: managed.layout.binary.deletingLastPathComponent(), withIntermediateDirectories: true)
             func program(_ body: String) throws {
-                try "#!/bin/sh\n\(body)\n".write(to: managed.layout.binary, atomically: true, encoding: .utf8)
-                try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: managed.layout.binary.path)
+                try makeProgram(managed.layout.binary, "#!/bin/sh\n\(body)\n")
             }
             try program("echo 'no such thing' >&2; exit 1")
             await #expect { try await managed.start() } throws: { $0.localizedDescription.contains("no such thing") }

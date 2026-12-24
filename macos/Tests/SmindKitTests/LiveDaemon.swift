@@ -256,3 +256,16 @@ final class SocketTransport: WireTransport, @unchecked Sendable {
     }
 }
 #endif
+
+/// Writes a script. A child does the writing: a file that this process has open could pass to a program that another
+/// test starts at that moment, and then nothing may run it.
+func makeProgram(_ url: URL, _ text: String) throws {
+    let process = Process(), pipe = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.arguments = ["-c", #"cat > "$0.new" && chmod 755 "$0.new" && mv "$0.new" "$0""#, url.path]
+    process.standardInput = pipe
+    try process.run()
+    try pipe.fileHandleForWriting.write(contentsOf: Data(text.utf8))
+    try pipe.fileHandleForWriting.close()
+    process.waitUntilExit()
+}

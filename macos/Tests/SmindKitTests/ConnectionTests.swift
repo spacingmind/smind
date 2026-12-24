@@ -52,8 +52,7 @@ struct RelayTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let program = folder.appendingPathComponent("link")
         // f KIND TEXT writes one frame of fewer than 256 bytes.
-        try "#!/bin/sh\nf() { printf \"\\\\000\\\\000\\\\000\\\\$(printf %03o $((${#2} + 1)))%s%s\" \"$1\" \"$2\"; }\n\(script)\n".write(to: program, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        try makeProgram(program, "#!/bin/sh\nf() { printf \"\\\\000\\\\000\\\\000\\\\$(printf %03o $((${#2} + 1)))%s%s\" \"$1\" \"$2\"; }\n\(script)\n")
         try await body(RelayHelper(program: program, folder: folder.appendingPathComponent("pairs")))
     }
 
@@ -165,8 +164,7 @@ struct DaemonLinkTests {
     @Test func sshCarriesTheConnection() async throws {
         try await with { daemon in
             let program = daemon.root.appendingPathComponent("ssh")
-            try Self.ssh.write(to: program, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+            try makeProgram(program, Self.ssh)
             try await daemon.start()
             let link = daemon.link(SavedConnection(name: "", ssh: try SSHTarget(host: "box", daemonPort: String(daemon.endpoint.port))), ssh: program.path)
             try await works(link)
@@ -184,7 +182,7 @@ struct DaemonLinkTests {
         try await with { daemon in
             let relay = daemon.root.appendingPathComponent("relay")
             try FileManager.default.createDirectory(at: relay, withIntermediateDirectories: true)
-            let port = Int.random(in: 20000...59000)
+            let port = Int.random(in: 10000...19000)
             let made = try await daemon.command("relay", "host", "new", "h1", home: relay)
             var address = try #require(made.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("relay://") }.map(String.init))
             // It names the default port. This relay listens on one of its own.
@@ -193,12 +191,12 @@ struct DaemonLinkTests {
             let log = daemon.root.appendingPathComponent("relay.log")
             try daemon.startBeside(["relay", "--listen", "127.0.0.1:\(port)", "--grpc-web-listen", "127.0.0.1:\(port + 1)"], home: relay, log: log)
             var pin: Range<String.Index>?, said = ""
-            for _ in 0..<100 where pin == nil {
+            for _ in 0..<300 where pin == nil {
                 try await Task.sleep(for: .milliseconds(50))
                 said = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
                 pin = said.range(of: "[0-9a-f]{64}", options: .regularExpression)
             }
-            let joined = try await daemon.command("relay", "connect", "--fingerprint", String(said[try #require(pin)]), address)
+            let joined = try await daemon.command("relay", "connect", "--fingerprint", String(said[try #require(pin, Comment(rawValue: said))]), address)
             try #require(joined.contains("connected to relay"), Comment(rawValue: joined))
             _ = try await daemon.command("set-password", "--password-stdin", input: "correct horse battery")
             try await daemon.start()

@@ -107,7 +107,7 @@ final class RelayTransport: WireTransport, @unchecked Sendable {
         process.executableURL = program
         process.arguments = arguments
         (process.standardInput, process.standardOutput, process.standardError) = (input, output, errors)
-        errors.fileHandleForReading.readabilityHandler = { said.add($0.availableData) }
+        said.follow(errors)
         do { try process.run() } catch { throw ConnectError.unexpected("The relay helper could not start.") }
         let box = Unchecked(value: output.fileHandleForReading)
         Thread.detachNewThread {
@@ -137,6 +137,7 @@ final class RelayTransport: WireTransport, @unchecked Sendable {
                     session = new.session
                 }
             }
+            for _ in 0..<50 where !said.hasEnded { Thread.sleep(forTimeInterval: 0.01) }
             state.finish()
             message.finish(throwing: ConnectionClosedError(reason: said.text.isEmpty ? "The relay connection ended." : said.text))
         }
