@@ -566,7 +566,7 @@ struct LiveDaemonTests {
             #expect(bench.layout.tabs.map(\.chatID) == [first, second])
             bench.edit { $0.activate("chat:\(first)") }
             #expect(app.chat.chatID == first, "the message field writes to the chat that shows")
-            bench.edit { $0.open(Tab(.file, "a.txt")) }
+            bench.edit { $0.open(PaneTab(.file, "a.txt")) }
 
             // Away and back: the file still shows, and the chat behind it is the same.
             app.chat.open(taskID: nil)

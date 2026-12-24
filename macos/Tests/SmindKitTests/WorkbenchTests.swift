@@ -16,29 +16,29 @@ struct WorkbenchTests {
         var layout = TaskLayout()
         #expect(text(layout.root) == "[]")
         layout.open(.chat(1))
-        layout.open(Tab(.file, "a"))
+        layout.open(PaneTab(.file, "a"))
         layout.activate("chat:1")
-        layout.open(Tab(.file, "b"))
+        layout.open(PaneTab(.file, "b"))
         #expect(text(layout.root) == "[1 b* a]", "beside the tab it was opened from")
-        let ok1 = layout.open(Tab(.terminal, "t"), beside: 0, at: .bottom)
+        let ok1 = layout.open(PaneTab(.terminal, "t"), beside: 0, at: .bottom)
         #expect(ok1)
         #expect(text(layout.root) == "([1 b* a] / [t*])" && layout.focused != 0)
-        layout.open(Tab(.file, "c"))
+        layout.open(PaneTab(.file, "c"))
         #expect(text(layout.root) == "([1 b* a] / [t c*])", "in the focused pane")
         layout.open(.chat(2))
         #expect(text(layout.root) == "([1 b 2* a] / [t c*])", "chats stay together")
-        layout.open(Tab(.file, "b"), quietly: true)
+        layout.open(PaneTab(.file, "b"), quietly: true)
         #expect(layout.main.active == "chat:2")
 
         let lower = layout.panes[1].id
-        let ok2 = layout.open(Tab(.file, "a"), beside: lower, at: .right)
+        let ok2 = layout.open(PaneTab(.file, "a"), beside: lower, at: .right)
         #expect(ok2)
         #expect(text(layout.root) == "([1 b 2*] / ([t c*] | [a*]))")
         let ok3 = layout.open(.chat(1), beside: lower, at: .left)
         #expect(!ok3, "a chat does not leave the main pane")
-        let ok4 = layout.open(Tab(.file, "a"), beside: layout.focused, at: .left)
+        let ok4 = layout.open(PaneTab(.file, "a"), beside: layout.focused, at: .left)
         #expect(!ok4, "nothing to split it from")
-        let ok5 = layout.open(Tab(.file, "d"), beside: lower, at: .right)
+        let ok5 = layout.open(PaneTab(.file, "d"), beside: lower, at: .right)
         #expect(ok5)
         #expect(text(layout.root) == "([1 b 2*] / ([t c*] | [d*] | [a*]))", "joins the row")
 
@@ -65,14 +65,14 @@ struct WorkbenchTests {
 
     @Test func sizesStaySane() throws {
         var layout = TaskLayout()
-        layout.open(Tab(.file, "a"), beside: 0, at: .right)
+        layout.open(PaneTab(.file, "a"), beside: 0, at: .right)
         guard case .split(let split) = layout.root else { Issue.record("no split"); return }
         layout.resize(split.id, to: [0.99, 0.01])
         guard case .split(let resized) = layout.root else { return }
         #expect(resized.sizes[1] > 0.08 && abs(resized.sizes.reduce(0, +) - 1) < 1e-9)
         layout.resize(split.id, to: [1])
         #expect(try JSONDecoder().decode(TaskLayout.self, from: JSONEncoder().encode(layout)) == layout)
-        for n in 0..<20 { layout.open(Tab(.file, "\(n)"), beside: layout.focused, at: n % 2 == 0 ? .bottom : .right) }
+        for n in 0..<20 { layout.open(PaneTab(.file, "\(n)"), beside: layout.focused, at: n % 2 == 0 ? .bottom : .right) }
         #expect(layout.root.depth <= TaskLayout.mostSplits)
     }
 

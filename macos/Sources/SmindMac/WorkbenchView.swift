@@ -243,7 +243,7 @@ private struct NewTabItems: View {
 
 private struct TabButton: View {
     @Environment(AppModel.self) private var app
-    let tab: Tab
+    let tab: PaneTab
     let pane: Pane
     @State private var isHovered = false
     @State private var renames = false

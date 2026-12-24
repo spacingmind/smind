@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Something open in a task's work area.
-public struct Tab: Codable, Equatable, Identifiable, Sendable {
+public struct PaneTab: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, Sendable { case chat, terminal, file, diff }
 
     public var kind: Kind
@@ -14,7 +14,7 @@ public struct Tab: Codable, Equatable, Identifiable, Sendable {
         self.value = value
     }
 
-    public static func chat(_ id: Int64) -> Tab { Tab(.chat, String(id)) }
+    public static func chat(_ id: Int64) -> PaneTab { PaneTab(.chat, String(id)) }
     public var id: String { "\(kind.rawValue):\(value)" }
     public var chatID: Int64? { kind == .chat ? Int64(value) : nil }
 }
@@ -22,10 +22,10 @@ public struct Tab: Codable, Equatable, Identifiable, Sendable {
 /// A group of tabs, of which one shows.
 public struct Pane: Codable, Equatable, Identifiable, Sendable {
     public var id: Int
-    public var tabs: [Tab] = []
+    public var tabs: [PaneTab] = []
     public var active: String?
 
-    public var activeTab: Tab? { tabs.first { $0.id == active } }
+    public var activeTab: PaneTab? { tabs.first { $0.id == active } }
 
     mutating func remove(_ id: String) {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
@@ -105,7 +105,7 @@ public struct TaskLayout: Codable, Equatable, Sendable {
     public init() {}
 
     public var panes: [Pane] { root.panes }
-    public var tabs: [Tab] { panes.flatMap(\.tabs) }
+    public var tabs: [PaneTab] { panes.flatMap(\.tabs) }
     public var main: Pane { panes.first { $0.id == Self.mainPane } ?? Pane(id: Self.mainPane) }
     public var focusedPane: Pane { panes.first { $0.id == focused } ?? main }
 
@@ -123,7 +123,7 @@ public struct TaskLayout: Codable, Equatable, Sendable {
     public mutating func focus(_ pane: Int) { if panes.contains(where: { $0.id == pane }) { focused = pane } }
 
     /// Shows a tab where it is, or adds it to a pane.
-    public mutating func open(_ tab: Tab, in pane: Int? = nil, quietly: Bool = false) {
+    public mutating func open(_ tab: PaneTab, in pane: Int? = nil, quietly: Bool = false) {
         if let place = self.pane(of: tab.id) {
             guard !quietly else { return }
             edit(place.id) { $0.active = tab.id }
@@ -141,7 +141,7 @@ public struct TaskLayout: Codable, Equatable, Sendable {
 
     /// Adds a tab in a pane of its own beside another one. False when the panes would get too small.
     @discardableResult
-    public mutating func open(_ tab: Tab, beside pane: Int, at edge: Edge) -> Bool {
+    public mutating func open(_ tab: PaneTab, beside pane: Int, at edge: Edge) -> Bool {
         guard panes.contains(where: { $0.id == pane }), tab.kind != .chat else { return false }
         // A pane that holds only this tab has nothing to be split from.
         if self.pane(of: tab.id).map({ $0.id == pane && $0.tabs.count == 1 && pane != Self.mainPane }) == true { return false }
@@ -207,7 +207,7 @@ public struct TaskLayout: Codable, Equatable, Sendable {
 
     public mutating func close(_ id: String) { take(id) }
 
-    public mutating func close(where isGone: (Tab) -> Bool) { for tab in tabs where isGone(tab) { take(tab.id) } }
+    public mutating func close(where isGone: (PaneTab) -> Bool) { for tab in tabs where isGone(tab) { take(tab.id) } }
 
     private mutating func take(_ id: String) {
         root = root.map { pane in
@@ -219,7 +219,7 @@ public struct TaskLayout: Codable, Equatable, Sendable {
         if !panes.contains(where: { $0.id == focused }) { focused = Self.mainPane }
     }
 
-    public mutating func replace(_ id: String, with tab: Tab) {
+    public mutating func replace(_ id: String, with tab: PaneTab) {
         guard let pane = pane(of: id) else { return }
         edit(pane.id) { pane in
             guard let index = pane.tabs.firstIndex(where: { $0.id == id }) else { return }
@@ -239,7 +239,7 @@ public struct TaskLayout: Codable, Equatable, Sendable {
     }
 
     /// The tab `by` places further in the focused pane, around the end.
-    public func neighbour(_ by: Int) -> Tab? {
+    public func neighbour(_ by: Int) -> PaneTab? {
         let pane = focusedPane
         guard pane.tabs.count > 1, let index = pane.tabs.firstIndex(where: { $0.id == pane.active }) else { return nil }
         return pane.tabs[(index + by + pane.tabs.count) % pane.tabs.count]

@@ -198,8 +198,8 @@ struct ViewTests {
         defer { app.selectedTaskID = nil }
         app.workbench.edit { layout in
             layout.open(.chat(1))
-            layout.open(Tab(.terminal, "x"), beside: 0, at: .bottom)
-            layout.open(Tab(.terminal, "y"), beside: 0, at: .right)
+            layout.open(PaneTab(.terminal, "x"), beside: 0, at: .bottom)
+            layout.open(PaneTab(.terminal, "y"), beside: 0, at: .right)
         }
         for (name, view) in views {
             let content = NSHostingView(rootView: view.environment(app))

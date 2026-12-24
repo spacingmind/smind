@@ -17,7 +17,7 @@ public struct FileStat: Decodable, Equatable, Sendable {
 /// A file of a task, open in a tab. Edits stay here until they are saved.
 @MainActor
 @Observable
-public final class FileDocument: Identifiable {
+public final class OpenFile: Identifiable {
     public enum Phase: Equatable, Sendable {
         case loading
         case text
@@ -143,23 +143,23 @@ public final class FileDocument: Identifiable {
 @Observable
 public final class Documents: DaemonModel {
     private struct Key: Hashable { var task: Int64; var path: String }
-    private var files: [Key: FileDocument] = [:]
+    private var files: [Key: OpenFile] = [:]
     @ObservationIgnored private var client: RPCClient?
 
     public init() {}
 
-    public func document(_ path: String, in task: Int64) -> FileDocument {
+    public func document(_ path: String, in task: Int64) -> OpenFile {
         if let file = files[Key(task: task, path: path)] { return file }
-        let file = FileDocument(taskID: task, path: path, client: client)
+        let file = OpenFile(taskID: task, path: path, client: client)
         files[Key(task: task, path: path)] = file
         if client != nil { Task { await file.load() } }
         return file
     }
 
     /// The document if it is open, without opening it.
-    public func opened(_ path: String, in task: Int64) -> FileDocument? { files[Key(task: task, path: path)] }
+    public func opened(_ path: String, in task: Int64) -> OpenFile? { files[Key(task: task, path: path)] }
 
-    public var unsaved: [FileDocument] { files.values.filter(\.isDirty).sorted { $0.path < $1.path } }
+    public var unsaved: [OpenFile] { files.values.filter(\.isDirty).sorted { $0.path < $1.path } }
 
     public func close(_ path: String, in task: Int64) { files[Key(task: task, path: path)] = nil }
 

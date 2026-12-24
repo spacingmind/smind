@@ -7,7 +7,7 @@ import WebKit
 struct FileTab: View {
     @Environment(AppModel.self) private var app
     @AppStorage("previewsMarkup") private var previews = true
-    let file: FileDocument
+    let file: OpenFile
     let task: TaskItem
 
     var body: some View {
@@ -73,7 +73,7 @@ struct FileTab: View {
         }
     }
 
-    private func banner(_ conflict: FileDocument.Conflict) -> some View {
+    private func banner(_ conflict: OpenFile.Conflict) -> some View {
         notice(conflict == .deleted ? "This file was deleted on disk. Your edits are only here." : "This file changed on disk since you opened it.") {
             if conflict == .changed { Button("Take the New Version") { Task { await file.load() } } }
             Button(conflict == .deleted ? "Save Again" : "Overwrite") { Task { await file.save(overwriting: true) } }
@@ -140,7 +140,7 @@ private struct PDFPage: NSViewRepresentable {
 }
 
 private struct MarkupPreview: View {
-    let file: FileDocument
+    let file: OpenFile
 
     var body: some View {
         switch (file.path as NSString).pathExtension.lowercased() {
@@ -191,7 +191,7 @@ private struct WebPage: NSViewRepresentable {
 /// AppKit's text view: it brings undo, find and input methods, and stays quick with long files.
 struct CodeEditor: NSViewRepresentable {
     @AppStorage(TerminalSettings.fontSizeKey) private var fontSize = TerminalSettings.defaultFontSize
-    let file: FileDocument
+    let file: OpenFile
     /// Hands picked text to the agent, with the lines it is from.
     let send: (String, String) -> Void
 
@@ -247,12 +247,12 @@ struct CodeEditor: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
-        let file: FileDocument
+        let file: OpenFile
         weak var view: CodeTextView?
         private var coloring: Task<Void, Never>?
         private let syntax: Syntax?
 
-        init(_ file: FileDocument) {
+        init(_ file: OpenFile) {
             self.file = file
             syntax = Syntax(language: Syntax.language(path: file.path))
         }

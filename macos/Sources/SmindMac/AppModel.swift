@@ -105,7 +105,7 @@ final class AppModel {
             guard task == selectedTaskID, !showsTerminal else { return }
             workbench.edit { layout in
                 for (index, id) in ids.enumerated() {
-                    let tab = Tab(.terminal, id)
+                    let tab = PaneTab(.terminal, id)
                     if index > 0 || !layout.open(tab, beside: TaskLayout.mainPane, at: .bottom) { layout.open(tab) }
                 }
             }
@@ -119,7 +119,7 @@ final class AppModel {
         perform { [self] in
             let id = try await shells.open(in: task, new: true)
             workbench.edit(task) { layout in
-                let tab = Tab(.terminal, id)
+                let tab = PaneTab(.terminal, id)
                 if let edge, layout.open(tab, beside: pane ?? layout.focused, at: edge) { return }
                 layout.open(tab, in: pane)
             }
@@ -131,16 +131,16 @@ final class AppModel {
         perform { [self] in
             let id = try await shells.open(in: shell.taskID, new: true)
             if let name = shells.names[shell.id] { shells.rename(id, to: name) }
-            workbench.edit(shell.taskID) { $0.replace(Tab(.terminal, shell.id).id, with: Tab(.terminal, id)) }
+            workbench.edit(shell.taskID) { $0.replace(PaneTab(.terminal, shell.id).id, with: PaneTab(.terminal, id)) }
         }
     }
 
     func endShell(_ id: String) {
-        workbench.edit { $0.close(Tab(.terminal, id).id) }
+        workbench.edit { $0.close(PaneTab(.terminal, id).id) }
         Task { await shells.close(id) }
     }
 
-    func closeTab(_ tab: Tab? = nil) {
+    func closeTab(_ tab: PaneTab? = nil) {
         guard let tab = tab ?? workbench.layout.focusedPane.activeTab else { return }
         if tab.kind == .terminal { opensTerminal = workbench.layout.tabs.count { $0.kind == .terminal } > 1 }
         if tab.kind == .file, let task = workbench.taskID {
@@ -150,7 +150,7 @@ final class AppModel {
         workbench.edit { $0.close(tab.id) }
     }
 
-    func name(of tab: Tab) -> String {
+    func name(of tab: PaneTab) -> String {
         switch tab.kind {
         case .chat: chat.chats.first { $0.id == tab.chatID }?.name ?? "Chat"
         case .terminal: shells.names[tab.value] ?? "Terminal"
@@ -159,7 +159,7 @@ final class AppModel {
         }
     }
 
-    private func ask(aboutUnsaved file: FileDocument, _ tab: Tab) {
+    private func ask(aboutUnsaved file: OpenFile, _ tab: PaneTab) {
         let box = NSAlert()
         box.messageText = "Save the changes to \(file.name)?"
         box.informativeText = "They are lost if you do not save them."
@@ -197,7 +197,7 @@ final class AppModel {
     /// The daemon's files are this Mac's files.
     var isDaemonHere: Bool { true }
 
-    private func open(_ tab: Tab, at edge: TaskLayout.Edge?) {
+    private func open(_ tab: PaneTab, at edge: TaskLayout.Edge?) {
         workbench.edit { layout in
             if let edge, layout.open(tab, beside: layout.focused, at: edge) { return }
             layout.open(tab)
@@ -207,11 +207,11 @@ final class AppModel {
     func openFile(_ path: String, line: Int? = nil, at edge: TaskLayout.Edge? = nil) {
         guard let task = selectedTaskID else { return }
         documents.document(path, in: task).line = line
-        open(Tab(.file, path), at: edge)
+        open(PaneTab(.file, path), at: edge)
     }
 
     /// An empty path stands for all of the task's changes.
-    func openDiff(_ path: String) { open(Tab(.diff, path), at: nil) }
+    func openDiff(_ path: String) { open(PaneTab(.diff, path), at: nil) }
 
     func show(_ page: SidePanel.Page) { (sidePage, showsSidePanel) = (page, true) }
 
@@ -226,7 +226,7 @@ final class AppModel {
     }
 
     /// The file whose tab has the focus.
-    var focusedFile: FileDocument? {
+    var focusedFile: OpenFile? {
         guard let task = selectedTaskID, let tab = workbench.layout.focusedPane.activeTab, tab.kind == .file else { return nil }
         return documents.opened(tab.value, in: task)
     }
