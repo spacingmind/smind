@@ -387,6 +387,17 @@ public final class ChatModel {
         )
     }
 
+    /// The body of a heredoc that a tool call's command leaves out.
+    public func reveal(_ heredoc: PermissionDetail.Heredoc, of call: ToolCall, in run: RunEntry) async throws -> HeredocBody {
+        struct Params: Encodable, Sendable {
+            var runId, toolCallId: String
+            var index: Int
+        }
+        return try await connected().call(
+            "run.revealToolHeredoc", Params(runId: run.id, toolCallId: call.callID, index: heredoc.index)
+        )
+    }
+
     public func answer(_ question: PendingQuestion, with answers: [QuestionForm.Answer], in run: RunEntry) async throws {
         try await connected().send("run.answerQuestion", QuestionReply(
             runId: run.id, requestId: question.id, action: "answer", answers: answers

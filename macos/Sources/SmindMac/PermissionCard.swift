@@ -63,6 +63,7 @@ struct PermissionCard: View {
 }
 
 private struct PermissionDetailView: View {
+    @Environment(AppModel.self) private var app
     let request: PendingPermission
     let detail: PermissionDetail
     @State private var showsBody: Bool
@@ -103,7 +104,9 @@ private struct PermissionDetailView: View {
             }
             if detail.gitRule == nil, let command = detail.policy?.normalized ?? detail.command { CodeBlock(text: command) }
             if detail.truncated == true { Text("Only a part is shown.").foregroundStyle(.secondary) }
-            ForEach(detail.heredocs ?? [], id: \.self) { HeredocView(request: request, heredoc: $0) }
+            ForEach(detail.heredocs ?? [], id: \.self) { heredoc in
+                HeredocView(heredoc: heredoc) { try await app.chat.reveal(heredoc, of: request) }
+            }
         }
         .font(.callout)
     }
@@ -162,10 +165,9 @@ struct DiffText: View {
 }
 
 /// A heredoc's body is not part of the event stream, so it loads when first asked for.
-private struct HeredocView: View {
-    @Environment(AppModel.self) private var app
-    let request: PendingPermission
+struct HeredocView: View {
     let heredoc: PermissionDetail.Heredoc
+    let load: @MainActor () async throws -> HeredocBody
     @State private var isOpen = false
     @State private var content: HeredocBody?
     @State private var error: String?
@@ -185,7 +187,7 @@ private struct HeredocView: View {
                 ProgressView()
                     .controlSize(.small)
                     .task {
-                        do { content = try await app.chat.reveal(heredoc, of: request) } catch {
+                        do { content = try await load() } catch {
                             self.error = error.localizedDescription
                         }
                     }

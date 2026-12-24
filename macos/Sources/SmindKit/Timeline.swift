@@ -36,6 +36,7 @@ struct RunEvent: Decodable, Sendable {
     var status: String?
     var input: JSONValue?
     var result: JSONValue?
+    var heredocs: Lossy<[PermissionDetail.Heredoc]>?
     var requestId: String?
     var summary: String?
     var options: [PermissionOption]?
@@ -48,17 +49,6 @@ struct RunEvent: Decodable, Sendable {
     var kind: String?
     var payload: JSONValue?
     var steerState: String?
-}
-
-public struct ToolCall: Equatable, Sendable {
-    public var callID: String
-    public var name: String?
-    public var title: String?
-    public var status: String
-    public var input: JSONValue?
-    public var result: JSONValue?
-
-    public var headline: String { title ?? name ?? "Tool call" }
 }
 
 public struct PlanEntry: Equatable, Sendable {
@@ -178,13 +168,14 @@ struct Timeline: Equatable, Sendable {
             call.status = event.status ?? call.status
             call.input = event.input ?? call.input
             call.result = event.result ?? call.result
+            call.heredocs = event.heredocs?.value ?? call.heredocs
             items[row].kind = .tool(call)
             return
         }
         toolRow[id] = items.count
         append(.tool(ToolCall(
             callID: id, name: event.toolName, title: event.title, status: event.status ?? "running",
-            input: event.input, result: event.result
+            input: event.input, result: event.result, heredocs: event.heredocs?.value ?? []
         )))
     }
 

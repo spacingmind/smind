@@ -1,0 +1,194 @@
+import SmindKit
+import SwiftUI
+
+/// One tool call: what it does in one line, and on a click what went in and came out.
+struct ToolRow: View {
+    let run: RunEntry
+    let call: ToolCall
+    @State private var isOpen = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isOpen) {
+            // Built only when open: a turn can hold hundreds of calls.
+            if isOpen { ToolBody(run: run, call: call).padding(.top, 4) }
+        } label: {
+            HStack(spacing: 6) {
+                ToolStatus(status: call.status)
+                Image(systemName: call.symbol).foregroundStyle(.secondary).frame(width: 16).accessibilityLabel(call.kindName)
+                Text(call.headline.split(separator: "\n").first.map(String.init) ?? "")
+                    .font(.callout.monospaced())
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(call.headline)
+                if let hits = call.hits {
+                    Text(hits == 1 ? "1 result" : "\(hits) results").font(.caption).foregroundStyle(.secondary).fixedSize()
+                }
+            }
+        }
+    }
+}
+
+/// Several calls in a row, folded. A failed one always shows.
+struct ToolGroupRow: View {
+    let run: RunEntry
+    let items: [TimelineItem]
+    @State private var isOpen = false
+
+    var body: some View {
+        let calls = items.compactMap { item -> ToolCall? in if case .tool(let call) = item.kind { call } else { nil } }
+        let failed = calls.count { $0.status == "failure" }
+        DisclosureGroup(isExpanded: $isOpen) {
+            if isOpen {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(calls, id: \.callID) { ToolRow(run: run, call: $0) }
+                }
+                .padding(.top, 6)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                ToolStatus(status: calls.contains { $0.status == "running" } ? "running" : failed > 0 ? "failure" : "success")
+                Text("\(calls.count) tool calls")
+                if failed > 0 { Text("\(failed) failed").foregroundStyle(.red) }
+                Text(summary(of: calls)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .font(.callout)
+        }
+    }
+
+    /// "5 commands, 2 edits", the most frequent first.
+    private func summary(of calls: [ToolCall]) -> String {
+        var counts: [(name: String, count: Int)] = []
+        for call in calls {
+            if let at = counts.firstIndex(where: { $0.name == call.kindName }) { counts[at].count += 1 } else { counts.append((call.kindName, 1)) }
+        }
+        return counts.sorted { $0.count > $1.count }
+            .map { "\($0.count) \($0.name.lowercased())" + ($0.count == 1 ? "" : $0.name.hasSuffix("ch") ? "es" : "s") }
+            .joined(separator: ", ")
+    }
+}
+
+private struct ToolStatus: View {
+    let status: String
+
+    var body: some View {
+        Group {
+            switch status {
+            case "success": Image(systemName: "checkmark").foregroundStyle(.green).accessibilityLabel("Done")
+            case "failure": Image(systemName: "xmark").foregroundStyle(.red).accessibilityLabel("Failed")
+            default: ProgressView().controlSize(.mini).accessibilityLabel("Running")
+            }
+        }
+        .frame(width: 16)
+    }
+}
+
+private extension ToolCall {
+    var symbol: String {
+        switch intent {
+        case .command: "terminal"
+        case .read: "doc.text"
+        case .edit: "pencil"
+        case .search: "magnifyingglass"
+        case .fetch: "globe"
+        case .other: "wrench.and.screwdriver"
+        }
+    }
+
+    var kindName: String {
+        switch intent {
+        case .command: "Command"
+        case .read: "Read"
+        case .edit: "Edit"
+        case .search: "Search"
+        case .fetch: "Fetch"
+        case .other: "Tool"
+        }
+    }
+}
+
+private struct ToolBody: View {
+    @Environment(AppModel.self) private var app
+    let run: RunEntry
+    let call: ToolCall
+
+    var body: some View {
+        let output = call.output
+        VStack(alignment: .leading, spacing: 8) {
+            switch call.intent {
+            case .command where call.command != nil:
+                CodeBlock(text: call.command ?? "")
+                ForEach(call.heredocs, id: \.self) { heredoc in
+                    HeredocView(heredoc: heredoc) { try await app.chat.reveal(heredoc, of: call, in: run) }
+                }
+                // An error is most often at the end.
+                if !output.isEmpty { LongText(text: output, showsEnd: call.status == "failure") }
+            case .edit where call.diff != nil:
+                DiffText(text: String((call.diff ?? "").prefix(LongText.mostCharacters)))
+                if call.status == "failure", !output.isEmpty { LongText(text: output, showsEnd: true) }
+            case .read where !output.isEmpty && call.status != "failure":
+                LongText(text: output, firstLine: call.firstLine)
+            case .search where !output.isEmpty, .fetch where !output.isEmpty:
+                LongText(text: output)
+            default:
+                if let input = call.input, input != .null { titled("Input", input.displayText) }
+                if !output.isEmpty { titled("Result", output) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func titled(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            LongText(text: text)
+        }
+    }
+}
+
+/// Output of any length: a few lines, and more on request. A tool can return megabytes, and laying all of that out would
+/// freeze the window, so there is an end to "more".
+private struct LongText: View {
+    static let mostCharacters = 60_000
+    private static let fewLines = 12
+
+    let text: String
+    var firstLine: Int?
+    var showsEnd = false
+    @State private var showsAll = false
+
+    var body: some View {
+        let capped = showsEnd ? text.suffix(Self.mostCharacters) : text.prefix(Self.mostCharacters)
+        let lines = capped.split(separator: "\n", omittingEmptySubsequences: false).map { $0.prefix(2000) }
+        let isLong = lines.count > Self.fewLines + 4
+        let shown = !isLong || showsAll ? lines[...] : showsEnd ? lines.suffix(Self.fewLines) : lines.prefix(Self.fewLines)
+        VStack(alignment: .leading, spacing: 3) {
+            ScrollView([.horizontal, .vertical]) {
+                HStack(alignment: .top, spacing: 12) {
+                    if let firstLine {
+                        Text((0..<shown.count).map { String(firstLine + $0) }.joined(separator: "\n"))
+                            .foregroundStyle(.tertiary)
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityHidden(true)
+                    }
+                    Text(shown.joined(separator: "\n")).textSelection(.enabled)
+                }
+                .font(.callout.monospaced())
+                .fixedSize()
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: showsAll ? 420 : 260)
+            .background(.background.secondary, in: .rect(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }
+            HStack {
+                if isLong {
+                    Button(showsAll ? "Show Less" : "Show All \(lines.count) Lines") { showsAll.toggle() }.buttonStyle(.link)
+                }
+                if capped.count != text.count {
+                    Text(showsEnd ? "Only the end is loaded." : "Only the start is loaded.").foregroundStyle(.secondary)
+                }
+            }
+            .font(.caption)
+        }
+    }
+}

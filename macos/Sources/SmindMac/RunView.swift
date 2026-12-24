@@ -5,6 +5,7 @@ import SwiftUI
 struct RunView: View {
     @Environment(AppModel.self) private var app
     let run: RunEntry
+    @AppStorage("toolDetail") private var detail = ToolDetail.auto
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -23,7 +24,12 @@ struct RunView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            ForEach(run.items) { TimelineRow(item: $0) }
+            ForEach(TimelineGroup.fold(run.items, detail, isRunning: run.isRunning)) { group in
+                switch group {
+                case .item(let item): TimelineRow(run: run, item: item)
+                case .tools(let items): ToolGroupRow(run: run, items: items)
+                }
+            }
             ForEach(run.pendingPermissions) { PermissionCard(run: run, request: $0) }
             ForEach(run.pendingQuestions) { QuestionCard(run: run, pending: $0) }
             footer
@@ -49,6 +55,7 @@ struct RunView: View {
 }
 
 private struct TimelineRow: View {
+    let run: RunEntry
     let item: TimelineItem
 
     var body: some View {
@@ -59,7 +66,7 @@ private struct TimelineRow: View {
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
         case .thinking(let text): ThinkingRow(text: text)
-        case .tool(let call): ToolRow(call: call)
+        case .tool(let call): ToolRow(run: run, call: call)
         case .plan(let entries): PlanRow(entries: entries)
         case .note(let text):
             Text(text)
@@ -82,52 +89,6 @@ private struct ThinkingRow: View {
         }
         .font(.callout)
         .foregroundStyle(.secondary)
-    }
-}
-
-private struct ToolRow: View {
-    /// A tool can return megabytes, and laying that out would freeze the window.
-    static let shownCharacters = 6000
-
-    let call: ToolCall
-    @State private var isOpen = false
-
-    var body: some View {
-        DisclosureGroup(isExpanded: $isOpen) {
-            VStack(alignment: .leading, spacing: 8) {
-                if let input = call.input { block("Input", input) }
-                if let result = call.result { block("Result", result) }
-            }
-            .padding(.top, 4)
-        } label: {
-            HStack(spacing: 6) {
-                icon.frame(width: 16)
-                Text(call.headline)
-                    .font(.callout.monospaced())
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-        }
-    }
-
-    @ViewBuilder private var icon: some View {
-        switch call.status {
-        case "success": Image(systemName: "checkmark").foregroundStyle(.green).accessibilityLabel("Done")
-        case "failure": Image(systemName: "xmark").foregroundStyle(.red).accessibilityLabel("Failed")
-        default: ProgressView().controlSize(.mini).accessibilityLabel("Running")
-        }
-    }
-
-    private func block(_ title: String, _ value: JSONValue) -> some View {
-        let text = value.displayText
-        let shown = text.prefix(Self.shownCharacters)
-        return VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            CodeBlock(text: String(shown))
-            if shown.endIndex != text.endIndex {
-                Text("Only the start is shown.").font(.caption).foregroundStyle(.secondary)
-            }
-        }
     }
 }
 

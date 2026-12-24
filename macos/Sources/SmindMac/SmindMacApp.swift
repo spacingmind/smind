@@ -21,6 +21,7 @@ struct SmindMacApp: App {
 
 private struct AppCommands: Commands {
     @Bindable var app: AppModel
+    @AppStorage("toolDetail") private var toolDetail = ToolDetail.auto
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -31,6 +32,11 @@ private struct AppCommands: Commands {
         CommandGroup(after: .sidebar) {
             Toggle("Show Terminal", isOn: $app.showsTerminal)
                 .keyboardShortcut("`", modifiers: .control)
+            Picker("Tool Calls", selection: $toolDetail) {
+                Text("Fold in Finished Turns").tag(ToolDetail.auto)
+                Text("Show Each").tag(ToolDetail.detailed)
+                Text("Always Fold").tag(ToolDetail.overview)
+            }
             Button("Reconnect to Daemon") { app.reconnect() }
                 .keyboardShortcut("r")
         }
