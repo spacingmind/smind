@@ -22,7 +22,7 @@ jobs:
     # The Intel image on purpose: arm64 hosted runners are short of capacity, and jobs there were cancelled after
     # 15 minutes without ever getting one. The app is built for both architectures either way.
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -36,6 +36,24 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The daemon and the relay helper that go inside the app. They build beside the steps that follow.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.2.5"
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: macos/link
+
+      - name: Start building the programs inside the app
+        run: |
+          (macos/scripts/build-helpers.sh >"$RUNNER_TEMP/helpers.log" 2>&1; echo $? >"$RUNNER_TEMP/helpers.status") </dev/null &
+          disown
+
       - name: Build daemon and scripted agent
         run: |
           go build -o "$RUNNER_TEMP/smind" ./cmd/smind
@@ -43,20 +61,30 @@ jobs:
 
       - name: Build tests
         working-directory: macos
-        run: swift build --build-tests
+        # Fetching a dependency sometimes fails for the network's sake.
+        run: swift package resolve || swift package resolve; swift build --build-tests
+
+      - name: Wait for the programs inside the app
+        timeout-minutes: 15
+        run: |
+          until [ -s "$RUNNER_TEMP/helpers.status" ]; do sleep 2; done
+          tail -40 "$RUNNER_TEMP/helpers.log"
+          exit "$(cat "$RUNNER_TEMP/helpers.status")"
 
       - name: Test
         working-directory: macos
         timeout-minutes: 5
         run: |
-          export SMIND_TEST_DAEMON="$RUNNER_TEMP/smind" SMIND_TEST_AGENT="$RUNNER_TEMP/fakeagent"
+          export SMIND_TEST_DAEMON="$RUNNER_TEMP/smind" SMIND_TEST_AGENT="$RUNNER_TEMP/fakeagent" SMIND_TEST_LINK="$PWD/build/helpers/smind-link"
           # A test that hangs says nothing by itself: show where before giving up.
           (sleep 200; for p in $(pgrep -f swiftpm-testing); do sample "$p" 2 -mayDie | sed -n '/Call graph/,/Total number/p' | cut -c1-180 | head -28; kill -9 "$p"; done) &
           swift test --skip-build
           kill %1
 
       - name: Build app
-        run: macos/scripts/build-app.sh
+        run: |
+          macos/scripts/build-app.sh
+          "macos/build/sMind Native.app/Contents/MacOS/smind" version
 
       # ditto keeps the executable bit and the signature, which a plain artifact upload would lose.
       - name: Package app
