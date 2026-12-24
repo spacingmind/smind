@@ -206,6 +206,28 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func attachmentsGoWithThePromptAndComeBack() async throws {
+        try await withApp { app, task in
+            app.chat.open(taskID: task.id)
+            try await eventually("the chat opens") { app.chat.chatID != nil && app.chat.attachmentLimits != nil }
+            app.chat.options.choose(provider: "fake", model: "")
+            let picture = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+            app.chat.attach(name: "dot.png", mimeType: "image/png", data: picture)
+            app.chat.attach(name: "ghi chú.txt", mimeType: "text/plain", data: Data("xin chào".utf8))
+            app.chat.attach(name: "none.txt", mimeType: "text/plain", data: Data())
+            #expect(app.chat.error == "none.txt is empty.")
+            #expect(app.chat.attachments(app.chat.draftKey).map(\.isImage) == [true, false])
+            app.chat.setDraft("look", for: app.chat.draftKey)
+            await app.chat.sendDraft()
+            #expect(app.chat.error == nil)
+            #expect(app.chat.attachments(app.chat.draftKey).isEmpty)
+            try await eventually("the run shows them") { app.chat.runs.first?.attachments.map(\.name) == ["dot.png", "ghi chú.txt"] }
+            let run = try #require(app.chat.runs.first)
+            #expect(try await app.chat.contents(of: run.attachments[0], in: run) == picture)
+            #expect(try await app.chat.contents(of: run.attachments[1], in: run) == Data("xin chào".utf8))
+        }
+    }
+
     @Test func aQuestionIsAnsweredOrDeclined() async throws {
         struct NewProfile: Encodable, Sendable {
             var name = "asker", provider = "asker", questions = "ask"

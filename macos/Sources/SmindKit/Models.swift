@@ -74,8 +74,10 @@ public struct RunSummary: Decodable, Identifiable, Equatable, Sendable {
     public var finishedAt: Date?
     public var error: String?
     public var pendingPermission: Bool?
+    public var attachments: [Attachment]?
 
     enum CodingKeys: String, CodingKey {
+        case attachments
         case id = "ID", taskID = "TaskID", chatID = "ChatID", provider = "Provider", prompt = "Prompt"
         case status = "Status", startedAt = "StartedAt", finishedAt = "FinishedAt", error = "Err"
         case pendingPermission = "PendingPermission"
@@ -83,6 +85,7 @@ public struct RunSummary: Decodable, Identifiable, Equatable, Sendable {
 }
 
 struct RunLogs: Decodable, Sendable {
+    var attachments: [Attachment]?
     var truncated: Bool?
     var events: [RunEvent]?
 }
@@ -112,12 +115,13 @@ public struct QueueItem: Decodable, Identifiable, Equatable, Sendable {
     public var notBefore: Date?
     public var heldFor: Ignored?
     public var waitingFor: WaitingFor?
+    public var attachments: [Attachment]?
 
     public struct WaitingFor: Decodable, Equatable, Sendable { public var title: String }
 
     enum CodingKeys: String, CodingKey {
         case id = "ID", prompt = "Prompt", status = "Status", source = "Source", priority = "Priority"
-        case cancelReason = "CancelReason", cancelKind = "CancelKind", notBefore = "NotBefore", heldFor, waitingFor
+        case cancelReason = "CancelReason", cancelKind = "CancelKind", notBefore = "NotBefore", heldFor, waitingFor, attachments
     }
 
     /// The daemon's own summary of news from child tasks, not something the user wrote.

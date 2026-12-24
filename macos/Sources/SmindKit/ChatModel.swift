@@ -14,6 +14,7 @@ public final class RunEntry: Identifiable {
     public internal(set) var isLoading = true
     /// The daemon left out the oldest events of a very long run.
     public internal(set) var isTruncated = false
+    public internal(set) var attachments: [Attachment]
     private(set) var timeline = Timeline()
 
     public var items: [TimelineItem] { timeline.items }
@@ -27,6 +28,7 @@ public final class RunEntry: Identifiable {
         prompt = run.prompt
         startedAt = run.startedAt
         status = run.status
+        attachments = run.attachments ?? []
         error = run.error.flatMap { $0.isEmpty ? nil : $0 }
     }
 
@@ -73,6 +75,9 @@ public final class ChatModel {
         case task(Int64)
     }
     private var drafts: [DraftKey: String] = [:]
+    private var draftAttachments: [DraftKey: [DraftAttachment]] = [:]
+    /// Nil when the daemon takes no attachments.
+    public private(set) var attachmentLimits: AttachmentLimits?
 
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var workspaceID: Int64?
@@ -102,12 +107,64 @@ public final class ChatModel {
     public func sendDraft(_ delivery: Delivery = .queue) async {
         let key = draftKey
         let prompt = draft(key)
-        if await send(prompt, delivery), draft(key) == prompt { setDraft("", for: key) }
+        let files = attachments(key)
+        guard await send(prompt, delivery, attachments: files) else { return }
+        if draft(key) == prompt { setDraft("", for: key) }
+        for file in files { detach(file, from: key) }
+    }
+
+    public func attachments(_ key: DraftKey?) -> [DraftAttachment] { key.flatMap { draftAttachments[$0] } ?? [] }
+
+    /// Adds a file to the open chat's draft, or says why it cannot.
+    public func attach(name: String, mimeType: String, data: Data) { attach(name, mimeType, data, to: draftKey) }
+
+    public func attach(file: URL, mimeType: String) async {
+        let key = draftKey
+        guard let limit = attachmentLimits?.maxFileBytes else { return }
+        do {
+            // Off the main thread, and without reading what is too large anyway.
+            let data = try await Task.detached {
+                let info = try file.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+                if info.isDirectory == true {
+                    throw AttachmentError(errorDescription: "\(file.lastPathComponent) is a folder. Attach the files in it.")
+                }
+                let handle = try FileHandle(forReadingFrom: file)
+                defer { try? handle.close() }
+                return try handle.read(upToCount: limit + 1) ?? Data()
+            }.value
+            attach(file.lastPathComponent, mimeType, data, to: key)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func attach(_ name: String, _ mimeType: String, _ data: Data, to key: DraftKey?) {
+        guard let key, let attachmentLimits else { return }
+        do {
+            let new = try attachmentLimits.admit(name: name, mimeType: mimeType, data: data, after: attachments(key))
+            draftAttachments[key, default: []].append(new)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    public func detach(_ attachment: DraftAttachment, from key: DraftKey?) {
+        guard let key else { return }
+        draftAttachments[key]?.removeAll { $0.id == attachment.id }
+    }
+
+    /// The bytes of an attachment of an earlier prompt.
+    public func contents(of attachment: Attachment, in run: RunEntry) async throws -> Data {
+        struct Params: Encodable, Sendable { var runId, id: String }
+        struct Reply: Decodable, Sendable { var data: Data }
+        let reply: Reply = try await connected().call("run.attachment", Params(runId: run.id, id: attachment.id))
+        return reply.data
     }
 
     /// Forgets what is tied to ids of the daemon this app leaves for another one.
     public func forgetDaemon() {
         drafts = [:]
+        draftAttachments = [:]
         options.forgetDaemon()
     }
 
@@ -136,6 +193,11 @@ public final class ChatModel {
         self.client = client
         options.connected(client)
         load()
+        Task { [weak self] in
+            struct Info: Decodable, Sendable { var attachments: AttachmentLimits? }
+            guard let info: Info = try? await client.call("daemon.info", NoParams()) else { return }
+            self?.attachmentLimits = info.attachments
+        }
     }
 
     public func disconnected() {
@@ -171,7 +233,9 @@ public final class ChatModel {
     }
 
     /// Returns false when the prompt was not accepted, so the composer can keep the text.
-    public func send(_ prompt: String, _ delivery: Delivery = .queue) async -> Bool {
+    public func send(
+        _ prompt: String, _ delivery: Delivery = .queue, attachments: [DraftAttachment] = []
+    ) async -> Bool {
         struct Params: Encodable, Sendable {
             var taskId: Int64
             var chatId: Int64
@@ -184,6 +248,7 @@ public final class ChatModel {
             var model: String?
             var profileId: Int64?
             var switchProvider: Bool?
+            var attachments: [AttachmentUpload]?
         }
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return false }
@@ -204,7 +269,7 @@ public final class ChatModel {
             // Without an id the daemon keeps the chat's earlier profile, which is right for one changed by hand. 0 says
             // there is none.
             profileId: switches || options.isCustom ? nil : config.profileID ?? 0,
-            switchProvider: switches ? true : nil
+            switchProvider: switches ? true : nil, attachments: attachments.isEmpty ? nil : attachments.map(AttachmentUpload.init)
         )
         isSending = true
         defer { isSending = false }
@@ -447,6 +512,9 @@ public final class ChatModel {
                         self.setDraft(self.draft(.chat(chatID)) + early, for: .chat(chatID))
                         self.setDraft("", for: .task(taskID))
                     }
+                    if let chatID = self.chatID, let early = self.draftAttachments.removeValue(forKey: .task(taskID)) {
+                        self.draftAttachments[.chat(chatID), default: []] += early
+                    }
                 }
                 guard let chatID = self.chatID else {
                     self.isLoading = false
@@ -513,6 +581,7 @@ public final class ChatModel {
             timeline.finish()
             run.replace(timeline)
             run.isTruncated = logs.truncated ?? false
+            if let attachments = logs.attachments { run.attachments = attachments }
             run.isLoading = false
         } catch is CancellationError {
         } catch is ConnectionClosedError {

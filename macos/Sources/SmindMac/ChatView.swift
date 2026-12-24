@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ChatView: View {
     @Environment(AppModel.self) private var app
+    @State private var isDropTarget = false
 
     var body: some View {
         let chat = app.chat
@@ -10,6 +11,16 @@ struct ChatView: View {
             if chat.chats.count > 1 { ChatPicker() }
             transcript
             ComposerView()
+        }
+        .dropDestination(for: URL.self) { urls, _ in chat.attach(urls) } isTargeted: { isDropTarget = $0 }
+        .overlay {
+            if isDropTarget, chat.attachmentLimits != nil {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(.tint, style: StrokeStyle(lineWidth: 2, dash: [6]))
+                    .background(.tint.opacity(0.08), in: .rect(cornerRadius: 12))
+                    .padding(8)
+                    .allowsHitTesting(false)
+            }
         }
         // An agent's text is untrusted: only web links may leave the app.
         .environment(\.openURL, OpenURLAction { url in

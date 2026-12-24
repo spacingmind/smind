@@ -14,6 +14,10 @@ struct RunView: View {
                 .padding(.vertical, 8)
                 .background(.tint.opacity(0.14), in: .rect(cornerRadius: 12))
                 .frame(maxWidth: .infinity, alignment: .trailing)
+            if !run.attachments.isEmpty {
+                SentAttachments(chat: app.chat, run: run)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             if run.isTruncated {
                 Text("The oldest part of this turn is left out because it is very long.")
                     .font(.callout)
