@@ -54,7 +54,8 @@ struct WireTests {
     @Test func anErrorTextHasNoMethodNameInFrontOfIt() {
         #expect(RPCError(message: #"plugin.install: bad_source: "/x" is not a directory"#, code: "bad_source").errorDescription == #""/x" is not a directory"#)
         #expect(RPCError(message: "plugin.view: plugin a panel b: view_invalid at $.root", code: "view_invalid").errorDescription == "plugin a panel b: view_invalid at $.root")
-        #expect(RPCError(message: "task.create: not_found: no such task").errorDescription == "no such task")
+        #expect(RPCError(message: "task.create: not_found: no such task", code: "not_found").errorDescription == "no such task")
+        #expect(RPCError(message: "plugin.call: api_key: missing", code: "invalid").errorDescription == "api_key: missing")
         for text in ["Could not reach github.com: timeout", "no such file", "see 1.5: later", "plugin.x:", "version 1.2: bad"] {
             #expect(RPCError(message: text).errorDescription == text, "\(text)")
         }

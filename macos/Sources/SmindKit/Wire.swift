@@ -88,7 +88,8 @@ public struct RPCError: Error, Decodable, Equatable, Sendable, LocalizedError {
             text = text[colon.upperBound...]
             if let colon = text.range(of: ": ") {
                 let word = text[..<colon.lowerBound]
-                if String(word) == code || (word.contains("_") && word.allSatisfy { $0.isASCII && ($0.isLowercase || $0 == "_") }) { text = text[colon.upperBound...] }
+                // Only the code that the daemon names itself: another word of that shape may be what the message is about.
+                if let code, String(word) == code { text = text[colon.upperBound...] }
             }
         }
         return text.isEmpty ? message : String(text)
