@@ -160,7 +160,14 @@ public final class Inbox: DaemonModel {
 
     public func handle(_ n: DaemonNotification) {
         if n.topic == "steward.updated" || n.meansRefetch { doubtReviews() }
-        if n.topic == "inbox.changed" || n.meansRefetch { reload() }
+        // The daemon coalesces inbox fingerprints: a request can appear and resolve
+        // between checks. Follow its lifecycle too, so a row read in that window leaves.
+        switch n.topic {
+        case "inbox.changed", "permission.pending", "permission.resolved", "question.pending", "question.resolved", "run.status":
+            reload()
+        default:
+            if n.meansRefetch { reload() }
+        }
     }
 
     /// One read answers all the news that came while it waited.

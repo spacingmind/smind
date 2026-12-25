@@ -3,6 +3,39 @@ import Testing
 @testable import SmindKit
 
 struct InboxTests {
+    @MainActor
+    @Test(.timeLimit(.minutes(1)), arguments: ["permission.pending", "permission.resolved", "question.pending", "question.resolved", "run.status"])
+    func liveRequestEventsRefreshWithoutInboxChanged(_ topic: String) async throws {
+        let transport = FakeTransport()
+        let client = RPCClient(transport: transport)
+        await client.start()
+        let inbox = Inbox()
+        final class Replies: @unchecked Sendable {
+            let lock = NSLock()
+            var first = true
+            func rows() -> String {
+                lock.withLock {
+                    defer { first = false }
+                    return first ? #"[{"key":"permission:1","kind":"permission","title":"t","summary":"s","createdAt":"2026-12-24T00:00:00Z","state":"new","attention":"high","links":{}}]"# : "[]"
+                }
+            }
+        }
+        let replies = Replies()
+        let server = Task { await transport.serve { _ in "{\"items\":\(replies.rows())}" } }
+        defer { server.cancel(); inbox.disconnected(); transport.close() }
+        func until(_ condition: () -> Bool) async throws {
+            let deadline = ContinuousClock.now + .seconds(3)
+            while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(condition())
+        }
+        inbox.connected(client)
+        try await until { inbox.hasLoaded }
+        #expect(inbox.items.count == 1)
+        // A coalesced inbox fingerprint can miss an entire short-lived request.
+        inbox.handle(DaemonNotification(topic: topic, seq: 1, raw: Data("{}".utf8)))
+        try await until { inbox.items.isEmpty }
+    }
+
     private func item(_ kind: String, _ more: String = "") throws -> InboxItem {
         try Wire.decoder().decode(InboxItem.self, from: Data("""
         {"key":"\(kind):1","kind":"\(kind)","title":"t","summary":"s","createdAt":"2026-12-24T00:00:00Z","state":"new","attention":"high","taskId":4,"links":{}\(more)}
