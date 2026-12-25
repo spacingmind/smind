@@ -2,7 +2,7 @@ import { act } from "react";
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { readRunConfigPreference } from "@/components/composer/run-config-preference";
+import { readRunConfigPreference, writeRunConfigPreference } from "@/components/composer/run-config-preference";
 import { TaskDetailPane } from "@/components/task-detail";
 import type { Chat, RunSummary, Task } from "@/lib/types";
 import { FakeWsClient } from "@/test/fake-ws-client";
@@ -96,6 +96,8 @@ describe("TaskDetailPane fork", () => {
 
   it("a fork starts with the model and run settings of the turn it was forked at (#1728)", async () => {
     window.localStorage.clear();
+    // The composer of the source chat shows the turn's own mode.
+    writeRunConfigPreference(TASK.ID, CHAT.ID, { baseAgentId: "7", custom: false, provider: "claude-native", permissionMode: "acceptEdits", autoAccept: false, thinkingLevel: "high", model: "claude-sonnet-5-5" });
     const { client } = await renderPane(CHAT, {}, { Model: "claude-sonnet-5-5", ThinkingLevel: "high", PermissionMode: "acceptEdits", ProfileID: 7 });
     fireEvent.click(screen.getByTestId("run-fork"));
     fireEvent.click(screen.getByTestId("dialog-fork-chat-confirm"));
@@ -105,6 +107,29 @@ describe("TaskDetailPane fork", () => {
     expect(readRunConfigPreference(TASK.ID, FORKED.ID, false)).toEqual({
       baseAgentId: "7", custom: false, provider: "claude-native", permissionMode: "acceptEdits", autoAccept: false, thinkingLevel: "high", model: "claude-sonnet-5-5",
     });
+  });
+
+  it("a fork never starts more permissive than the composer shows: a live-switched turn mode is not carried over", async () => {
+    window.localStorage.clear();
+    writeRunConfigPreference(TASK.ID, CHAT.ID, { baseAgentId: null, custom: false, provider: "claude-native", permissionMode: "default", autoAccept: false, thinkingLevel: "", model: "claude-sonnet-5-5" });
+    const { client } = await renderPane(CHAT, {}, { Model: "claude-sonnet-5-5", PermissionMode: "bypassPermissions", AutoAccept: true, ProfileID: 7 });
+    fireEvent.click(screen.getByTestId("run-fork"));
+    fireEvent.click(screen.getByTestId("dialog-fork-chat-confirm"));
+    await flush();
+    client.nth("chat.fork", 0).resolve(FORKED);
+    await flush();
+    expect(readRunConfigPreference(TASK.ID, FORKED.ID, false)).toMatchObject({ model: "claude-sonnet-5-5", permissionMode: "default", autoAccept: false, baseAgentId: null });
+  });
+
+  it("a fork bound to another provider than the turn's is not seeded (the toolbar would discard it)", async () => {
+    window.localStorage.clear();
+    const { client } = await renderPane(CHAT, {}, { Model: "claude-sonnet-5-5" });
+    fireEvent.click(screen.getByTestId("run-fork"));
+    fireEvent.click(screen.getByTestId("dialog-fork-chat-confirm"));
+    await flush();
+    client.nth("chat.fork", 0).resolve({ ...FORKED, Provider: "codex-native" });
+    await flush();
+    expect(readRunConfigPreference(TASK.ID, FORKED.ID, false)).toBeNull();
   });
 
   it("a forked chat shows the banner naming its parent", async () => {

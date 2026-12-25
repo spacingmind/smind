@@ -322,7 +322,8 @@ export function appendTimelineEvent(items: TimelineItem[], event: RunLogEvent, r
   }
 
   if (type === "user_steer") {
-    const text = event.steerState === "queued" ? "You steered — queued instead" : "You steered";
+    const text =
+      event.steerState === "queued" ? "You steered — queued instead" : event.steerState === "failed" ? "You steered — not delivered" : "You steered";
     const steerId = event.steerId;
     // The daemon records one user_steer per state change (sent, then echoed or
     // queued) and all of them carry the same steerId. One steer is one row: a

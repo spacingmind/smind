@@ -45,6 +45,12 @@ describe("user_steer rows are keyed by steerId (#1727)", () => {
     });
   });
 
+  it("timeline_steer_failed_is_not_shown_as_delivered", () => {
+    let items = appendTimelineEvent([], { type: "user_steer", steerId: "s1", steerState: "sent" });
+    items = appendTimelineEvent(items, { type: "user_steer", steerId: "s1", steerState: "failed" });
+    expect(items).toEqual([{ kind: "steer", id: "steer-0", text: "You steered — not delivered", state: "failed", steerId: "s1" }]);
+  });
+
   it("timeline_steer_distinct_ids_stay_separate", () => {
     let items = appendTimelineEvent([], { type: "user_steer", steerId: "s1", steerState: "sent" });
     items = appendTimelineEvent(items, { type: "user_steer", steerId: "s2", steerState: "sent" });

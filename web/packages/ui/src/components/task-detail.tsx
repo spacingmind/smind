@@ -958,7 +958,20 @@ export function TaskDetailPane({
           const forked = await forkChat(forkTarget.chatId, forkTarget.runId, mode);
           // The fork continues with the model and run settings of the turn it was forked at (#1728).
           const origin = runs?.find((r) => r.id === forkTarget.runId);
-          if (origin) seedForkRunConfig(task.ID, forked.ID, origin);
+          // A fork bound to another provider (the chat switched provider after this turn) would only
+          // discard the seed, so it is not written.
+          if (origin && (!forked.Provider || forked.Provider === origin.provider)) {
+            // The turn's own mode may have been live-switched since it started; like a retry, the fork
+            // never runs more permissively than the composer shows (retryPermission).
+            const { permission } = retryPermission(runConfigRef.current, origin.provider);
+            const sameMode = permission.permissionMode === origin.permissionMode && permission.autoAccept === origin.autoAccept;
+            seedForkRunConfig(task.ID, forked.ID, {
+              ...origin,
+              permissionMode: permission.permissionMode,
+              autoAccept: permission.autoAccept,
+              profileId: sameMode ? origin.profileId : undefined,
+            });
+          }
           return forked;
         }}
         onForked={onOpenForkedChat}
