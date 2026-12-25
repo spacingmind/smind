@@ -24,10 +24,12 @@ final class CrashKeeper {
     }
 
     func look() {
-        guard let reports, CrashReports.Consent().isOn else { return }
+        let consent = CrashReports.Consent()
+        guard let reports, consent.isOn else { return }
         Task {
-            // The first time, what is there may be months old.
-            let found = await Task.detached { reports.collect() }.value
+            // The first time, what is there may be months old. The scan asks the user's answer again before it writes.
+            let found = await Task.detached { reports.collect(consent: consent) }.value
+            guard consent.isOn else { return recount() }
             count = reports.files.count
             latest = found.last { $0.time > .now - 7 * 86400 }
             if let latest { AppLog.write("last run crashed: \(latest.panicType)") }

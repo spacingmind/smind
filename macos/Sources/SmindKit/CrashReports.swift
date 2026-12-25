@@ -99,11 +99,15 @@ public struct CrashReports: Sendable {
     }
 
     /// Like `collect()`, and nothing at all while the user has not agreed.
-    public func collect(consent: Consent) -> [Report] { consent.isOn ? collect() : [] }
+    /// The user's answer is asked again right before anything is written, so a slow scan cannot outlive a "no".
+    public func collect(consent: Consent) -> [Report] { collect(while: { consent.isOn }) }
 
     /// Takes over what the system wrote since the last time. Returns the new reports, the oldest first.
-    public func collect() -> [Report] {
-        guard isUsable else { return [] }
+    public func collect() -> [Report] { collect(while: { true }) }
+
+    /// `allowed` is asked first, and again before the folder, each report and the mark are written. Once it says no, nothing more is written.
+    func collect(while allowed: () -> Bool) -> [Report] {
+        guard allowed(), isUsable else { return [] }
         let known = Set(files.map(\.lastPathComponent)), files = FileManager.default
         let mark = folder.appendingPathComponent("last-read")
         let last = (try? String(contentsOf: mark, encoding: .utf8)).flatMap { TimeInterval($0) }.map(Date.init(timeIntervalSince1970:)) ?? .distantPast
@@ -116,15 +120,20 @@ public struct CrashReports: Sendable {
             found.append(report)
         }
         found.sort { $0.time < $1.time }
+        guard allowed() else { return [] }
         guard (try? files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil else { return [] }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        var written: [Report] = []
         for report in found {
+            guard allowed() else { return written }
             if let data = try? encoder.encode(report) {
                 _ = files.createFile(atPath: folder.appendingPathComponent(Self.name(of: report)).path, contents: data, attributes: [.posixPermissions: 0o600])
+                written.append(report)
             }
         }
+        guard allowed() else { return written }
         _ = files.createFile(atPath: mark.path, contents: Data("\(Date.now.timeIntervalSince1970)".utf8), attributes: [.posixPermissions: 0o600])
         for old in self.files.dropLast(Self.most) { try? files.removeItem(at: old) }
         return found
