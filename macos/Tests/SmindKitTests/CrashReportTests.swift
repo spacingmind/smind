@@ -91,22 +91,29 @@ struct CrashReportTests {
         #expect(try Self.keeper(root).collect(consent: consent).isEmpty)
     }
 
-    @Test func optingOutDuringAScanWritesNothing() throws {
+    @Test func aWriteInProgressFinishesBeforeAnOptOutReturns() throws {
         let (consent, _) = Self.consent()
         consent.isOn = true
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let reports = try Self.keeper(root)
-        // The user turns it off while the scan is still reading: the first answer is a yes, the next ones are asked after.
-        var asked = 0
-        let found = reports.collect(while: {
-            asked += 1
-            let yes = consent.isOn
-            if asked == 1 { consent.isOn = false }
-            return yes
+        let order = Locked<[String]>([]), done = DispatchSemaphore(value: 0)
+        var calls = 0
+        // The second write is the report. While it is held, the user asks to turn collection off.
+        let found = reports.collect(permit: { write in
+            consent.whileOn {
+                calls += 1
+                if calls == 2 {
+                    DispatchQueue.global().async { consent.isOn = false; order.append("off"); done.signal() }
+                    Thread.sleep(forTimeInterval: 0.3)
+                    order.append("write")
+                }
+                write()
+            }
         })
-        #expect(found.isEmpty && reports.files.isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: reports.folder.appendingPathComponent("last-read").path))
+        done.wait()
+        #expect(order.value == ["write", "off"])
+        #expect(found.count == 1 && reports.files.count == 1)
         #expect(reports.collect(consent: consent).isEmpty)
     }
 
@@ -126,4 +133,12 @@ struct CrashReportTests {
             #expect(CrashReports.Consent(store).isOn == choice)
         }
     }
+}
+
+private final class Locked<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: T
+    init(_ value: T) { stored = value }
+    var value: T { lock.lock(); defer { lock.unlock() }; return stored }
+    func append<E>(_ item: E) where T == [E] { lock.lock(); stored.append(item); lock.unlock() }
 }
