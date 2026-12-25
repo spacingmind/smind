@@ -88,11 +88,24 @@ public struct AccountUsage: Decodable, Equatable, Sendable {
             case "expired": return "Its login has expired. Sign in again to see its usage."
             case "rejected": return "The provider refused to tell. Sign in again to see its usage."
             case "no_quota": return "It has no plan limits."
-            default: return problem.detail
+            default: return problem.detail.nonEmpty ?? "Its provider does not tell its usage."
             }
         }
         if report.status == "error" { return "Could not read its usage" + (report.error.nonEmpty.map { ": \($0)" } ?? ".") }
         return report.status == "available" ? nil : "Its provider does not tell its usage."
+    }
+
+    /// Plain explanation when a card has neither numbers nor an error, so a row never looks blank.
+    public var emptyNote: String? {
+        if inFlight == true { return "Checking with the provider…" }
+        guard let report else {
+            return refreshObstacle ?? "Not checked yet. Click Refresh to ask the provider."
+        }
+        let hasWindows = !(report.windows ?? []).isEmpty
+        let hasBalances = (report.balances ?? []).contains { $0.value != nil }
+        let hasDetails = (report.details ?? []).contains { $0.value != nil }
+        guard !hasWindows && !hasBalances && !hasDetails else { return nil }
+        return "No usage limits reported by this provider."
     }
 
     /// Why its numbers cannot be read again now, or nil.
