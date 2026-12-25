@@ -50,11 +50,11 @@ struct InboxTests {
 
     @Test func aSeenRequestStaysOnTheBadgeUntilItIsAnswered() throws {
         var items = try ["permission", "question", "pr"].map { try item($0) }
-        #expect(items.allSatisfy(\.isOpen))
+        #expect(items.map(\.isOpen) == [true, true, true])
         for index in items.indices { items[index].state = "seen" }
         #expect(items.map(\.isOpen) == [true, true, false])
         for index in items.indices { items[index].state = "snoozed" }
-        #expect(!items.contains(where: \.isOpen))
+        #expect(items.map(\.isOpen) == [false, false, false])
     }
 
     @Test func aDecisionShowsItsQuestion() throws {
