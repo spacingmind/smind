@@ -573,6 +573,52 @@ describe("profile form uses the shared run-config pickers (ADR-0032 S4)", () => 
       });
     });
 
+    // #1734: the form shows a slice of the profile. Everything else must survive the save: either it is sent back
+    // unchanged (the slice) or it is left out so the daemon keeps it (the rest; internal/wsapi
+    // TestProfileUpdate_FormPayloadKeepsEveryFieldItDoesNotSend pins that side).
+    it("sends the fields it shows back unchanged and leaves out every field it does not show", async () => {
+      const full = {
+        ...SEAT,
+        Provider: "codex",
+        AutoAccept: true,
+        Model: "gpt-5",
+        PermissionMode: "plan",
+        OnRateLimit: "wait",
+        FallbackProfileID: 2,
+        ChildPolicy: "profiles",
+        ChildProfileIDs: [3],
+        AgentQuestions: true,
+        codeMode: true,
+        Questions: "decline",
+        Tools: ["smind"],
+        Brief: "required",
+        MaxTurns: 30,
+        BudgetUSD: 4.5,
+        MaxConcurrentRuns: 2,
+        StuckAfterMinutes: 45,
+        TargetLeadCount: 3,
+        trainsOnData: true,
+        defaultWorktree: "none",
+        fastTools: false,
+      };
+      const { daemon } = await openEditViaIntent([full, { ...OTHER, ID: 2 }, THIRD], 1);
+      fireEvent.change(screen.getByTestId("profile-edit-form-1-notes"), { target: { value: "new notes" } });
+      fireEvent.click(screen.getByTestId("profile-edit-form-1-submit"));
+      await flush();
+
+      const sent = updateParams(daemon) as Record<string, unknown>;
+      expect(Object.keys(sent).sort()).toEqual(
+        [
+          "agentQuestions", "autoAccept", "childPolicy", "childProfileIds", "codeMode", "fallbackProfileId", "id", "instructions", "model", "name",
+          "notes", "onRateLimit", "orchestrationTools", "permissionMode", "provider", "skills", "thinkingLevel",
+        ].sort(),
+      );
+      expect(sent).toMatchObject({
+        id: 1, name: "UI work", provider: "codex", permissionMode: "plan", model: "gpt-5", notes: "new notes", onRateLimit: "wait",
+        fallbackProfileId: 2, orchestrationTools: true, instructions: "Stay in scope.", skills: ["smind-peer"], childPolicy: "profiles", childProfileIds: [3], codeMode: true,
+      });
+    });
+
     it("keeps a legacy profile legacy (childPolicy empty, orchestrationTools null)", async () => {
       const { daemon } = await openEditViaIntent([PROFILE]);
       fireEvent.click(screen.getByTestId("profile-edit-form-1-submit"));
@@ -628,6 +674,17 @@ describe("profile form uses the shared run-config pickers (ADR-0032 S4)", () => 
       fireEvent.click(screen.getByTestId("profile-edit-form-1-submit"));
       await flush();
       expect(updateParams(daemon)).toMatchObject({ onRateLimit: "fallback", fallbackProfileId: 2 });
+    });
+
+    it("drops the fallback profile when the person switches the policy away from fallback", async () => {
+      const { daemon } = await openEditViaIntent([PROFILE, OTHER]);
+      selectOption(screen.getByTestId("profile-edit-form-1-on-rate-limit"), "Fallback");
+      fireEvent.click(screen.getByTestId("profile-edit-form-1-fallback-profile"));
+      fireEvent.click(screen.getByRole("option", { name: "Codex fast (codex)" }));
+      selectOption(screen.getByTestId("profile-edit-form-1-on-rate-limit"), "None");
+      fireEvent.click(screen.getByTestId("profile-edit-form-1-submit"));
+      await flush();
+      expect(updateParams(daemon)).toMatchObject({ onRateLimit: "none", fallbackProfileId: null });
     });
 
     it("renders a daemon validation error inline and keeps the form open with the edits", async () => {

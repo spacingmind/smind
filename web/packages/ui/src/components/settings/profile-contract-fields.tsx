@@ -167,7 +167,10 @@ export function ProfileContractFields<S extends ProfileContractState>({
       <GroupTitle>When rate limited</GroupTitle>
       <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
         <Field label="On rate limit" htmlFor={id("on-rate-limit")}>
-          <Select value={form.onRateLimit} onValueChange={(v) => setForm((f) => ({ ...f, onRateLimit: v as OnRateLimitChoice }))}>
+          <Select value={form.onRateLimit} onValueChange={(v) =>
+              // Leaving "fallback" drops the profile the person just saw in the picker; a suggestion kept under "none" or "wait" is one they never touched.
+              setForm((f) => ({ ...f, onRateLimit: v as OnRateLimitChoice, fallbackProfileId: f.onRateLimit === "fallback" && v !== "fallback" ? null : f.fallbackProfileId }))
+            }>
             <SelectTrigger id={id("on-rate-limit")} data-testid={id("on-rate-limit")} className="w-full">
               <SelectValue />
             </SelectTrigger>
