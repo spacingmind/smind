@@ -235,6 +235,7 @@ struct ConnectionForm: View {
                     guard let probe = entry.probe else {
                         let found = try await DaemonProbe.ask(endpoint)
                         guard found.isDaemon else { throw ActionFailure("Something answers there, but it is not sMind.") }
+                        guard endpoint.isLoopback || found.needsPassword else { throw ActionFailure(DaemonProbe.noPasswordMessage) }
                         return entry.probe = found
                     }
                     let session = probe.needsPassword ? try await DaemonProbe.logIn(endpoint, password: entry.password) : nil

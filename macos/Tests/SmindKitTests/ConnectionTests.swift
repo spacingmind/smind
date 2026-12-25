@@ -61,6 +61,29 @@ struct ConnectionListTests {
             }
         }
     }
+
+    @Test func aRemoteURLDaemonWithoutAPasswordSaysSoInsteadOfAskingForOne() async throws {
+        let remote = SavedConnection(name: "Far", endpoint: try Endpoint(address: "http://192.0.2.1:4648"))
+        let open = DaemonLink(
+            remote,
+            helper: nil,
+            tokens: TokenSource(),
+            sshProgram: "/usr/bin/ssh",
+            probe: { _ in DaemonProbe(isDaemon: true, version: "1.0.0", needsPassword: false) },
+            socket: { _, _, _ in FakeTransport() }
+        )
+        await #expect(throws: ConnectError.unexpected(DaemonProbe.noPasswordMessage)) { _ = try await open.connect() }
+
+        let locked = DaemonLink(
+            remote,
+            helper: nil,
+            tokens: TokenSource(),
+            sshProgram: "/usr/bin/ssh",
+            probe: { _ in DaemonProbe(isDaemon: true, version: "1.0.0", needsPassword: true) },
+            socket: { _, _, _ in FakeTransport() }
+        )
+        await #expect(throws: ConnectError.passwordNeeded(nil)) { _ = try await locked.connect() }
+    }
 }
 
 /// The helper is played by a shell script, or is the real one where it has been built.
