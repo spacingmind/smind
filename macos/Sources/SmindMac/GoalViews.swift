@@ -13,10 +13,18 @@ struct GoalsPage: View {
             }
             .navigationTitle("Goals")
             .navigationDestination(for: Int64.self) { id in
-                DaemonPage(topics: ["goal.", "inbox."], key: "\(id)") { try await Goals($0).detail(id) } content: { detail, source in
-                    GoalPage(detail: detail, source: source) { path.append($0) }
+                VStack(alignment: .leading, spacing: 0) {
+                    // In words and here: the arrows in the toolbar go through the tasks, and a second one beside them said nothing of where it leads.
+                    Button(path.count > 1 ? "Goal Above" : "All Goals", systemImage: "chevron.left") { if !path.isEmpty { path.removeLast() } }
+                        .buttonStyle(.link)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 12)
+                    DaemonPage(topics: ["goal.", "inbox."], key: "\(id)") { try await Goals($0).detail(id) } content: { detail, source in
+                        GoalPage(detail: detail, source: source) { path.append($0) }
+                    }
                 }
                 .navigationTitle("Goal")
+                .navigationBarBackButtonHidden()
             }
         }
         .modifier(Refreshing())
@@ -106,7 +114,7 @@ struct GoalEditor: View {
     }
 
     var body: some View {
-        ActionSheet(title: goal != nil ? "Edit goal" : parent == nil ? "New goal" : "New goal below this one", action: goal == nil ? "Create Draft" : "Save", isEnabled: draft.problem == nil && budgetValid) {
+        ActionSheet(title: goal != nil ? "Edit goal" : parent == nil ? "New goal" : "New goal below this one", action: goal == nil ? "Create Draft" : "Save", isEnabled: draft.problem == nil && budgetValid, width: 540) {
             if let goal { try await Goals(source.client).edit(goal, draft) } else { try await Goals(source.client).create(draft, under: parent) }
             source.reload()
             return true
@@ -225,10 +233,10 @@ struct GoalPage: View {
         }
         .formStyle(.grouped)
         .sheet(item: $sheet) { GoalEditor(goal: $0 == .edit ? goal : nil, parent: goal.id, source: source) }
-        .confirmationDialog("Stop this goal?", isPresented: $isStopping) {
-            Button("Stop", role: .destructive) { move(to: "stopped") }
+        .confirmationDialog(goal.isDraft ? "Discard this draft?" : "Stop this goal?", isPresented: $isStopping) {
+            Button(goal.isDraft ? "Discard" : "Stop", role: .destructive) { move(to: "stopped") }
         } message: {
-            Text("That is final. Every goal below it that is not finished stops too.")
+            Text(goal.isDraft ? "It stays in the list as stopped and cannot be started any more. The goals below it stop too." : "That is final. Every goal below it that is not finished stops too.")
         }
     }
 

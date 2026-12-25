@@ -13,6 +13,7 @@ struct TerminalPane: View {
     @AppStorage(TerminalSettings.scrollbackKey) private var scrollback = TerminalSettings.defaultScrollback
     let shell: TerminalModel
     let task: TaskItem
+    let pane: Int
 
     var body: some View {
         TerminalHost(
@@ -22,7 +23,8 @@ struct TerminalPane: View {
                 light: TerminalTheme.named(theme, isDark: false), dark: TerminalTheme.named(theme, isDark: true), scrollback: scrollback
             ),
             open: { app.openFile($0.path, line: $0.line) },
-            send: { app.send(toChat: $0, about: "From the terminal:") }, worktree: task.worktreePath
+            send: { app.send(toChat: $0, about: "From the terminal:") }, worktree: task.worktreePath,
+            ownsKeys: app.workbench.layout.focused == pane, gotKeys: { app.workbench.edit { $0.focus(pane) } }
         )
         .padding(.leading, 6)
         .background(background)
@@ -74,6 +76,8 @@ private struct TerminalHost: NSViewRepresentable {
     let open: (FilePlace) -> Void
     let send: (String) -> Void
     let worktree: String?
+    let ownsKeys: Bool
+    let gotKeys: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(shell) }
 
@@ -100,6 +104,8 @@ private struct TerminalHost: NSViewRepresentable {
     private func update(_ view: SmindTerminalView, _ coordinator: Coordinator) {
         view.looks = looks
         view.send = send
+        view.gotKeys = gotKeys
+        view.ownsKeys = ownsKeys
         coordinator.open = open
         coordinator.worktree = worktree
     }
@@ -127,6 +133,8 @@ private struct TerminalHost: NSViewRepresentable {
 
         /// RIS clears the screen and the modes, ED 3 the scrollback.
         func reset() { view?.feed(text: "\u{1b}c\u{1b}[3J") }
+
+        func takeKeys() { view?.takeKeys() }
 
         // MARK: TerminalViewDelegate
 
@@ -167,6 +175,27 @@ final class SmindTerminalView: TerminalView {
     /// Hands text to the agent.
     var send: (String) -> Void = { _ in }
 
+    /// Whether its pane is the one in use. Of several terminals on screen, only that one takes the keys by itself.
+    var ownsKeys = false { didSet { if ownsKeys, !oldValue { takeKeys() } } }
+    /// Told when a click, or anything else, brought the keys here.
+    var gotKeys: () -> Void = {}
+    private var keyWatch: NSKeyValueObservation?
+
+    /// Later, since SwiftUI may be building views now.
+    func takeKeys() {
+        Task { [weak self] in
+            guard let self, let window, window.firstResponder !== self else { return }
+            window.makeFirstResponder(self)
+        }
+    }
+
+    /// While the terminal has the keys, some shortcuts of the menus did not get past it.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        guard window?.firstResponder === self, event.modifierFlags.contains(.command) else { return false }
+        return NSApp.mainMenu?.performKeyEquivalent(with: event) == true
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
         if menu.items.isEmpty {
@@ -190,7 +219,14 @@ final class SmindTerminalView: TerminalView {
         super.viewDidMoveToWindow()
         applyRenderer()
         applyColors()
-        if window != nil { window?.makeFirstResponder(self) }
+        // SwiftTerm does not let its own answer to this be overridden, so the window is asked.
+        keyWatch = window?.observe(\.firstResponder, options: .new) { [weak self] window, _ in
+            MainActor.assumeIsolated {
+                guard let self, window.firstResponder === self, !self.ownsKeys else { return }
+                Task { self.gotKeys() }
+            }
+        }
+        if ownsKeys { window?.makeFirstResponder(self) }
     }
 
     override func viewDidChangeEffectiveAppearance() {

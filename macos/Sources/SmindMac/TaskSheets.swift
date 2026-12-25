@@ -194,6 +194,10 @@ struct ActionSheet<Content: View>: View {
     var isFinished = false
     /// What comes back has to be read, so the sheet cannot be put away while it works.
     var mustStay = false
+    /// As wide as its widest part and 40 points: what is wider is cut off on both sides.
+    var width: CGFloat = 480
+    /// What the user fills in. An error is about what was there before it changed.
+    var input = ""
     let run: @MainActor () async throws -> Bool
     @ViewBuilder let content: Content
     @State private var work = SheetWork()
@@ -230,8 +234,9 @@ struct ActionSheet<Content: View>: View {
             }
         }
         .padding(20)
-        .frame(width: 480)
+        .frame(width: width)
         .interactiveDismissDisabled(work.isBusy)
+        .onChange(of: input) { work.forgetError() }
         .announces(work.error)
     }
 
@@ -254,6 +259,7 @@ final class SheetWork {
     private var isHidden = false
 
     func hide() { isHidden = isBusy }
+    func forgetError() { error = nil }
 
     /// True when the sheet should close now. A hidden one is gone, and another may be open in its place.
     func finishes(_ run: @MainActor () async throws -> Bool, orTells tell: @MainActor (String) -> Void) async -> Bool {

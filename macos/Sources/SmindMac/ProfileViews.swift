@@ -135,7 +135,7 @@ struct ProfileEditor: View {
 
     var body: some View {
         let info = state.provider(draft.provider), problem = draft.problem(among: state.profiles)
-        ActionSheet(title: draft.id == nil ? "New profile" : "Edit profile", action: "Save", isEnabled: problem == nil) {
+        ActionSheet(title: draft.id == nil ? "New profile" : "Edit profile", action: "Save", isEnabled: problem == nil, width: 560) {
             try await ProfileSettings(source.client).save(draft, provider: info)
             source.reload()
             return true

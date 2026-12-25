@@ -170,7 +170,7 @@ struct AutomationEditor: View {
     private func text(_ path: WritableKeyPath<Automation.Definition, String?>) -> Binding<String> { Binding { draft[keyPath: path] ?? "" } set: { draft[keyPath: path] = $0 } }
 
     var body: some View {
-        ActionSheet(title: automation.map { "Edit \($0.definition.name)" } ?? "New automation", action: automation == nil ? "Create" : "Save", isEnabled: draft.problem == nil && budgetValid) {
+        ActionSheet(title: automation.map { "Edit \($0.definition.name)" } ?? "New automation", action: automation == nil ? "Create" : "Save", isEnabled: draft.problem == nil && budgetValid, width: 580) {
             try await AutomationSettings(source.client).save(draft, as: automation?.id)
             source.reload()
             return true
@@ -532,7 +532,7 @@ struct FollowUpSheet: View {
 
     var body: some View {
         let problem = draft.rails.maxRunsPerHour > FollowUp.mostRuns ? "At most \(FollowUp.mostRuns) starts in an hour." : draft.problem
-        ActionSheet(title: draft.template.titleTemplate, action: saved == nil ? "Create and Turn On" : "Save", isEnabled: problem == nil && budgetValid && (saved != nil || isWatched)) {
+        ActionSheet(title: draft.template.titleTemplate, action: saved == nil ? "Create and Turn On" : "Save", isEnabled: problem == nil && budgetValid && (saved != nil || isWatched), width: 540) {
             // Made but not turned on, it is not made again.
             let one = try await settings.save(draft, as: saved?.id ?? made)
             made = one.id

@@ -28,7 +28,7 @@ struct AddProjectSheet: View {
     private struct Place: Hashable { var host, root: String }
 
     var body: some View {
-        ActionSheet(title: "Add Project", action: action, isEnabled: isComplete, isFinished: added != nil) {
+        ActionSheet(title: "Add Project", action: action, isEnabled: isComplete, isFinished: added != nil, input: "\(method) \(path) \(parent) \(name) \(url)") {
             try await add()
         } content: {
             Picker("From", selection: $method) {

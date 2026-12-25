@@ -81,7 +81,7 @@ struct ToolServerEditor: View {
     let source: PageSource
 
     var body: some View {
-        ActionSheet(title: draft.id == nil ? "New tool server" : "Edit \(draft.name)", action: "Save", isEnabled: draft.problem == nil) {
+        ActionSheet(title: draft.id == nil ? "New tool server" : "Edit \(draft.name)", action: "Save", isEnabled: draft.problem == nil, width: 560) {
             try await ToolServers(source.client).save(draft)
             source.reload()
             return true
