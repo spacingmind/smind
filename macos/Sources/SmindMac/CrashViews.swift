@@ -6,8 +6,6 @@ import SwiftUI
 /// The reports of this app's crashes. They stay on this Mac.
 @MainActor @Observable
 final class CrashKeeper {
-    nonisolated static let isOnKey = "keepsCrashReports"
-
     private(set) var count = 0
     /// The app crashed since it last started, and the user has not yet said they saw it.
     var latest: CrashReports.Report?
@@ -26,7 +24,7 @@ final class CrashKeeper {
     }
 
     func look() {
-        guard let reports, UserDefaults.standard.object(forKey: Self.isOnKey) as? Bool ?? true else { return }
+        guard let reports, CrashReports.Consent().isOn else { return }
         Task {
             // The first time, what is there may be months old.
             let found = await Task.detached { reports.collect() }.value
@@ -52,8 +50,12 @@ final class CrashKeeper {
 
 struct CrashSettings: View {
     @Environment(AppModel.self) private var app
-    @AppStorage(CrashKeeper.isOnKey) private var isOn = true
+    @AppStorage(CrashReports.Consent.key) private var isOn: Bool
     @State private var asks = false
+
+    init(store: UserDefaults = .standard) {
+        _isOn = AppStorage(wrappedValue: CrashReports.Consent.defaultIsOn, CrashReports.Consent.key, store: store)
+    }
 
     var body: some View {
         let crashes = app.hub.crashes

@@ -4,6 +4,20 @@ import Foundation
 /// writes a long one by itself. This keeps what helps to find the place, and leaves out the text that a crash may carry,
 /// which could be a prompt or a file.
 public struct CrashReports: Sendable {
+    /// Whether the user agreed to keep reports. Off until they say so; a saved yes or no is kept as it is.
+    public struct Consent: @unchecked Sendable {
+        public static let key = "keepsCrashReports"
+        public static let defaultIsOn = false
+        private let store: UserDefaults
+
+        public init(_ store: UserDefaults = .standard) { self.store = store }
+
+        public var isOn: Bool {
+            get { store.object(forKey: Self.key) as? Bool ?? Self.defaultIsOn }
+            nonmutating set { store.set(newValue, forKey: Self.key) }
+        }
+    }
+
     public struct Report: Codable, Equatable, Sendable {
         var schema = 1
         var source = "native-mac"
@@ -83,6 +97,9 @@ public struct CrashReports: Sendable {
         return ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.lastPathComponent.hasPrefix("crash-") && $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
+
+    /// Like `collect()`, and nothing at all while the user has not agreed.
+    public func collect(consent: Consent) -> [Report] { consent.isOn ? collect() : [] }
 
     /// Takes over what the system wrote since the last time. Returns the new reports, the oldest first.
     public func collect() -> [Report] {

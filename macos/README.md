@@ -79,7 +79,7 @@ and then attach `macos/build/dist/*` to the release, `native-macos.json` last. F
 by itself, and refuses any that this key has not signed for that very version. A DMG that opens without the step above
 needs an Apple developer account (#1066).
 
-A short report of each crash is kept in `~/Library/Application Support/dev.spacingmind.native/crashes`, in the shape of
+If you turn it on in Settings (it is off until you do), a short report of each crash is kept in `~/Library/Application Support/dev.spacingmind.native/crashes`, in the shape of
 [docs/crash-reports.md](../docs/crash-reports.md). It is made from the one that macOS writes, never holds its message, and
 goes nowhere.
 
