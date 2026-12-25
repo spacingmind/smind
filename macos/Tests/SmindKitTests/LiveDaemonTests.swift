@@ -60,6 +60,8 @@ struct LiveDaemonTests {
         var resets = 0
         var text: String { String(decoding: bytes, as: UTF8.self) }
         func feed(_ bytes: Data) { self.bytes += bytes }
+        func takeKeys() {}
+
         func reset() {
             bytes = Data()
             resets += 1

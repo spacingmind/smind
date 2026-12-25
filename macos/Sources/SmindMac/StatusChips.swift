@@ -59,7 +59,7 @@ struct StatusChips: View {
             HStack(spacing: 6) {
                 if waits { Image(systemName: "hand.raised.fill").accessibilityHidden(true).foregroundStyle(.caution) } else { ProgressView().controlSize(.mini) }
                 Text(app.connection.phase != .connected ? "Reconnecting" : waits ? "Waiting for you" : "Working")
-                Text(Duration.seconds(max(0, timeline.date.timeIntervalSince(run.startedAt))).formatted(.time(pattern: .minuteSecond)))
+                Text(Duration.seconds(max(0, timeline.date.timeIntervalSince(run.startedAt))).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2)))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }

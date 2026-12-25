@@ -37,7 +37,7 @@ struct PromptField: NSViewRepresentable {
         view.isHorizontallyResizable = false
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.autoresizingMask = .width
-        let scroll = NSScrollView()
+        let scroll = PromptScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -63,15 +63,21 @@ struct PromptField: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {
-        guard let view = scroll.documentView as? PromptTextView, let layout = view.layoutManager,
-              let container = view.textContainer else { return nil }
+        guard let view = scroll.documentView as? PromptTextView else { return nil }
         let width = proposal.width.map { $0.isFinite ? $0 : 400 } ?? 400
         guard width > 0 else { return nil }
+        // SwiftUI asks for several widths before it settles on one, and the last one asked need not be it.
+        defer { (scroll as? PromptScrollView)?.fit() }
+        return CGSize(width: width, height: Self.height(of: view, in: width))
+    }
+
+    /// Leaves the view with this width.
+    static func height(of view: PromptTextView, in width: CGFloat) -> CGFloat {
         if view.frame.width != width { view.setFrameSize(NSSize(width: width, height: view.frame.height)) }
+        guard let layout = view.layoutManager, let container = view.textContainer else { return 0 }
         layout.ensureLayout(for: container)
         let line = layout.defaultLineHeight(for: view.font ?? .preferredFont(forTextStyle: .body))
-        let height = min(max(layout.usedRect(for: container).height, line), line * Self.maxLines)
-        return CGSize(width: width, height: height.rounded(.up))
+        return min(max(layout.usedRect(for: container).height, line), line * maxLines).rounded(.up)
     }
 }
 
@@ -81,6 +87,8 @@ final class PromptController: NSObject, NSTextViewDelegate {
     weak var view: PromptTextView? { didSet { view?.controller = self } }
     var chat: ChatModel?
     var submit: @MainActor () -> Void = {}
+    /// Told when typing goes here.
+    var gotKeys: @MainActor () -> Void = {}
     private var key: ChatModel.DraftKey?
     // Its own, so that undo never brings back another chat's text.
     private let undo = UndoManager()
@@ -178,6 +186,19 @@ final class PromptController: NSObject, NSTextViewDelegate {
     }
 }
 
+/// Keeps its text as wide as itself. Measuring sets other widths, which the text had then kept: it broke early in a wide field.
+final class PromptScrollView: NSScrollView {
+    override func tile() {
+        super.tile()
+        fit()
+    }
+
+    func fit() {
+        guard let documentView, contentView.bounds.width > 0, documentView.frame.width != contentView.bounds.width else { return }
+        documentView.setFrameSize(NSSize(width: contentView.bounds.width, height: documentView.frame.height))
+    }
+}
+
 final class PromptTextView: NSTextView {
     weak var controller: PromptController?
     var placeholder = "" { didSet { if placeholder != oldValue { needsDisplay = true } } }
@@ -188,6 +209,13 @@ final class PromptTextView: NSTextView {
         placeholder.draw(at: .zero, withAttributes: [
             .font: font ?? .preferredFont(forTextStyle: .body), .foregroundColor: NSColor.placeholderTextColor,
         ])
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let has = super.becomeFirstResponder()
+        // Later, since SwiftUI may be building views now.
+        if has { Task { [weak controller] in controller?.gotKeys() } }
+        return has
     }
 
     override func resignFirstResponder() -> Bool {

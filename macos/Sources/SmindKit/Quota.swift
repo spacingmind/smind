@@ -80,6 +80,9 @@ public struct AccountUsage: Decodable, Equatable, Sendable {
         rests(at: now) == nil ? UsagePace(window, fetchedAt: report?.fetchedAt, isStale: stale == true, now: now) : nil
     }
 
+    /// Nothing is wrong with it: its plan just has no limits to show.
+    public var hasNoLimits: Bool { report?.problem?.value?.kind == "no_quota" }
+
     /// Why there are no numbers, or nil.
     public var problem: String? {
         guard let report else { return lastError.nonEmpty.map { "Could not read its usage: \($0)" } }

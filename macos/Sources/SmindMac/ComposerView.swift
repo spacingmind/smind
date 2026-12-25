@@ -65,6 +65,8 @@ struct ComposerView: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
         .onChange(of: key) { field.focus() }
+        // The pane in use is the one that is typed in, whichever way the keys got here.
+        .onAppear { field.gotKeys = { app.workbench.edit { $0.focus(TaskLayout.mainPane) } } }
     }
 
     private func controls(_ chat: ChatModel, compact: Bool) -> some View {

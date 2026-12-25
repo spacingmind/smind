@@ -74,7 +74,7 @@ struct PermissionsForm: View {
             Section {
                 ForEach(saved.scopes) { scope in
                     Picker(selection: Binding { answers.value(of: scope) } set: { value in change { $0.choose(value, for: scope) } }) {
-                        ForEach(scope.values, id: \.self) { Text(ProjectPermissions.title(of: $0) + ($0 == scope.defaults[answers.mode] ? " (usual)" : "")).tag($0) }
+                        ForEach(scope.values, id: \.self) { Text(ProjectPermissions.title(of: $0) + ($0 == scope.defaults[answers.mode] ? " (default)" : "")).tag($0) }
                     } label: {
                         Text(scope.title)
                         Text(scope.covers)
@@ -83,7 +83,7 @@ struct PermissionsForm: View {
             } header: {
                 Text("What Agents May Do")
             } footer: {
-                if !saved.configured { Text("Not set up yet: the usual answers hold.").foregroundStyle(.secondary) }
+                if !saved.configured { Text("Not set up yet: the defaults hold.").foregroundStyle(.secondary) }
             }
             Section {
                 SaveRow(doing: doing, isChanged: isChanged, problem: nil, revert: { app.hub.unsaved.set(PermissionAnswers?.none, for: key) }) { save(answers) }

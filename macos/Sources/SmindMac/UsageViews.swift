@@ -119,7 +119,9 @@ private struct AccountCard: View {
                 Button("Refresh", systemImage: "arrow.clockwise") { refresh() }.labelStyle(.iconOnly).buttonStyle(.borderless)
                     .disabled(isBusy || account.inFlight == true || account.refreshObstacle != nil).help(account.refreshObstacle ?? "Ask the provider now")
             }
-            if let error = error ?? account.problem { ErrorText(error) }
+            if let error { ErrorText(error) } else if let problem = account.problem {
+                if account.hasNoLimits { Text(problem).font(.ui(.callout)).foregroundStyle(.secondary) } else { ErrorText(problem) }
+            }
             if let until = account.rests() {
                 Label("Over its limit until \(until.formatted(date: .omitted, time: .shortened))" + (account.cooldown?.value?.model.nonEmpty.map { " for \($0.prefix(60))" } ?? ""), systemImage: "hourglass").foregroundStyle(.caution)
             }
@@ -263,12 +265,15 @@ private struct UsageHistoryView: View {
                 }
                 if let error { ErrorText(error) }
                 Text("Tokens in the last 7 days").font(.ui(.headline))
-                if days.isEmpty, error == nil { ProgressView().frame(maxWidth: .infinity) } else {
+                if days.isEmpty, error == nil { ProgressView().frame(maxWidth: .infinity) } else if !bars.contains(where: { $0.value > 0 }) {
+                    // An empty chart above a list of runs looks like a fault.
+                    Text(recent.isEmpty ? "Nothing ran in this time." : "The agents of these runs did not say how many tokens they used.").foregroundStyle(.secondary)
+                } else {
                     Chart(bars) { BarMark(x: .value("Day", $0.day, unit: .day), y: .value("Tokens", $0.value)).foregroundStyle(by: .value("Kind", $0.kind)) }
                         .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.weekday(.abbreviated).day()) } }
                         .frame(height: 200)
-                    if days.contains(where: { $0.rows == nil }) { Text("Some days could not be read.").font(.ui(.caption)).foregroundStyle(.caution) }
                 }
+                if days.contains(where: { $0.rows == nil }) { Text("Some days could not be read.").font(.ui(.caption)).foregroundStyle(.caution) }
                 Text("Recent chats").font(.ui(.headline))
                 if recent.isEmpty { Text("None in this time.").foregroundStyle(.secondary) }
                 ForEach(recent.filter { provider.isEmpty || $0.providers.contains(provider) }.prefix(10)) { chat in
