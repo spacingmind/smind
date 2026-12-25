@@ -83,8 +83,10 @@ struct ChatWorkAreaTests {
     /// A relaunch (quit, crash, the self-update restart) or a daemon switch (forgetDaemon) drops every unsent text.
     @Test func anUnsentDraftSurvivesARelaunch() {
         let memory = Memory()
-        let before = ChatModel(memory: memory)
+        let drafts = Drafts(memory: memory)
+        let before = ChatModel(memory: memory, drafts: drafts)
         before.setDraft("a long prompt the user typed", for: .chat(10))
+        drafts.flush()
         let after = ChatModel(memory: memory)
         #expect(after.draft(.chat(10)) == "a long prompt the user typed", "the draft is gone after a new ChatModel on the same Memory")
     }

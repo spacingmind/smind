@@ -69,6 +69,7 @@ final class Hub {
         self.link = link
         memory = Memory(read: { UserDefaults.standard.data(forKey: $0) }, write: { UserDefaults.standard.set($1, forKey: $0) })
         memory.daemon = connections.selectedID
+        drafts = Drafts(memory: memory)
         sidebar = SidebarModel(memory: memory)
         usage = UsageModel(memory: memory)
         review = Review(memory: memory)
@@ -201,7 +202,7 @@ final class Hub {
     var settingsPage = SettingsPage.general
 
     /// What was typed in the settings and not saved.
-    let drafts = Drafts()
+    let drafts: Drafts
     /// The project that the settings show, where they are about one.
     var settingsWorkspace: Int64?
 

@@ -74,6 +74,7 @@ struct SelectionTests {
         chat.forgetDaemon()
         #expect(chat.draft(chat.draftKey) == "")
         memory.daemon = ""
+        chat.forgetDaemon()
         #expect(chat.draft(chat.draftKey) == "one more")
     }
 

@@ -42,7 +42,14 @@ final class FakeTransport: WireTransport, @unchecked Sendable {
         return data
     }
 
-    func close() { incoming.finish() }
+    private let stateLock = NSLock()
+    private var _isClosed = false
+    var isClosed: Bool { stateLock.withLock { _isClosed } }
+
+    func close() {
+        stateLock.withLock { _isClosed = true }
+        incoming.finish()
+    }
 
     // MARK: - Test side
 

@@ -71,6 +71,102 @@ struct ChatFaultTests {
         #expect(Set(sent.keys) == ["title"], "sent: \(sent)")
     }
 
+    /// F-K8 (reloaded goal): sheet opened with goal A (L2, $50), parent reloads goal B (L1, $20), user edits only the title.
+    @Test func editingATitleAfterReloadSendsOnlyTheTitle() throws {
+        let goalA = try JSONDecoder().decode(Goal.self, from: Data(#"{"id":3,"title":"Ship","criteria":"c","budgetUsd":50,"weight":5,"autonomy":"L2","state":"active"}"#.utf8))
+        let goalB = try JSONDecoder().decode(Goal.self, from: Data(#"{"id":3,"title":"Ship","criteria":"c","budgetUsd":20,"weight":5,"autonomy":"L1","state":"active"}"#.utf8))
+        var draft = GoalDraft(goalA)
+        draft.title = "Ship it"
+        let json = try JSONEncoder().encode(draft.fields(changing: goalB))
+        let sent = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+        #expect(Set(sent.keys) == ["title"], "sent: \(sent)")
+    }
+
+    /// F-K2: drafts are cached in memory per daemon, debounced on edit, flushed on leave/switch/quit, and dropped when empty or gone.
+    @Test func draftsCacheDebounceFlushAndDrop() async throws {
+        var store: [String: Data] = [:]
+        var reads = 0
+        var writes = 0
+        let memory = Memory(
+            read: { key in reads += 1; return store[key] },
+            write: { key, data in writes += 1; store[key] = data }
+        )
+        memory.daemon = "A"
+        let drafts = Drafts(memory: memory, saveDelay: .milliseconds(60))
+        let chat = ChatModel(memory: memory, drafts: drafts)
+        let readsAfterInit = reads
+
+        // Repeated reads hit the in-memory cache, not Memory.
+        chat.open(chatID: 10)
+        chat.setDraft("h", for: .chat(10))
+        chat.setDraft("he", for: .chat(10))
+        chat.setDraft("hello", for: .chat(10))
+        _ = chat.draft(.chat(10))
+        _ = chat.draft(.chat(10))
+        #expect(reads == readsAfterInit, "draft() decoded Memory on read")
+        #expect(writes == 0, "setDraft() encoded Memory on every key press")
+
+        // Leaving the chat flushes immediately.
+        chat.open(chatID: 11)
+        #expect(writes == 1)
+        #expect(memory.value("draftTexts", as: [String: String].self) == ["chat:10": "hello"])
+
+        // Debounced write persists after the pause.
+        chat.setDraft("later", for: .chat(11))
+        let deadline = ContinuousClock.now + .seconds(2)
+        while writes < 2 && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(writes == 2)
+        #expect(memory.value("draftTexts", as: [String: String].self)?["chat:11"] == "later")
+
+        // Emptying a draft removes it from storage.
+        chat.setDraft("", for: .chat(11))
+        drafts.flush()
+        #expect(memory.value("draftTexts", as: [String: String].self)?["chat:11"] == nil)
+
+        // Switching daemon flushes A's pending draft under A and loads B's once.
+        chat.setDraft("unsaved on A", for: .chat(12))
+        memory.daemon = "B"
+        memory.set(["chat:10": "on B"], for: "draftTexts")
+        chat.forgetDaemon()
+        #expect(chat.draft(.chat(10)) == "on B")
+        #expect(chat.draft(.chat(12)) == "")
+        #expect(memory.value("draftTexts", as: [String: String].self, daemon: "A")?["chat:12"] == "unsaved on A")
+
+        // Dropping entries when a chat is archived or a task is deleted.
+        chat.setDraft("doomed chat", for: .chat(20))
+        chat.setDraft("doomed task", for: .task(30))
+        chat.handle(DaemonNotification(topic: "chat.archived", seq: 2, raw: Data(#"{"event":{"payload":{"chat":{"ID":20,"TaskID":99,"Title":"x","ArchivedAt":"2026-12-25T00:00:00Z"}}}}"#.utf8)))
+        chat.handle(DaemonNotification(topic: "task.deleted", seq: 3, raw: Data(#"{"event":{"payload":{"id":30,"workspaceId":1,"spaceId":null}}}"#.utf8)))
+        #expect(chat.draft(.chat(20)) == "")
+        #expect(chat.draft(.task(30)) == "")
+    }
+
+    /// F-K3: unsent shows only auto-cancelled items from the last 7 days, newest 3.
+    @Test func unsentShowsOnlyRecentNewestThree() {
+        let now = Date()
+        let fmt = ISO8601DateFormatter()
+        let old = fmt.string(from: now.addingTimeInterval(-8 * 24 * 60 * 60))
+        let d1 = fmt.string(from: now.addingTimeInterval(-4 * 60 * 60))
+        let d2 = fmt.string(from: now.addingTimeInterval(-3 * 60 * 60))
+        let d3 = fmt.string(from: now.addingTimeInterval(-2 * 60 * 60))
+        let d4 = fmt.string(from: now.addingTimeInterval(-1 * 60 * 60))
+        let items = """
+        [
+          {"ID":1,"Prompt":"too old","Status":"cancelled","CancelKind":"auto","UpdatedAt":"\(old)"},
+          {"ID":2,"Prompt":"fourth","Status":"cancelled","CancelKind":"auto","UpdatedAt":"\(d1)"},
+          {"ID":3,"Prompt":"third","Status":"cancelled","CancelKind":"auto","UpdatedAt":"\(d2)"},
+          {"ID":4,"Prompt":"second","Status":"cancelled","CancelKind":"auto","UpdatedAt":"\(d3)"},
+          {"ID":5,"Prompt":"newest","Status":"cancelled","CancelKind":"auto","UpdatedAt":"\(d4)"}
+        ]
+        """
+        let chat = ChatModel()
+        chat.open(chatID: 5)
+        chat.handle(queue(chat: 5, items))
+        #expect(chat.unsent.map(\.id) == [5, 4, 3])
+    }
+
     /// F-K9: a daemon that takes the socket and then says nothing must not keep the app in "Connecting" for good. The
     /// heartbeat only starts after events.subscribe has been answered.
     @Test func aSilentDaemonEndsTheConnectingPhase() async throws {
@@ -83,7 +179,48 @@ struct ChatFaultTests {
         )
         connection.start()
         defer { connection.stop() }
-        try await Task.sleep(for: .seconds(3))
-        #expect(connection.phase != .connecting, "still \(connection.phase) after 3 s of silence")
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(connection.phase != .connecting, "still \(connection.phase) after silence")
+    }
+
+    /// F-K9 (hung connect): a `connect` closure that ignores cancellation must not block the timeout, and any client it
+    /// returns later must be closed.
+    @Test func aHungConnectThatIgnoresCancellationTimesOutAndClosesLateClient() async throws {
+        final class LateBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var continuation: CheckedContinuation<RPCClient, Never>?
+            func wait() async -> RPCClient {
+                await withCheckedContinuation { c in
+                    lock.lock()
+                    continuation = c
+                    lock.unlock()
+                }
+            }
+            func release(_ client: RPCClient) {
+                lock.lock()
+                let c = continuation
+                continuation = nil
+                lock.unlock()
+                c?.resume(returning: client)
+            }
+        }
+        let box = LateBox()
+        let lateTransport = FakeTransport()
+        let connection = DaemonConnection(
+            connect: { await box.wait() },
+            heartbeat: (.milliseconds(50), .milliseconds(100)),
+            handshakeTimeout: .milliseconds(100),
+            sleep: { _ in try await Task.sleep(for: .seconds(10)) }
+        )
+        connection.start()
+        defer { connection.stop() }
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(connection.phase != .connecting, "still \(connection.phase) when connect() ignored cancellation")
+
+        // When the hung connect eventually returns a client, it must be closed rather than leaked.
+        let lateClient = RPCClient(transport: lateTransport)
+        box.release(lateClient)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(lateTransport.isClosed, "late client was not closed")
     }
 }

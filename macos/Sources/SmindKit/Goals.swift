@@ -219,10 +219,22 @@ public struct GoalDraft: Equatable, Sendable {
     public var weight: Int?
     public var autonomy = Goal.Autonomy.l0
 
+    /// What the draft was made from. A change is what differs from this, not from the goal as it is when the user
+    /// saves: the goal may have been reloaded with other values by then, and those were never looked at.
+    struct Origin: Equatable, Sendable {
+        var title, criteria: String
+        var deadline: Date?
+        var budget: Double?
+        var weight: Int?
+        var autonomy: Goal.Autonomy
+    }
+    private(set) var origin: Origin?
+
     public init() {}
     public init(_ goal: Goal) {
         (title, criteria, deadline, budget, weight) = (goal.title, goal.criteria ?? "", goal.deadline, goal.budgetUsd, goal.weight)
         autonomy = goal.autonomy.flatMap(Goal.Autonomy.init) ?? .l0
+        origin = Origin(title: title, criteria: criteria, deadline: deadline, budget: budget, weight: weight, autonomy: autonomy)
     }
 
     public var problem: String? {
@@ -250,17 +262,17 @@ public struct GoalDraft: Equatable, Sendable {
             deadline: end.map { $0.formatted(.iso8601) }, budgetUsd: budget, weight: weight, autonomy: autonomy
         )
         if let goal {
-            let original = GoalDraft(goal)
+            let original = origin ?? GoalDraft(goal).origin!
             if title == original.title { fields.title = nil }
             if self.criteria == original.criteria { fields.criteria = nil }
             if budget == original.budget { fields.budgetUsd = nil }
             if weight == original.weight { fields.weight = nil }
             if autonomy == original.autonomy { fields.autonomy = nil }
-            if deadline == nil, goal.deadline != nil { fields.clearDeadline = true }
+            if deadline == nil, original.deadline != nil { fields.clearDeadline = true }
             // Its hour stays when the day was not touched.
-            if deadline == goal.deadline { fields.deadline = nil }
-            if budget == nil, goal.budgetUsd != nil { fields.clearBudget = true }
-            if weight == nil, goal.weight != nil { fields.clearWeight = true }
+            if deadline == original.deadline { fields.deadline = nil }
+            if budget == nil, original.budget != nil { fields.clearBudget = true }
+            if weight == nil, original.weight != nil { fields.clearWeight = true }
         }
         return fields
     }

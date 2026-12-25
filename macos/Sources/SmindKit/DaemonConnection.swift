@@ -149,39 +149,101 @@ public final class DaemonConnection {
         pause = nil
     }
 
+    /// Connects and subscribes within `handshakeTimeout`. Does not wait on a hung `connect` that ignores cancellation;
+    /// if it returns later, that client is closed.
+    private func handshake() async throws -> RPCClient {
+        let (connect, topics, newTopics, limit) = (connect, Self.topics, Self.newTopics, handshakeTimeout)
+        final class Gate: @unchecked Sendable {
+            private let lock = NSLock()
+            private var continuation: CheckedContinuation<RPCClient, any Error>?
+            private var settled = false
+            private var pending: Result<RPCClient, any Error>?
+
+            func attach(_ c: CheckedContinuation<RPCClient, any Error>) {
+                let ready: Result<RPCClient, any Error>?
+                lock.lock()
+                if settled, let pending {
+                    ready = pending
+                    self.pending = nil
+                } else {
+                    continuation = c
+                    ready = nil
+                }
+                lock.unlock()
+                if let ready { c.resume(with: ready) }
+            }
+
+            func finish(_ result: Result<RPCClient, any Error>) -> Bool {
+                let c: CheckedContinuation<RPCClient, any Error>?
+                lock.lock()
+                if settled {
+                    lock.unlock()
+                    return false
+                }
+                settled = true
+                c = continuation
+                continuation = nil
+                if c == nil { pending = result }
+                lock.unlock()
+                c?.resume(with: result)
+                return true
+            }
+        }
+        let gate = Gate()
+        let attempt = Task.detached {
+            let rpc: RPCClient
+            do {
+                rpc = try await connect()
+            } catch {
+                _ = gate.finish(.failure(error))
+                return
+            }
+            do {
+                try Task.checkCancellation()
+                await rpc.start()
+                struct Topics: Encodable, Sendable { var topics: [String] }
+                try await rpc.send("events.subscribe", Topics(topics: topics))
+                for topic in newTopics {
+                    try Task.checkCancellation()
+                    try? await rpc.send("events.subscribe", Topics(topics: [topic]))
+                }
+                try Task.checkCancellation()
+            } catch {
+                await rpc.close()
+                if let error = error as? RPCError, error.message.contains("unknown topic") {
+                    _ = gate.finish(.failure(ConnectError.daemonTooOld))
+                } else {
+                    _ = gate.finish(.failure(error))
+                }
+                return
+            }
+            if !gate.finish(.success(rpc)) { await rpc.close() }
+        }
+        let timer = Task.detached {
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled else { return }
+            if gate.finish(.failure(ConnectionClosedError(reason: "The daemon did not finish connecting in time."))) {
+                attempt.cancel()
+            }
+        }
+        defer { timer.cancel() }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                gate.attach(continuation)
+            }
+        } onCancel: {
+            attempt.cancel()
+            timer.cancel()
+            _ = gate.finish(.failure(CancellationError()))
+        }
+    }
+
     /// Connects and serves one connection until it ends. Returns why it ended.
     private func runOnce() async -> String {
         phase = .connecting
         let rpc: RPCClient
-        let (topics, newTopics) = (Self.topics, Self.newTopics)
         do {
-            rpc = try await withThrowingTaskGroup(of: RPCClient.self) { group in
-                group.addTask { [connect] in
-                    let rpc = try await connect()
-                    do {
-                        try Task.checkCancellation()
-                        await rpc.start()
-                        struct Topics: Encodable, Sendable { var topics: [String] }
-                        try await rpc.send("events.subscribe", Topics(topics: topics))
-                        for topic in newTopics {
-                            try Task.checkCancellation()
-                            try? await rpc.send("events.subscribe", Topics(topics: [topic]))
-                        }
-                        try Task.checkCancellation()
-                        return rpc
-                    } catch {
-                        await rpc.close()
-                        if let error = error as? RPCError, error.message.contains("unknown topic") { throw ConnectError.daemonTooOld }
-                        throw error
-                    }
-                }
-                group.addTask { [handshakeTimeout] in
-                    try await Task.sleep(for: handshakeTimeout)
-                    throw ConnectionClosedError(reason: "The daemon did not finish connecting in time.")
-                }
-                defer { group.cancelAll() }
-                return try await group.next()!
-            }
+            rpc = try await handshake()
         } catch {
             problem = error as? ConnectError
             if case .passwordNeeded = problem { await refused() }

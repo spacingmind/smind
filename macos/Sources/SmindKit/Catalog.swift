@@ -245,12 +245,13 @@ public final class Memory {
         self.init(read: { box.values[$0] }, write: { box.values[$0] = $1 })
     }
 
-    public func value<T: Decodable>(_ key: String, as type: T.Type = T.self) -> T? {
-        read("\(key)@\(daemon)").flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    /// `daemon` names another daemon than the selected one, for a write that comes after a switch.
+    public func value<T: Decodable>(_ key: String, as type: T.Type = T.self, daemon other: String? = nil) -> T? {
+        read("\(key)@\(other ?? daemon)").flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
 
-    public func set<T: Encodable>(_ value: T, for key: String) {
-        if let data = try? JSONEncoder().encode(value) { write("\(key)@\(daemon)", data) }
+    public func set<T: Encodable>(_ value: T, for key: String, daemon other: String? = nil) {
+        if let data = try? JSONEncoder().encode(value) { write("\(key)@\(other ?? daemon)", data) }
     }
 }
 
