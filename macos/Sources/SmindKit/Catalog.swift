@@ -410,14 +410,10 @@ public final class RunOptions {
                 config = last
             } else {
                 let usable = providers.filter { $0.canRun(model: "") }
-                let installed = usable.filter { isInstalled($0.id) }
-                if let first = installed.first {
-                    config = RunConfig(provider: first.id)
-                } else {
-                    let candidates = usable.filter { !isNotInstalled($0.id) }
-                    let pool = candidates.isEmpty ? usable : candidates
-                    config = (pool.first { $0.id == "claude-native" } ?? pool.first).map { RunConfig(provider: $0.id) }
-                }
+                // Best an agent that is installed, else one that has not been checked yet.
+                let pools = [usable.filter { isInstalled($0.id) }, usable.filter { !isNotInstalled($0.id) }, usable]
+                let pool = pools.first { !$0.isEmpty } ?? []
+                config = (pool.first { $0.id == "claude-native" } ?? pool.first).map { RunConfig(provider: $0.id) }
             }
             if let model = policy?.defaultModel, !model.isEmpty { config?.model = model }
         }
