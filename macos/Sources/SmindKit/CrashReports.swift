@@ -4,6 +4,42 @@ import Foundation
 /// writes a long one by itself. This keeps what helps to find the place, and leaves out the text that a crash may carry,
 /// which could be a prompt or a file.
 public struct CrashReports: Sendable {
+    /// Whether the user agreed to keep reports. Off until they say so; a saved yes or no is kept as it is.
+    public struct Consent: @unchecked Sendable {
+        public static let key = "keepsCrashReports"
+        public static let defaultIsOn = false
+        private let store: UserDefaults
+        /// Held while a report is written and while a "no" is saved, so a write cannot start after a "no" has been returned.
+        private static let gate = NSLock()
+
+        public init(_ store: UserDefaults = .standard) { self.store = store }
+
+        public var isOn: Bool {
+            get { store.object(forKey: Self.key) as? Bool ?? Self.defaultIsOn }
+            nonmutating set {
+                Self.gate.lock()
+                defer { Self.gate.unlock() }
+                store.set(newValue, forKey: Self.key)
+            }
+        }
+
+        /// Runs `write` only while the answer is yes, and keeps the answer from changing until it is done. False when it did not run.
+        @discardableResult
+        public func whileOn(_ write: () -> Void) -> Bool {
+            Self.gate.lock()
+            defer { Self.gate.unlock() }
+            guard store.object(forKey: Self.key) as? Bool ?? Self.defaultIsOn else { return false }
+            write()
+            return true
+        }
+
+        /// What the Settings toggle does: saves the answer, and when it is a yes, starts at once with `start`.
+        public func choose(_ on: Bool, start: () -> Void) {
+            isOn = on
+            if on { start() }
+        }
+    }
+
     public struct Report: Codable, Equatable, Sendable {
         var schema = 1
         var source = "native-mac"
@@ -84,8 +120,15 @@ public struct CrashReports: Sendable {
             .filter { $0.lastPathComponent.hasPrefix("crash-") && $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
+    /// Like `collect()`, and nothing at all while the user has not agreed.
+    /// Each write is made under the consent's lock and only while the answer is yes. When a "no" has been saved, nothing more is written.
+    public func collect(consent: Consent) -> [Report] { collect(permit: { consent.whileOn($0) }) }
+
     /// Takes over what the system wrote since the last time. Returns the new reports, the oldest first.
-    public func collect() -> [Report] {
+    public func collect() -> [Report] { collect(permit: { $0(); return true }) }
+
+    /// `permit` runs a write, or refuses it by returning false. The folder, each report and the mark are each one write. After a refusal nothing more is written.
+    func collect(permit: (() -> Void) -> Bool) -> [Report] {
         guard isUsable else { return [] }
         let known = Set(files.map(\.lastPathComponent)), files = FileManager.default
         let mark = folder.appendingPathComponent("last-read")
@@ -99,17 +142,21 @@ public struct CrashReports: Sendable {
             found.append(report)
         }
         found.sort { $0.time < $1.time }
-        guard (try? files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil else { return [] }
+        var made = false
+        guard permit({ made = (try? files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil }), made else { return [] }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        var written: [Report] = []
         for report in found {
-            if let data = try? encoder.encode(report) {
-                _ = files.createFile(atPath: folder.appendingPathComponent(Self.name(of: report)).path, contents: data, attributes: [.posixPermissions: 0o600])
-            }
+            guard let data = try? encoder.encode(report) else { continue }
+            guard permit({ _ = files.createFile(atPath: folder.appendingPathComponent(Self.name(of: report)).path, contents: data, attributes: [.posixPermissions: 0o600]) }) else { return written }
+            written.append(report)
         }
-        _ = files.createFile(atPath: mark.path, contents: Data("\(Date.now.timeIntervalSince1970)".utf8), attributes: [.posixPermissions: 0o600])
-        for old in self.files.dropLast(Self.most) { try? files.removeItem(at: old) }
+        guard permit({
+            _ = files.createFile(atPath: mark.path, contents: Data("\(Date.now.timeIntervalSince1970)".utf8), attributes: [.posixPermissions: 0o600])
+            for old in self.files.dropLast(Self.most) { try? files.removeItem(at: old) }
+        }) else { return written }
         return found
     }
 
