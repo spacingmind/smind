@@ -122,6 +122,7 @@ final class Hub {
 
     /// These tasks are archived or deleted: no window goes on showing one.
     func leave(_ tasks: Set<Int64>) {
+        for task in tasks { documents.close(task: task) }
         for controller in controllers where controller.app.selectedTaskID.map(tasks.contains) == true { controller.close() }
         if let task = main?.selectedTaskID, tasks.contains(task) { main?.selectedTaskID = nil }
     }
@@ -341,10 +342,16 @@ final class Hub {
         Task { if await localDaemon.run(action) { connection.retryNow() } }
     }
 
-    func reconnect() { connect(to: connections.selected) }
+    func reconnect() {
+        if link.connection == connections.selected { connection.reconnect() }
+        else { connect(to: connections.selected) }
+    }
 
     /// Asks once about every unsaved file, in all windows.
     func mayQuit(_ anyway: String = "Quit without Saving") -> Bool { AppModel.mayLose(documents.unsaved, anyway) }
+
+    /// Asks once about unsaved files of these tasks before archiving or deleting them.
+    func mayLeave(_ tasks: Set<Int64>, _ anyway: String) -> Bool { AppModel.mayLose(documents.unsaved(in: tasks), anyway) }
 
     private func leaveDaemon() {
         for controller in controllers { controller.close() }

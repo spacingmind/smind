@@ -133,6 +133,7 @@ public final class DaemonConnection {
         loop?.cancel()
         loop = nil
         pause?.cancel()
+        pause = nil
         let old = client
         client = nil
         Task { await old?.close() }
@@ -140,6 +141,22 @@ public final class DaemonConnection {
 
     /// Skips the current delay.
     public func retryNow() { pause?.cancel() }
+
+    /// Drops any live or connecting socket and dials again immediately, keeping the link's login.
+    public func reconnect() {
+        let wasRunning = loop != nil
+        loop?.cancel()
+        loop = nil
+        pause?.cancel()
+        pause = nil
+        let active = client
+        client = nil
+        if let active {
+            onDisconnect()
+            Task { await active.close() }
+        }
+        if wasRunning { start() }
+    }
 
     private func wait(_ delay: Duration) async {
         let sleep = sleep
@@ -245,6 +262,7 @@ public final class DaemonConnection {
         do {
             rpc = try await handshake()
         } catch {
+            guard !Task.isCancelled else { return "" }
             problem = error as? ConnectError
             if case .passwordNeeded = problem { await refused() }
             return error.localizedDescription
@@ -260,8 +278,10 @@ public final class DaemonConnection {
         let watch = Task { [heartbeat] in await rpc.watch(every: heartbeat.pause, patience: heartbeat.patience) }
         for await notification in rpc.notifications { onNotification(notification) }
         watch.cancel()
-        client = nil
-        onDisconnect()
+        if client === rpc {
+            client = nil
+            onDisconnect()
+        }
         return "The connection to the daemon was lost."
     }
 }

@@ -214,8 +214,8 @@ extension AppModel {
         workbench.edit { $0.move(tab.id, to: next.id) }
     }
 
-    /// Each tab closes as by hand, so a file with unsaved changes still asks.
-    func closePane() { for tab in workbench.layout.focusedPane.tabs { closeTab(tab) } }
+    /// Asks once if any file has unsaved changes, and ends any terminal shells in the pane.
+    func closePane() { closeTabs(workbench.layout.focusedPane.tabs) }
 
     func focusComposer() {
         if let chatID = chat.chatID, workbench.layout.main.activeTab?.kind != .chat { workbench.show(chat: chatID) }

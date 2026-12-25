@@ -41,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private var urls: [URL] = []
 
+    func applicationDidFinishLaunching(_ notification: Notification) { AttachmentTemp.clean() }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         if let hub { hub.open(urls) } else { self.urls += urls }
     }
@@ -75,8 +77,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let run = item.representedObject as? SidebarModel.WaitingRun { hub?.open(task: run.taskID, chat: run.chatID) }
     }
 
-    /// The daemon lives on. A tunnel to another one has no more use.
-    func applicationWillTerminate(_ notification: Notification) { SSHTunnel.closeAll() }
+    /// The daemon lives on. A tunnel to another one has no more use, and previewed attachments are cleaned up.
+    func applicationWillTerminate(_ notification: Notification) {
+        SSHTunnel.closeAll()
+        AttachmentTemp.clean()
+    }
 }
 
 private struct AppCommands: Commands {

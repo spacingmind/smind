@@ -278,6 +278,7 @@ private struct ArchiveSheet: View {
         ActionSheet(
             title: "Archive “\(task.title)”?", action: children.isEmpty ? "Archive" : "Archive Parent Only", isDestructive: true
         ) {
+            guard app.hub.mayLeave([task.id], "Archive without Saving") else { return false }
             // A branch is deleted only as this sheet showed it: by force only where it said what that costs.
             try await app.sidebar.archive(task, deletingBranch: deletesBranch, force: preview?.canDeleteBranch == false)
             app.hub.leave([task.id])
@@ -416,7 +417,9 @@ private struct ArchiveFinishedSheet: View {
             title: "Archive finished sub-tasks of “\(task.title)”?", action: "Archive \(eligible.count)", isDestructive: true,
             isEnabled: !eligible.isEmpty, isFinished: outcome != nil, mustStay: true
         ) {
+            guard app.hub.mayLeave(Set(eligible.map(\.id)), "Archive without Saving") else { return false }
             let done = try await app.sidebar.archiveFinished(eligible, under: task)
+            app.hub.leave(Set((done.archived ?? []).map(\.id)))
             outcome = done
             // Stay open only to say what is left.
             return done.failed?.isEmpty != false

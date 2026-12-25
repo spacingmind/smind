@@ -432,14 +432,38 @@ enum Command {
         process.standardError = FileHandle.nullDevice
         let box = Running(process)
         try process.run()
-        let timer = Task {
-            try await Task.sleep(for: limit)
-            box.kill()
-        }
-        defer { timer.cancel() }
+        let deadline = ContinuousClock.now + limit
         return await withCheckedContinuation { done in
             Thread.detachNewThread {
-                let data = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
+                let reader = pipe.fileHandleForReading
+                let fd = reader.fileDescriptor
+                var data = Data()
+                var buffer = [UInt8](repeating: 0, count: 4096)
+                while true {
+                    let remaining = deadline - ContinuousClock.now
+                    guard remaining > .zero else { break }
+                    let ms = max(1, min(50, Int32(remaining.components.seconds * 1000 + remaining.components.attoseconds / 1_000_000_000_000_000)))
+                    var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                    let ready = poll(&pfd, 1, ms)
+                    if ready > 0 {
+                        if (pfd.revents & Int16(POLLIN | POLLHUP)) != 0 {
+                            let count = read(fd, &buffer, buffer.count)
+                            if count > 0 {
+                                data.append(contentsOf: buffer[..<count])
+                            } else if count == 0 || errno != EINTR {
+                                break
+                            }
+                        } else if (pfd.revents & Int16(POLLERR | POLLNVAL)) != 0 {
+                            break
+                        }
+                    } else if ready == 0 {
+                        if !box.process.isRunning { break }
+                    } else if errno != EINTR {
+                        break
+                    }
+                }
+                try? reader.close()
+                if box.process.isRunning { box.kill() }
                 box.process.waitUntilExit()
                 done.resume(returning: Result(status: box.process.terminationStatus, output: String(decoding: data, as: UTF8.self)))
             }
