@@ -65,19 +65,26 @@ struct ChatView: View {
 
     private var scroll: some View {
         let chat = app.chat
+        // The older turns are a lazy list. The newest ones are laid out in full, so that the end of the chat never rests
+        // on an estimated height, which showed an empty area after a very long turn (see ChatLayout).
+        let split = ChatLayout.firstEager(of: chat.runs.count)
+        let older = chat.runs[..<split], newest = chat.runs[split...]
+        let hasTop = chat.hasEarlierRuns || !older.isEmpty || (chat.chat?.fork != nil)
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: Look.room(22)) {
-                if chat.hasEarlierRuns {
-                    Button("Load Earlier Turns") { chat.loadEarlierRuns() }
-                        .frame(maxWidth: .infinity)
-                }
-                if !chat.hasEarlierRuns, let open = chat.chat, let fork = open.fork { ForkOrigin(chat: open, fork: fork) }
-                ForEach(chat.runs) { run in
-                    // One view per turn, so that the scroll view can find it.
-                    VStack(alignment: .leading, spacing: Look.room(22)) {
-                        ProviderDivider(run: run)
-                        RunView(run: run)
+            VStack(alignment: .leading, spacing: 0) {
+                if hasTop {
+                    LazyVStack(alignment: .leading, spacing: Look.room(22)) {
+                        if chat.hasEarlierRuns {
+                            Button("Load Earlier Turns") { chat.loadEarlierRuns() }
+                                .frame(maxWidth: .infinity)
+                        }
+                        if !chat.hasEarlierRuns, let open = chat.chat, let fork = open.fork { ForkOrigin(chat: open, fork: fork) }
+                        ForEach(older) { turn($0) }
                     }
+                    .padding(.bottom, newest.isEmpty ? 0 : Look.room(22))
+                }
+                VStack(alignment: .leading, spacing: Look.room(22)) {
+                    ForEach(newest) { turn($0) }
                 }
             }
             .frame(maxWidth: 820)
@@ -87,6 +94,14 @@ struct ChatView: View {
         }
         .defaultScrollAnchor(.bottom)
         .accessibilityRotor("Turns", entries: chat.runs, entryID: \.id, entryLabel: \.prompt)
+    }
+
+    /// One view per turn, so that the scroll view can find it.
+    private func turn(_ run: RunEntry) -> some View {
+        VStack(alignment: .leading, spacing: Look.room(22)) {
+            ProviderDivider(run: run)
+            RunView(run: run)
+        }
     }
 
     /// A lazy list knows where a turn is only roughly until it has drawn it, so this goes in steps.
