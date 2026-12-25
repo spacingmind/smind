@@ -108,7 +108,7 @@ final class LiveDaemon: @unchecked Sendable {
         environment["SMIND_HOME"] = (home ?? self.home).path
         environment["SMIND_TEST_INPUT"] = input
         let line = "printf %s \"$SMIND_TEST_INPUT\" | \"$0\" \"$@\" 2>&1"
-        return try await Command.run("/bin/sh", ["-c", line, Self.daemonPath!] + arguments, environment: environment).output
+        return try await Command.run("/bin/sh", ["-c", line, Self.daemonPath!] + arguments, environment: environment, limit: .seconds(60)).output
     }
 
     func connect() async throws -> RPCClient {

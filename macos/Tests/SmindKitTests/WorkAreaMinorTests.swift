@@ -231,7 +231,13 @@ struct WorkAreaMinorTests {
     /// The text of every write until one says `last`, whatever else the shell asks for meanwhile.
     private func writes(until last: String, _ transport: FakeTransport) async -> [String] {
         var all: [String] = []
-        while all.last != last { if let text = written(await transport.next()) { all.append(text) } }
+        while all.last != last {
+            let sent = await transport.next()
+            guard let text = written(sent) else { continue }
+            all.append(text)
+            // One write waits for the answer to the one before.
+            if let id = sent.id { transport.push(#"{"id":"\#(id)","result":null}"#) }
+        }
         return all
     }
 
