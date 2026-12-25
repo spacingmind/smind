@@ -157,9 +157,7 @@ private struct InboxRow: View {
                 if let axes = item.axes, !axes.isEmpty {
                     HStack { ForEach(Array(axes.enumerated()), id: \.offset) { Pill($0.element.state.outcome, prefix: $0.element.state.name + ": ") } }
                 }
-                if ["budget", "quota"].contains(item.subKind), let budget = item.budgetUsd {
-                    Text("Proposed budget: \(budget, format: .currency(code: "USD"))").font(.ui(.callout)).foregroundStyle(.secondary)
-                }
+                if let text = item.proposedBudget { Text(text).font(.ui(.callout)).foregroundStyle(.secondary) }
                 HStack(spacing: 8) {
                     if item.expands { Button(isOpen ? "Hide" : item.kind == "review" ? "Show Review" : "Answer…", action: toggle) }
                     ForEach(item.options ?? []) { option in Button(option.label) { act { try await inbox.answer(item, with: option) } } }

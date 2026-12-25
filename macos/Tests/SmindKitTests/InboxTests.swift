@@ -51,6 +51,9 @@ struct InboxTests {
     @Test func aDecisionShowsItsQuestion() throws {
         let decision = try item("goal_decision", #","subKind":"budget","question":"More money?","options":[{"id":"yes","label":"Yes"}],"budgetUsd":5"#)
         #expect(decision.text == "More money?" && decision.label == "Budget" && decision.options?.first?.id == "yes")
+        // #1743 F-12: not "US$5,00" on a Mac set to a region that writes the comma.
+        #expect(decision.proposedBudget == "Proposed budget: $5.00")
+        #expect(try item("goal_decision", #","subKind":"stall","budgetUsd":5"#).proposedBudget == nil)
     }
 
     private func review(_ more: String) throws -> StewardReview {

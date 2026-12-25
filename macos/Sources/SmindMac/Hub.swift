@@ -280,8 +280,10 @@ final class Hub {
         guard AppUpdater.isRelease else { return }
         Task {
             await updater.check(isManual: false)
+            // The check can be done before the window has its sidebar, so it waits for that.
             // Never over something the user is in the middle of. The sidebar offers it too.
-            if updater.offered != nil, let main, main.sheet == nil, main.sidebar.hasLoaded { main.sheet = .appUpdate }
+            let release = await updater.waitToOffer(whenReady: { [weak self] in self?.main?.sidebar.hasLoaded == true })
+            if release != nil, let main, main.sidebar.hasLoaded, main.sheet == nil { main.sheet = .appUpdate }
         }
     }
 
