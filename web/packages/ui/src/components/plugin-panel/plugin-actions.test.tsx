@@ -223,7 +223,9 @@ describe("plugin panel actions", () => {
     expect(client.nth("plugin.call", 0).params).toEqual({
       pluginId: "acme-review",
       rpc: "refresh-prompt",
-      params: { command: "refresh", args: "" },
+      // The composer sends the qualified name for the same command (use-slash-command.ts), so a plugin that
+      // tells its commands apart by `command` sees one name from both entry points (#1736).
+      params: { command: "acme-review:refresh", args: "" },
     });
 
     client.nth("plugin.call", 0).resolve({ prompt: "From the plugin" });
