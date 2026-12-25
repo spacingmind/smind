@@ -22,6 +22,7 @@ struct SmindMacApp: App {
         .commands { AppCommands(hub: app.hub) }
 
         Settings { SettingsView().environment(app) }
+            .windowResizability(.contentMinSize)
 
         Window("Usage", id: UsageWindow.id) { UsageWindow().environment(app).modifier(Dressed()) }
             .defaultSize(width: 760, height: 560)

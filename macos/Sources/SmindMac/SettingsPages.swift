@@ -182,11 +182,16 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
             .toolbar(removing: .sidebarToggle)
         } detail: {
-            NavigationStack { page(hub.settingsPage).navigationTitle(hub.settingsPage.title) }
-                // Another page starts at its top, and another daemon with none of the pages below.
-                .id("\(hub.settingsPage) \(app.connections.selectedID)")
+            NavigationStack {
+                page(hub.settingsPage)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .navigationTitle(hub.settingsPage.title)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Another page starts at its top, and another daemon with none of the pages below.
+            .id("\(hub.settingsPage) \(app.connections.selectedID)")
         }
-        .frame(minWidth: 780, idealWidth: 860, minHeight: 520, idealHeight: 620)
+        .frame(minWidth: 780, idealWidth: 860, maxWidth: .infinity, minHeight: 520, idealHeight: 620, maxHeight: .infinity)
         .modifier(Dressed())
     }
 
