@@ -117,23 +117,23 @@ func TestCooldown_ProfileSendWithFromIdsIsBlocked(t *testing.T) {
 func TestCooldown_ExpiresAtReset(t *testing.T) {
 	t.Parallel()
 	e := newQueuedTestEnv(t, "")
-	e.cool(t, "glm", 150*time.Millisecond)
-	if _, err := e.send(0, "", store.ChatQueueSourceAgent, 7, 8); err == nil {
-		t.Fatal("send before the reset was accepted")
+	until := e.cool(t, "glm", time.Hour)
+	_, err := e.send(0, "", store.ChatQueueSourceAgent, 7, 8)
+	var ce *ProviderCooldownError
+	if !errors.As(err, &ce) || !ce.Until.Equal(until) {
+		t.Fatalf("send before the reset: %v, want *ProviderCooldownError until %v", err, until)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		out, err := e.send(0, "", store.ChatQueueSourceAgent, 7, 8)
-		if err == nil {
-			waitForStatus(t, e.reg, out.RunID, StatusDone, 5*time.Second)
-			return
-		}
-		var ce *ProviderCooldownError
-		if !errors.As(err, &ce) || time.Now().After(deadline) {
-			t.Fatalf("send after the reset: %v", err)
-		}
-		time.Sleep(20 * time.Millisecond)
+	// Expire the stored row explicitly, without deleting it: the send must
+	// ignore an expired cooldown, regardless of how long the runner pauses.
+	// SetProviderCooldown keeps the later reset, so update the fixture directly.
+	if _, err := e.st.DB().Exec(`UPDATE provider_cooldowns SET reset_at = ? WHERE provider = ?`, time.Now().Add(-time.Hour).UTC(), "glm"); err != nil {
+		t.Fatal(err)
 	}
+	out, err := e.send(0, "", store.ChatQueueSourceAgent, 7, 8)
+	if err != nil || out.RunID == "" {
+		t.Fatalf("send after the reset: %+v err=%v, want a started run", out, err)
+	}
+	waitForStatus(t, e.reg, out.RunID, StatusDone, 5*time.Second)
 }
 
 func TestCooldown_OtherProviderUnaffected(t *testing.T) {
