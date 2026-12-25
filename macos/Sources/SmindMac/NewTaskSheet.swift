@@ -88,6 +88,12 @@ struct NewTaskSheet: View {
             if hasGit, usesWorktree, parent == nil, host == nil { choice }
         }
         .onAppear { isTitleFocused = true }
+        // Add Project hands over to this sheet inside of one window. The field of the sheet that left is still the first
+        // responder when this one appears, and the focus set above is lost with it, which left the window itself.
+        .task {
+            try? await Task.sleep(for: .milliseconds(120))
+            if !isTitleFocused { isTitleFocused = true }
+        }
         .task { if parent != nil { hosts = await app.sidebar.hosts() } }
         .task(id: workspaceID) {
             branches = nil
