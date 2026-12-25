@@ -33,14 +33,26 @@ The kinds of item:
 | **run_failed** | A run that failed with a class that has a next step (`auth_expired`, `model_not_in_plan`, `plan_window_exhausted`, `rate_limited`, or a `transient_429` that is not already being retried). The row shows the next step (for example **Sign in again**, or the models the plan allows) as a button, and `auth_expired` and `model_not_in_plan` are marked high attention. `cli_exited` keeps the **Continue** button on the run instead. See [Why a run failed](usage-and-limits.md#why-a-run-failed-and-what-to-do). | When a later run of the task replaces it, or you resolve it. |
 | **plugin_notice** | A line a plugin with the `ui.notify` capability sent, titled `[plugin <id>] ...`. It is text only: it has no button and smind runs nothing because of it. See [What a plugin may call](plugins.md#what-a-plugin-may-call). | When you resolve it. |
 | **handoff_blocked** | A root task (no parent, nobody following it) whose latest handoff says it is blocked, or asks for a reopen or a dependency, and nobody has reviewed it. Marked high attention. | When a later handoff replaces it, a Lead reviews it, or you resolve it. |
+| **run_interrupted** | A run that a daemon restart, a host sleep or a lost process stopped, when it may have changed things before it stopped, or when it was already resumed once and was interrupted again. Marked high attention; review the task and continue it. | When a later run of the task replaces it, or you resolve it. |
+| **merge_ready** | A pull request whose validation passed at its current head and whose checks are green, so it is ready for your merge decision. Marked high attention. The web row opens the task; it has no enqueue button. Auto-enqueue (on by default) normally adds the pull request to the merge queue by itself. | When the pull request merges or its head moves, or when you resolve it. |
+| **line_stop** | A line stop is active in a workspace: no new run starts there. Marked high attention. | When the stop is released (only you can), or when you resolve the row. |
+| **connectivity_down** | A provider or host the daemon could not reach for more than five minutes. Marked high attention. | When it is reachable again, or when you resolve it. |
+| **host_pressure** | An advisory that this computer is busy (load, free space or disk). It is raised once per running chat and changes nothing: no run is stopped or blocked. It is high attention only when the level is red. | After an hour, or when you resolve it. |
 
 Host rows only exist when connected hosts are turned on. A remote host's
 permission request is not a host row: it is an ordinary **permission** row,
 shown on the host that runs the agent.
 
-On the web the list is grouped **Needs you now** (permissions), **Host
-pairing**, **Hosts refused**, **Hosts unreachable**, **Validator verdicts** and
-**Stalled**. The phone uses the same groups.
+On the web every kind has its own group, in this order: **Needs you now**
+(permissions), **Questions**, **Goal decisions**, **Daily digest**, **Runs that
+need you**, **Interrupted runs**, **Work stopped**, **Blocked tasks**,
+**Steward decisions**, **Ready to merge**, **Host pairing**, **Hosts
+refused**, **Hosts unreachable**, **Offline**, **Computer busy**, **Steward
+reviews**, **Validator verdicts**, **Stalled**, **Pull requests** and **Plugin
+notices**. An item of a kind this version does not know, filed by a newer
+daemon, is never hidden: it appears under **Other**, last, and can be marked
+seen, snoozed and resolved like the rest. The badge counts every kind, so the
+list always shows what the badge counts.
 
 ## Open it
 

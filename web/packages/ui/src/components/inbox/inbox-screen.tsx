@@ -19,7 +19,16 @@ import { usePageLeftInset } from "@/hooks/use-page-chrome";
 import { Icons } from "@/lib/icons";
 import { queryKeys } from "@/lib/query-keys";
 import type { WorkspaceWithTree } from "@/lib/workspace-tree";
-import { canSnoozeOrResolve, goalDecisionLabel, goalDecisionProposesBudget, groupInbox, inboxAnnouncement, SNOOZE_OPTIONS, type InboxItem } from "@/lib/inbox-types";
+import {
+  canSnoozeOrResolve,
+  goalDecisionLabel,
+  goalDecisionProposesBudget,
+  groupInbox,
+  inboxAnnouncement,
+  isKnownInboxKind,
+  SNOOZE_OPTIONS,
+  type InboxItem,
+} from "@/lib/inbox-types";
 import { isDesktop } from "@/lib/platform";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
@@ -29,9 +38,15 @@ const BASE_PADDING_PX = 8;
 
 /** The tone of an item's pill: a failed or blocked verdict and a permission ask for attention, a ready pass and a stall are calmer. */
 function tone(item: InboxItem): StatusBadgeStatus {
+  // A kind this build does not list (a newer daemon's) is shown calmly: we cannot tell how urgent it is.
+  if (!isKnownInboxKind(item.kind)) return "neutral";
   if (item.kind === "permission" || item.kind === "question" || item.kind === "host_pair" || item.kind === "goal_decision") return "warning";
   if (item.kind === "stall" || item.kind === "host_down" || item.kind === "goal_digest" || item.kind === "plugin_notice") return "neutral";
-  if (item.kind === "host_refused") return "danger";
+  if (item.kind === "host_refused" || item.kind === "line_stop") return "danger";
+  if (item.kind === "run_interrupted" || item.kind === "connectivity_down") return "warning";
+  // Advisory only: a red advisory (high) asks for a look, an amber one is calm. Ready to merge is good news, not a failure.
+  if (item.kind === "host_pressure") return item.attention === "high" ? "warning" : "neutral";
+  if (item.kind === "merge_ready") return "success";
   if (item.kind === "run_failed") return item.attention === "high" ? "danger" : "warning";
   // A watched PR: the daemon marks a failing check, a conflict, changes requested and a merge as high. Merged is not an error, so the
   // pill is a warning (look at this), never the red of a failure; a pass or a comment is calm.
@@ -51,35 +66,61 @@ function kindLabel(item: InboxItem): string {
   if (item.kind === "host_refused") return "Refused";
   if (item.kind === "host_down") return "Unreachable";
   if (item.kind === "run_failed") return "Run failed";
+  if (item.kind === "run_interrupted") return "Interrupted";
+  if (item.kind === "merge_ready") return "Ready to merge";
+  if (item.kind === "line_stop") return "Work stopped";
+  if (item.kind === "connectivity_down") return "Offline";
+  if (item.kind === "host_pressure") return "Computer busy";
   if (item.kind === "handoff_blocked") return "Blocked";
   if (item.kind === "steward_decision") return "Steward";
   if (item.kind === "pr") return item.links.prNumber !== undefined ? `PR #${item.links.prNumber}` : "Pull request";
-  return item.attention === "high" ? "Needs a decision" : "Passed";
+  if (item.kind === "verdict") return item.attention === "high" ? "Needs a decision" : "Passed";
+  return "Notice";
 }
 
 function isHostKind(kind: InboxItem["kind"]): boolean {
   return kind === "host_pair" || kind === "host_down" || kind === "host_refused";
 }
 
+function kindIcon(item: InboxItem) {
+  switch (item.kind) {
+    case "permission":
+      return Icons.permission;
+    case "question":
+      return Icons.question;
+    case "goal_decision":
+      return Icons.goal;
+    case "stall":
+      return Icons.stalled;
+    case "host_pair":
+    case "host_down":
+    case "connectivity_down":
+    case "host_pressure":
+      return Icons.host;
+    case "host_refused":
+    case "run_failed":
+    case "run_interrupted":
+    case "handoff_blocked":
+      return Icons.permissionDanger;
+    case "line_stop":
+      return Icons.stop;
+    case "pr":
+    case "merge_ready":
+      return Icons.pullRequest;
+    case "verdict":
+    case "review":
+    case "steward_decision":
+    case "goal_digest":
+    case "plugin_notice":
+      return Icons.verdict;
+    default:
+      // A kind this build does not list: a plain inbox icon, never a verdict's.
+      return Icons.inbox;
+  }
+}
+
 function KindIcon({ item }: { item: InboxItem }) {
-  const Icon =
-    item.kind === "permission"
-      ? Icons.permission
-      : item.kind === "question"
-        ? Icons.question
-        : item.kind === "goal_decision"
-        ? Icons.goal
-        : item.kind === "stall"
-        ? Icons.stalled
-        : item.kind === "host_pair" || item.kind === "host_down"
-          ? Icons.host
-          : item.kind === "host_refused"
-            ? Icons.permissionDanger
-            : item.kind === "run_failed" || item.kind === "handoff_blocked"
-              ? Icons.permissionDanger
-              : item.kind === "pr"
-                ? Icons.pullRequest
-                : Icons.verdict;
+  const Icon = kindIcon(item);
   return <Icon aria-hidden className="size-4" />;
 }
 
