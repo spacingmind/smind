@@ -110,6 +110,15 @@ struct CrashReportTests {
         #expect(reports.collect(consent: consent).isEmpty)
     }
 
+    @Test func choosingYesSavesAndStartsChoosingNoSavesAndDoesNot() {
+        let (consent, store) = Self.consent()
+        var started = 0
+        consent.choose(true) { started += 1 }
+        #expect(started == 1 && store.object(forKey: CrashReports.Consent.key) as? Bool == true)
+        consent.choose(false) { started += 1 }
+        #expect(started == 1 && store.object(forKey: CrashReports.Consent.key) as? Bool == false)
+    }
+
     @Test func consentSurvivesRestart() {
         for choice in [true, false] {
             let (first, store) = Self.consent()

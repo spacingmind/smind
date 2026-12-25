@@ -16,6 +16,12 @@ public struct CrashReports: Sendable {
             get { store.object(forKey: Self.key) as? Bool ?? Self.defaultIsOn }
             nonmutating set { store.set(newValue, forKey: Self.key) }
         }
+
+        /// What the Settings toggle does: saves the answer, and when it is a yes, starts at once with `start`.
+        public func choose(_ on: Bool, start: () -> Void) {
+            isOn = on
+            if on { start() }
+        }
     }
 
     public struct Report: Codable, Equatable, Sendable {
