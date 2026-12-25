@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
 
@@ -168,7 +169,7 @@ func TestRunEventFrameMatchesRunLogEvent(t *testing.T) {
 			if hasFrame {
 				t.Errorf("%s: run.attach sends a %q frame; the stream ends with the terminal result instead", name, frameName)
 			}
-			if row.Type != "done" {
+			if row.Type != string(runs.StatusDone) {
 				t.Errorf("%s: run.logs row type = %q, want done", name, row.Type)
 			}
 		case parityNever:

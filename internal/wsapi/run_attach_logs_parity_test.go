@@ -9,12 +9,14 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/runs"
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // A session note recorded on a live run reaches a client that follows the run
 // with run.attach (#1722), and run.attach and run.logs list the same rows for
 // the same run: same order, same type, same text.
 func TestServer_RunAttachAndLogsListTheSameRows_SessionNote(t *testing.T) {
+	testutil.Integration(t)
 	t.Parallel()
 	wm, db := newTestWorkspaceManager(t)
 	task := newTestTask(t, wm, "permission")
@@ -81,7 +83,7 @@ func TestServer_RunAttachAndLogsListTheSameRows_SessionNote(t *testing.T) {
 	// run.attach ends with the terminal result instead of a "done" row.
 	var want []runLogEvent
 	for _, e := range logs.Events {
-		if e.Type != "done" {
+		if e.Type != string(runs.StatusDone) {
 			want = append(want, e)
 		}
 	}
