@@ -141,7 +141,7 @@ private struct PaneView: View {
                 switch tab.kind {
                 case .chat: ChatView()
                 case .terminal: TerminalPane(shell: app.shells.shell(tab.value, in: task.id), task: task)
-                case .file: FileTab(file: app.documents.document(tab.value, in: task.id), task: task)
+                case .file: FileTabHost(path: tab.value, task: task)
                 case .diff: DiffTab(path: tab.value, task: task)
                 case .plugin: if let place = PluginPanelID(tab.value) { PluginPanelView(place: place, taskID: task.id) }
                 }
@@ -172,6 +172,23 @@ private struct PaneView: View {
             .background(.tint.opacity(0.08), in: .rect(cornerRadius: 8))
             .padding(4)
             .allowsHitTesting(false)
+    }
+}
+
+/// Opens the document of a file tab once the tab is on screen: building a view must not change what the views read.
+private struct FileTabHost: View {
+    @Environment(AppModel.self) private var app
+    let path: String
+    let task: TaskItem
+
+    var body: some View {
+        if let file = app.documents.opened(path, in: task.id) {
+            FileTab(file: file, task: task)
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .task { _ = app.documents.document(path, in: task.id) }
+        }
     }
 }
 
