@@ -12,7 +12,13 @@ cd "$(dirname "$0")/.."
 
 app="build/sMind Native.app"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
-name="smind-native-$version-macos-universal"
+archs="$(lipo -archs "$app/Contents/MacOS/SmindMac" | tr ' ' '\n' | sort | paste -sd ' ' -)"
+if [ "$archs" = "arm64 x86_64" ]; then
+	arch="universal"
+else
+	arch="$(tr ' ' '-' <<<"$archs")"
+fi
+name="smind-native-$version-macos-$arch"
 rm -rf build/dist
 mkdir -p build/dist
 
@@ -38,8 +44,10 @@ if [ "${1:-}" = "--release" ]; then
 	: "${TAURI_SIGNING_PRIVATE_KEY:?a release is never published unsigned}"
 	# The version goes into the signature, so that an old zip cannot pass for a new one.
 	../desktop/node_modules/.bin/tauri signer sign --app-version "$version" "build/dist/$name.zip" >/dev/null
-	jq -n --arg version "$version" --rawfile notes "${3:-/dev/null}" --rawfile signature "build/dist/$name.zip.sig" \
-		--arg url "https://github.com/spacingmind/smind/releases/download/$tag/$name.zip" \
-		'{version: $version, notes: $notes, platforms: {"darwin-universal": {url: $url, signature: ($signature | rtrimstr("\n"))}}}' >build/dist/native-macos.json
+	if [ "$arch" = "universal" ]; then
+		jq -n --arg version "$version" --rawfile notes "${3:-/dev/null}" --rawfile signature "build/dist/$name.zip.sig" \
+			--arg url "https://github.com/spacingmind/smind/releases/download/$tag/$name.zip" \
+			'{version: $version, notes: $notes, platforms: {"darwin-universal": {url: $url, signature: ($signature | rtrimstr("\n"))}}}' >build/dist/native-macos.json
+	fi
 fi
 ls -l build/dist
