@@ -70,7 +70,7 @@ struct StatusChips: View {
     @ViewBuilder private func gitChips(_ git: TaskGit) -> some View {
         if git.hasChanges, let diff = git.diff {
             Button { app.openDiff("") } label: { HStack(spacing: 5) {
-                Image(systemName: "plus.forwardslash.minus").accessibilityHidden(true).foregroundStyle(.secondary)
+                Image(systemName: "doc.text").accessibilityHidden(true).foregroundStyle(.secondary)
                 Text("+\(diff.insertions.formatted(.number.notation(.compactName)))").foregroundStyle(.fine)
                 Text("−\(diff.deletions.formatted(.number.notation(.compactName)))").foregroundStyle(.trouble)
             }
