@@ -49,4 +49,53 @@ struct CrashReportTests {
         try Self.ips(second: 9).write(to: system.appendingPathComponent("c.ips"), atomically: true, encoding: .utf8)
         #expect(reports.collect().isEmpty && !files.fileExists(atPath: system.appendingPathComponent("last-read").path))
     }
+
+    private static func consent() -> (CrashReports.Consent, UserDefaults) {
+        let store = UserDefaults(suiteName: "crash-consent-\(UUID().uuidString)")!
+        return (CrashReports.Consent(store), store)
+    }
+
+    private static func keeper(_ root: URL) throws -> CrashReports {
+        let system = root.appendingPathComponent("system"), folder = root.appendingPathComponent("crashes")
+        try FileManager.default.createDirectory(at: system, withIntermediateDirectories: true)
+        try Self.ips().write(to: system.appendingPathComponent("a.ips"), atomically: true, encoding: .utf8)
+        return CrashReports(folder: folder, system: system, bundleID: "dev.test")
+    }
+
+    @Test func defaultsOffOnFirstLaunch() throws {
+        let (consent, store) = Self.consent()
+        #expect(store.object(forKey: CrashReports.Consent.key) == nil && !consent.isOn)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let reports = try Self.keeper(root)
+        #expect(reports.collect(consent: consent).isEmpty && reports.files.isEmpty)
+    }
+
+    @Test func enableSavesConsent() throws {
+        let (consent, store) = Self.consent()
+        consent.isOn = true
+        #expect(store.object(forKey: CrashReports.Consent.key) as? Bool == true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let reports = try Self.keeper(root)
+        #expect(reports.collect(consent: consent).count == 1)
+    }
+
+    @Test func disableStops() throws {
+        let (consent, store) = Self.consent()
+        consent.isOn = true
+        consent.isOn = false
+        #expect(store.object(forKey: CrashReports.Consent.key) as? Bool == false && !consent.isOn)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(try Self.keeper(root).collect(consent: consent).isEmpty)
+    }
+
+    @Test func consentSurvivesRestart() {
+        for choice in [true, false] {
+            let (first, store) = Self.consent()
+            first.isOn = choice
+            #expect(CrashReports.Consent(store).isOn == choice)
+        }
+    }
 }
