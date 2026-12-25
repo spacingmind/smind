@@ -90,7 +90,7 @@ public final class Worktree: DaemonModel {
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var delay: Task<Void, Never>?
-    @ObservationIgnored private var lastDiff: (text: String, cut: Bool)?
+    @ObservationIgnored private var lastDiff: String?
     @ObservationIgnored var parseDiff: @Sendable (String) -> [FileDiff] = FileDiff.parse
 
     private struct OfPath: Encodable, Sendable { var taskId: Int64; var path: String }
@@ -187,8 +187,8 @@ public final class Worktree: DaemonModel {
             let now = files.files ?? []
             let cut = whole.truncated == true
             var diffsNow = diffs
-            var parsedText = lastDiff
-            if lastDiff?.text != whole.diff || lastDiff?.cut != cut {
+            var nextDiff = lastDiff
+            if cut || lastDiff != whole.diff {
                 let raw = whole.diff
                 let parse = parseDiff
                 diffsNow = await Task.detached(priority: .userInitiated) {
@@ -198,13 +198,13 @@ public final class Worktree: DaemonModel {
                     return Dictionary(list.map { ($0.path, $0) }) { $1 }
                 }.value
                 guard task == taskID, mine == changesReads, !Task.isCancelled else { return }
-                parsedText = (raw, cut)
+                nextDiff = cut ? nil : raw
             }
             // Only what is new is set, so that a panel that looks again and again is not drawn again for nothing.
             if changed != now { changed = now }
             if isCut != cut { isCut = cut }
             if diffs != diffsNow { diffs = diffsNow }
-            lastDiff = parsedText
+            lastDiff = nextDiff
             if changes != .loaded { changes = .loaded }
         } catch {
             guard task == taskID, mine == changesReads, !Task.isCancelled else { return }

@@ -339,12 +339,15 @@ final class Hub {
     }
 
     func reconnect() {
-        if link.connection == connections.selected { connection.retryNow() }
+        if link.connection == connections.selected { connection.reconnect() }
         else { connect(to: connections.selected) }
     }
 
     /// Asks once about every unsaved file, in all windows.
     func mayQuit(_ anyway: String = "Quit without Saving") -> Bool { AppModel.mayLose(documents.unsaved, anyway) }
+
+    /// Asks once about unsaved files of these tasks before archiving or deleting them.
+    func mayLeave(_ tasks: Set<Int64>, _ anyway: String) -> Bool { AppModel.mayLose(documents.unsaved(in: tasks), anyway) }
 
     private func leaveDaemon() {
         for controller in controllers { controller.close() }
