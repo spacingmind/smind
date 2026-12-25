@@ -49,4 +49,14 @@ struct WireTests {
     func refusesOtherMachines(text: String) {
         #expect(Endpoint(text: text) == nil)
     }
+
+    /// #1743 F-13: no method name and no code in front of what the user reads.
+    @Test func anErrorTextHasNoMethodNameInFrontOfIt() {
+        #expect(RPCError(message: #"plugin.install: bad_source: "/x" is not a directory"#, code: "bad_source").errorDescription == #""/x" is not a directory"#)
+        #expect(RPCError(message: "plugin.view: plugin a panel b: view_invalid at $.root", code: "view_invalid").errorDescription == "plugin a panel b: view_invalid at $.root")
+        #expect(RPCError(message: "task.create: not_found: no such task").errorDescription == "no such task")
+        for text in ["Could not reach github.com: timeout", "no such file", "see 1.5: later", "plugin.x:", "version 1.2: bad"] {
+            #expect(RPCError(message: text).errorDescription == text, "\(text)")
+        }
+    }
 }
