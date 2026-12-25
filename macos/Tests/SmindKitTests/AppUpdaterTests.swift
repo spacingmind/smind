@@ -128,4 +128,40 @@ struct AppUpdaterTests {
             }
         }
     }
+
+    /// #1743 F-07: Later says no to the sheet, not to knowing that a version waits.
+    @Test func aVersionTheUserPutOffIsStillAvailable() async throws {
+        let scene = try scene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        await scene.updater.check(isManual: false)
+        let release = try #require(scene.updater.offered)
+        scene.updater.dismiss()
+        #expect(scene.updater.offered == nil && scene.updater.available == release)
+    }
+
+    /// #1743 F-09: the address is what is wrong, so that is what the user reads.
+    @Test func aNonHttpsAddressIsRefusedAsAnAddress() async throws {
+        let scene = try scene(feed: #"{"version":"2.0.0","platforms":{"darwin-universal":{"signature":"x","url":"http://example.com/a.zip"}}}"#)
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        await scene.updater.check(isManual: true)
+        guard case .failed(let why, nil) = scene.updater.state else { throw CancellationError() }
+        #expect(why.contains("https") && !why.contains("signed"), "\(why)")
+    }
+
+    /// #1743 F-08: a check that ends before the window has its sidebar still opens the offer.
+    @Test func theOfferWaitsForTheWindow() async throws {
+        let scene = try scene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        await scene.updater.check(isManual: false)
+        var asked = 0
+        let offer = await scene.updater.waitToOffer(whenReady: {
+            asked += 1
+            return asked > 3
+        }, patience: .seconds(5), every: .milliseconds(5))
+        #expect(offer?.version == "1.2.3" && asked == 4)
+        asked = 0
+        #expect(await scene.updater.waitToOffer(whenReady: { asked += 1; return false }, patience: .milliseconds(50), every: .milliseconds(5)) == nil && asked > 1)
+        scene.updater.dismiss()
+        #expect(await scene.updater.waitToOffer(whenReady: { false }, patience: .seconds(5), every: .milliseconds(5)) == nil, "nothing to offer, nothing to wait for")
+    }
 }

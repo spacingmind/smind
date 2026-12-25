@@ -10,6 +10,9 @@ public struct AppRelease: Equatable, Sendable {
 
     static let mostNotes = 4000
 
+    /// Said about the address, not about a signature that was never looked at.
+    static let insecure = Minisign.Failure(errorDescription: "The update is offered at an address that is not https, so it was refused.")
+
     struct Feed: Decodable {
         struct Platform: Decodable { var signature: String; var url: URL }
         var version: String
@@ -21,7 +24,7 @@ public struct AppRelease: Equatable, Sendable {
     init?(_ feed: Data, newerThan current: String) throws {
         let feed = try JSONDecoder().decode(Feed.self, from: feed)
         guard DaemonVersion(current).isOlder(than: DaemonVersion(feed.version)), let file = feed.platforms["darwin-universal"] else { return nil }
-        guard file.url.scheme == "https" else { throw Minisign.refused }
+        guard file.url.scheme == "https" else { throw Self.insecure }
         version = DaemonVersion(feed.version).text
         notes = feed.notes.nonEmpty.map { $0.count > Self.mostNotes ? $0.prefix(Self.mostNotes) + "…" : $0 }
         (url, signature) = (file.url, file.signature)
@@ -94,7 +97,22 @@ public final class AppUpdater {
         if case .available(let release) = state, release.version != dismissed { release } else { nil }
     }
 
+    /// The version that waits, also after the user said Later. A page that tells about it is not an offer.
+    public var available: AppRelease? {
+        if case .available(let release) = state { release } else { nil }
+    }
+
     public func dismiss() { if case .available(let release) = state { dismissed = release.version } }
+
+    /// Waits until the window can show an offer, for a check that is done before the sidebar has loaded. Nil when
+    /// there is nothing to offer, when `isReady` never came true, or when the user turned the offer down meanwhile.
+    public func waitToOffer(whenReady isReady: () -> Bool, patience: Duration = .seconds(30), every step: Duration = .milliseconds(250)) async -> AppRelease? {
+        let end = ContinuousClock.now + patience
+        while !isReady() {
+            guard offered != nil, ContinuousClock.now < end, (try? await Task.sleep(for: step)) != nil else { return nil }
+        }
+        return offered
+    }
 
     /// A check that the user did not ask for keeps its failures to itself.
     public func check(isManual: Bool) async {

@@ -143,7 +143,7 @@ struct AboutSettings: View {
                     Button("Check…") { app.hub.checkForUpdates() }
                 } label: {
                     Text("App updates")
-                    if let release = updater.offered { Text("Version \(release.version) is out.") }
+                    if let release = updater.available { Text("Version \(release.version) is out.") }
                 }
                 LabeledContent("Release notes") {
                     Button("Open on GitHub") {
