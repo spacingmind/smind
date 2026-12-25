@@ -205,6 +205,9 @@ public struct ChordTracker: Sendable {
         case none
         /// Taken as a step that is not the last: nothing else may see the key.
         case pending
+        /// A key that did not go on with the chord that waited: the chord is let go of, and the key is taken with it, so that
+        /// nothing else starts from it.
+        case cancelled
         /// The last step of this action's chord, or its only one.
         case fired(id: String, steps: Int)
     }
@@ -221,7 +224,8 @@ public struct ChordTracker: Sendable {
 
     /// `now` is the clock's, passed in to be set by a test.
     public mutating func press(_ key: Shortcut, isRepeat: Bool = false, at now: ContinuousClock.Instant, in bindings: [Binding]) -> Outcome {
-        if isRepeat { return .none }
+        // A key held down is the step that was just taken, not another one.
+        if isRepeat { return step > 0 ? .pending : .none }
         if step > 0, now - lastStep >= Self.timeout { reset() }
         if step == 0 { return begin(key, now, bindings) }
         var next: [String] = []
@@ -236,7 +240,7 @@ public struct ChordTracker: Sendable {
         // A wrong key lets go, and is not the start of another chord.
         guard !next.isEmpty else {
             reset()
-            return .none
+            return .cancelled
         }
         (candidates, step, lastStep) = (next, step + 1, now)
         return .pending

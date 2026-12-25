@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import SmindKit
 
 /// What the keys pressed while recording mean, apart from the window they come from. As in the web app, "Change" takes one press and
@@ -15,6 +15,12 @@ struct ShortcutCapture: Equatable {
         var isEscape: Bool { keyCode == 53 }
         var isReturn: Bool { keyCode == 36 || keyCode == 76 }
         var isDelete: Bool { isBare && (keyCode == 51 || keyCode == 117) }
+
+        init(shortcut: Shortcut?, keyCode: UInt16, isBare: Bool) { (self.shortcut, self.keyCode, self.isBare) = (shortcut, keyCode, isBare) }
+
+        init(_ event: NSEvent) {
+            self.init(shortcut: Shortcut(event), keyCode: event.keyCode, isBare: event.modifierFlags.isDisjoint(with: [.command, .control, .option]))
+        }
     }
 
     enum Result: Equatable {
@@ -36,6 +42,8 @@ struct ShortcutCapture: Equatable {
         case .chord: steps.isEmpty ? "Press keys, Return to save" : Chord(steps).description + " then…"
         }
     }
+
+    mutating func take(_ event: NSEvent) -> Result { take(Press(event)) }
 
     mutating func take(_ press: Press) -> Result {
         switch mode {

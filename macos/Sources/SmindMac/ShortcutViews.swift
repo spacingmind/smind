@@ -116,8 +116,7 @@ private struct ShortcutRecorder: View {
         table.isRecording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard !event.isARepeat else { return nil }
-            let isBare = event.modifierFlags.isDisjoint(with: [.command, .control, .option])
-            switch capture?.take(.init(shortcut: Shortcut(event), keyCode: event.keyCode, isBare: isBare)) {
+            switch capture?.take(event) {
             case .finished(let new):
                 self.mode = nil
                 record(new)
