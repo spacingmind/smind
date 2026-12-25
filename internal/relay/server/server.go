@@ -84,6 +84,15 @@ const (
 	// next one is refused with ResourceExhausted.
 	DefaultMaxDevicesPerHost = 16
 
+	// DefaultSlowPeerStall is how long a sender is held back for an attached
+	// peer whose queue is full and that reads nothing (#1732). A peer that is
+	// only slow keeps reading and is never evicted; one that reads nothing for
+	// this long is treated as stuck and its queue evicts again, so a sender
+	// waits at most this long per stall. It stays well under the clients'
+	// 75 s keepalive window: a held-back sender's own keepalive probes are read
+	// late.
+	DefaultSlowPeerStall = 15 * time.Second
+
 	// DefaultBufferBytes bounds the payload bytes one side of a route may
 	// buffer for a disconnected peer, in addition to the frame-count cap.
 	DefaultBufferBytes = 4 << 20
@@ -145,6 +154,8 @@ type Server struct {
 	bufferCap  int
 	bufferByte int
 	maxDevices int
+	slowStall  time.Duration
+	after      afterFunc
 
 	now               func() time.Time
 	routeGrace        time.Duration
@@ -229,6 +240,17 @@ func WithBufferBytes(n int) Option {
 	return func(s *Server) {
 		if n > 0 {
 			s.bufferByte = n
+		}
+	}
+}
+
+// WithSlowPeerStall sets how long a sender is held back for an attached peer
+// that reads nothing before that peer's queue evicts again (<=0 keeps
+// DefaultSlowPeerStall).
+func WithSlowPeerStall(d time.Duration) Option {
+	return func(s *Server) {
+		if d > 0 {
+			s.slowStall = d
 		}
 	}
 }
@@ -398,6 +420,8 @@ func New(verifier *admission.Verifier, bufferCap int, opts ...Option) *Server {
 		bufferCap:         bufferCap,
 		bufferByte:        DefaultBufferBytes,
 		maxDevices:        DefaultMaxDevicesPerHost,
+		slowStall:         DefaultSlowPeerStall,
+		after:             realAfter,
 		now:               time.Now,
 		routeGrace:        DefaultRouteGrace,
 		maxBindingsPerWS:  DefaultMaxBindingsPerWorkspace,
@@ -1224,6 +1248,7 @@ func (s *Server) attachRoute(first *relaypb.Frame, sd side, stream relaypb.Relay
 	pumpCtx, cancel := context.WithCancel(stream.Context())
 	att := &attachment{stream: stream, pumpCtx: pumpCtx, cancel: cancel, abort: make(chan error, 1)}
 	r.mu.streams[sd] = att
+	r.queueFor(sd).setAttached(true)
 	r.mu.idleSince = time.Time{}
 	if sd == sideDevice && r.mu.streams[sideDaemon] == nil {
 		// A device is waiting for a daemon side: tell the daemon.
@@ -1281,6 +1306,7 @@ func (s *Server) detach(sd side, r *route, att *attachment) {
 		return
 	}
 	delete(r.mu.streams, sd)
+	r.queueFor(sd).setAttached(false)
 	if len(r.mu.streams) == 0 {
 		// Start the grace clock: the route (and its reconnect buffers)
 		// is kept for routeGrace waiting for a peer, then collected.
@@ -1296,8 +1322,11 @@ func (s *Server) detach(sd side, r *route, att *attachment) {
 
 // forward pushes one frame to the opposite side's queue. The peer's pump
 // drains it onto its live stream; without one it buffers (reconnect
-// grace) — bounded, oldest-evicted, in order. When per-host traffic limits
-// are configured, excess throughput is paced and monthly volume is tracked.
+// grace) — bounded, oldest-evicted, in order. With one, a full queue holds the
+// sender back (frameQueue.pushWait) rather than evicting, so a slow peer keeps
+// every frame. It blocks only this sender's own read loop: other routes and
+// devices are untouched. When per-host traffic limits are configured, excess
+// throughput is paced and monthly volume is tracked.
 func (s *Server) forward(ctx context.Context, r *route, from side, f *relaypb.Frame) error {
 	if s.traffic != nil {
 		if wait, _ := s.traffic.consume(r.workspaceID, len(f.GetPayload()), s.now()); wait > 0 {
@@ -1306,8 +1335,7 @@ func (s *Server) forward(ctx context.Context, r *route, from side, f *relaypb.Fr
 			}
 		}
 	}
-	r.queueFor(other(from)).push(f)
-	return nil
+	return r.queueFor(other(from)).pushWait(ctx, f, s.slowStall, s.after)
 }
 
 func (r *route) queueFor(sd side) *frameQueue {

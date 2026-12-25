@@ -46,6 +46,15 @@ When the cap fires:
 1. `OpenControl` closes cleanly; the daemon bridge reconnects, re-admits, opens a fresh control stream, and receives `Sync`.
 2. `OpenData` closes cleanly while the route and its bounded reconnect queues remain alive for `DefaultRouteGrace` (5 minutes); peers reopen `OpenData` and call `Resume` without re-running the E2EE handshake or losing buffered frames.
 
+## Slow devices (backpressure)
+
+Every route has one bounded queue per side (`DefaultBufferCap` 200 frames and `DefaultBufferBytes` 4 MiB). What the queue does depends on whether that side has a live stream:
+
+- **Side detached** (a peer that is gone for a moment): the queue is the reconnect buffer. It keeps the newest frames within the bounds and evicts the oldest.
+- **Side attached** (a peer that is alive but slow to read, for example a device under CPU load or on a slow link): the relay never evicts. Evicting one frame breaks the end-to-end encrypted channel, which then restarts as a fresh session and loses what was in flight. Instead the sender's own stream is held back while the queue is full (`frameQueue.pushWait`), so the sender's gRPC flow control slows it down until the peer catches up. Only that route's sender waits; other devices and routes of the host are not affected.
+
+The memory bound does not change: a queue never holds more than its frame and byte bounds, plus the one frame its held-back sender is waiting to add and the transport's own flow-control window. A peer that is attached but reads nothing for `DefaultSlowPeerStall` (15 s) is treated as stuck: the sender is released, that queue evicts like a reconnect buffer again, and later frames do not wait again until the peer has drained the queue to half. The stall limit stays below the 75 s keepalive window, because a held-back sender's keepalive probes are read late. The daemon already copes with a held-back send: its per-device event queue drops oldest events with an `event.dropped` or resync notice.
+
 ## Open enrolment and abuse controls
 
 The additive `Enrol` RPC (`internal/relay/relaypb/relay.proto`, `internal/relay/server/enrol.go`) is **off by default**. Enable it explicitly with `--open-enrolment`:
