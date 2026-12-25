@@ -246,10 +246,16 @@ struct ConnectionForm: View {
                     try leave(to: connection)
                 case .relay:
                     guard let helper = app.relay else { throw ActionFailure("This build of the app cannot use a relay.") }
-                    guard offer != nil else { return offer = try await helper.read(pairing, saving: false) }
+                    guard let offer else { return offer = try await helper.read(pairing, saving: false) }
+                    if offer.id != app.connections.selectedID, !app.hub.mayQuit("Switch without Saving") { throw CancellationError() }
                     let saved = try await helper.read(pairing, saving: true)
                     pairing = ""
-                    try leave(to: SavedConnection(id: saved.id, name: name.isEmpty ? saved.host : name, kind: .relay(host: saved.host)))
+                    do {
+                        try leave(to: SavedConnection(id: saved.id, name: name.isEmpty ? saved.host : name, kind: .relay(host: saved.host)), confirmed: true)
+                    } catch {
+                        if offer.known == "new" { try? await helper.forget(saved.id) }
+                        throw error
+                    }
                 }
                 done()
             } catch is CancellationError {} catch { self.error = error.localizedDescription }
@@ -257,8 +263,8 @@ struct ConnectionForm: View {
     }
 
     /// Not after the user has closed the form, or wants to stay for what is not saved.
-    private func leave(to connection: SavedConnection, session: String? = nil) throws {
+    private func leave(to connection: SavedConnection, session: String? = nil, confirmed: Bool = false) throws {
         try Task.checkCancellation()
-        guard app.hub.connect(to: connection, session: session) else { throw CancellationError() }
+        guard app.hub.connect(to: connection, session: session, confirmed: confirmed) else { throw CancellationError() }
     }
 }

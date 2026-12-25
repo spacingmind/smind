@@ -367,9 +367,9 @@ final class Hub {
 
     /// Leaves one daemon for another. Everything that is tied to the old one's ids goes. False when the user stays.
     @discardableResult
-    func connect(to new: SavedConnection, session: String? = nil) -> Bool {
+    func connect(to new: SavedConnection, session: String? = nil, confirmed: Bool = false) -> Bool {
         // Edits belong to files of the daemon that is left.
-        if new.id != connections.selectedID, !mayQuit("Switch without Saving") { return false }
+        if !confirmed, new.id != connections.selectedID, !mayQuit("Switch without Saving") { return false }
         connections.add(new)
         if new.id != connections.selectedID {
             connections.select(new.id)
