@@ -126,6 +126,12 @@ private struct AccountCard: View {
             ForEach(account.report?.windows ?? [], id: \.id) { window($0) }
             ForEach(Array((account.report?.balances ?? []).compactMap(\.value).enumerated()), id: \.offset) { LabeledContent($0.element.label, value: $0.element.text) }
             ForEach(Array((account.report?.details ?? []).compactMap(\.value).enumerated()), id: \.offset) { LabeledContent($0.element.label, value: $0.element.value).foregroundStyle(.secondary) }
+            if error == nil, account.problem == nil, account.rests() == nil, let note = account.emptyNote {
+                HStack(spacing: 6) {
+                    if isBusy || account.inFlight == true { ProgressView().controlSize(.small) }
+                    Text(note).font(.ui(.callout)).foregroundStyle(.secondary)
+                }
+            }
         }
         .cardShape()
     }
@@ -185,13 +191,13 @@ private struct TokenUsageView: View {
             if let error { ErrorText(error) }
             if let rows {
                 Table(rows) {
-                    TableColumn(grouping.title) { row in Text(name(row)).lineLimit(1).help(name(row)) }.width(min: 140)
-                    TableColumn("Runs") { Text($0.count.formatted()) }.width(44)
-                    TableColumn("Input") { Text(number($0[.inputTokens])) }
-                    TableColumn("Cached") { Text(number($0[.cacheReadTokens])) }
-                    TableColumn("Output") { Text(number($0[.outputTokens])) }
-                    TableColumn("Reasoning") { Text(number($0[.reasoningTokens])) }
-                    TableColumn("Cost") { row in Text(row.costUsd.map { $0.formatted(.currency(code: "USD")) } ?? "–") }
+                    TableColumn(grouping.title) { row in Text(name(row)).lineLimit(1).help(name(row)) }.width(min: 120, ideal: 180)
+                    TableColumn("Runs") { Text($0.count.formatted()) }.width(min: 40, ideal: 48, max: 64)
+                    TableColumn("Input") { Text(number($0[.inputTokens])) }.width(min: 64, ideal: 76, max: 100)
+                    TableColumn("Cached") { Text(number($0[.cacheReadTokens])) }.width(min: 64, ideal: 76, max: 100)
+                    TableColumn("Output") { Text(number($0[.outputTokens])) }.width(min: 64, ideal: 76, max: 100)
+                    TableColumn("Reasoning") { Text(number($0[.reasoningTokens])) }.width(min: 68, ideal: 80, max: 100)
+                    TableColumn("Cost") { row in Text(row.costUsd.map { $0.formatted(.currency(code: "USD")) } ?? "–") }.width(min: 60, ideal: 72, max: 96)
                 }
                 .monospacedDigit()
                 .overlay { if rows.isEmpty { Text("Nothing was used in this time.").foregroundStyle(.secondary) } }
@@ -317,13 +323,16 @@ private struct EfficiencyView: View {
             if let error { ErrorText(error) }
             if let report {
                 Table(report.aggregates ?? []) {
-                    TableColumn(byProfile ? "Profile" : "Provider") { Text($0.label.isEmpty ? "None" : $0.label) }.width(min: 120)
-                    TableColumn("Runs") { Text($0.runs.formatted()) }.width(44)
-                    TableColumn("Turns per run") { Text(decimal($0.avgTurns)) }
-                    TableColumn("First token (median / 90%)") { Text(first($0)) }.width(min: 150)
-                    TableColumn("Tools per turn") { Text(decimal($0.avgToolCallsPerTurn)) }
-                    TableColumn("Cache hits") { row in Text(row.cacheHitRatio.map { $0.formatted(.percent.precision(.fractionLength(0...1))) } ?? "–") }
-                    TableColumn("Lost to pauses") { Text(number($0.gapCacheMisses)).help("Times that the cache was gone after a long pause") }
+                    TableColumn(byProfile ? "Profile" : "Provider") { row in
+                        let title = row.label.isEmpty ? "None" : row.label
+                        Text(title).lineLimit(1).help(title)
+                    }.width(min: 110, ideal: 150)
+                    TableColumn("Runs") { Text($0.runs.formatted()) }.width(min: 40, ideal: 48, max: 64)
+                    TableColumn("Turns/run") { Text(decimal($0.avgTurns)) }.width(min: 66, ideal: 76, max: 96)
+                    TableColumn("First token") { Text(first($0)).help("First token latency (median / 90th percentile)") }.width(min: 100, ideal: 116, max: 148)
+                    TableColumn("Tools/turn") { Text(decimal($0.avgToolCallsPerTurn)) }.width(min: 68, ideal: 78, max: 96)
+                    TableColumn("Cache") { row in Text(row.cacheHitRatio.map { $0.formatted(.percent.precision(.fractionLength(0...1))) } ?? "–") }.width(min: 56, ideal: 68, max: 90)
+                    TableColumn("Pauses") { Text(number($0.gapCacheMisses)).help("Times that the cache was gone after a long pause") }.width(min: 62, ideal: 76, max: 96)
                 }
                 .monospacedDigit()
                 .overlay { if report.aggregates?.isEmpty != false { Text("No runs in this time.").foregroundStyle(.secondary) } }

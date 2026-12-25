@@ -105,7 +105,7 @@ struct ForkOrigin: View {
                         Text(error).foregroundStyle(.trouble)
                     } else if isOpen {
                         ProgressView().controlSize(.small).task {
-                            do { summary = try await app.chat.forkSummary(of: chat) } catch { self.error = error.localizedDescription }
+                            do { summary = try await app.chat.forkSummary(of: chat) } catch { if !Task.isCancelled, !(error is CancellationError) { self.error = error.localizedDescription } }
                         }
                     }
                 }

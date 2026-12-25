@@ -24,9 +24,10 @@ struct NativeCareTests {
     }
 
     @Test func commandDeadlineIncludesInheritedOutput() async throws {
+        // The background program outlives the test's patience by far, so that a slow machine cannot blur the two.
         let started = ContinuousClock.now
-        let result = try await Command.run("/bin/sh", ["-c", "sleep 4 & printf done"], limit: .milliseconds(200))
-        #expect(ContinuousClock.now - started < .seconds(2))
+        let result = try await Command.run("/bin/sh", ["-c", "sleep 60 & printf done"], limit: .seconds(5))
+        #expect(ContinuousClock.now - started < .seconds(30))
         #expect(result.output == "done")
     }
 
@@ -35,11 +36,11 @@ struct NativeCareTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let shell = folder.appendingPathComponent("sh")
-        try "#!/bin/sh\nsleep 4 &\nPATH=/mine:/usr/bin; export PATH; eval \"$2\"\nexit 0\n".write(to: shell, atomically: true, encoding: .utf8)
+        try "#!/bin/sh\nsleep 60 &\nPATH=/mine:/usr/bin; export PATH; eval \"$2\"\nexit 0\n".write(to: shell, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
         let started = ContinuousClock.now
-        let resolved = await LoginPath.resolve(["SHELL": shell.path, "PATH": "/usr/bin:/bin", "HOME": folder.path], limit: .milliseconds(300))
-        #expect(ContinuousClock.now - started < .seconds(2))
+        let resolved = await LoginPath.resolve(["SHELL": shell.path, "PATH": "/usr/bin:/bin", "HOME": folder.path], limit: .seconds(5))
+        #expect(ContinuousClock.now - started < .seconds(30))
         #expect(resolved.path.contains("/mine"))
     }
 

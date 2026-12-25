@@ -108,7 +108,8 @@ struct AddProjectSheet: View {
         // Adding a folder twice means going to it.
         let same = { (a: String, b: String) in (a as NSString).standardizingPath == (b as NSString).standardizingPath }
         if let known = app.sidebar.sections.map(\.workspace).first(where: { same($0.path, path) }) { return finish(known, isNew: false) }
-        finish(try await app.projects.open(path, title: trim(title)))
+        let host = app.connections.selected.isLocal ? nil : app.connections.selected.name
+        finish(try await app.projects.open(path, title: trim(title), host: host))
     }
 
     /// The project is there: go on to its first task.

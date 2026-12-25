@@ -77,6 +77,7 @@ struct HomeView: View {
             if chat.taskID == nil, chat.homeWorkspace != project?.id { chat.compose(in: project?.id) }
         }
         .onChange(of: "\(isConnected) \(options.providers.map(\.id))", initial: true) { if isConnected { health.ensure(options) } }
+        .onChange(of: health.checks, initial: true) { options.updateHealth(health.checks) }
     }
 
     // MARK: - Composer

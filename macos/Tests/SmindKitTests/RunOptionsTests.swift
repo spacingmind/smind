@@ -164,4 +164,27 @@ struct RunOptionsTests {
         options.open(chatID: 3, workspaceID: 5, basis: ran("b", "codex-native", "c"))
         #expect(options.config?.model == "c" && !options.switchesProvider, "the turn ran, so the move is done")
     }
+
+    @Test func unpickedDefaultSkipsUninstalledAgents() async throws {
+        let memory = Memory()
+        let (options, server) = try await options(memory: memory)
+        defer { server.cancel() }
+        // Starts on claude-native before health checks arrive.
+        #expect(options.config?.provider == "claude-native")
+
+        // When claude-native is not installed and codex-native is ready, switch to codex-native.
+        let missing = ProviderCheck(ok: false, detail: "executable file not found")
+        let ready = ProviderCheck(ok: true, detail: "")
+        options.updateHealth(["claude-native": missing, "codex-native": ready])
+        #expect(options.config?.provider == "codex-native")
+
+        // If the last-used agent is not installed, fall back to the first installed agent on a fresh chat.
+        memory.set(RunConfig(provider: "claude-native"), for: "lastRunConfig")
+        options.open(chatID: -5, workspaceID: 5, basis: .nothing)
+        #expect(options.config?.provider == "codex-native")
+
+        // If none is installed, keep the fallback provider rather than clearing config.
+        options.updateHealth(["claude-native": missing, "codex-native": missing])
+        #expect(options.config?.provider == "claude-native")
+    }
 }

@@ -60,4 +60,30 @@ struct GitTests {
         #expect(["https://github.com/o/r.git", "git@host:o/r", "o/r", "ssh://git@h:22/o/r/"].map(CloneSource.folderName) == ["r", "r", "r", "r"])
         #expect(CloneSource.folderName("https://github.com") == "")
     }
+
+    @Test func missingFolderErrorBecomesPlainSentence() {
+        let raw = #"workspace path "/tmp/nope": stat /tmp/nope: no such file or directory"#
+        #expect(ProjectAdder.openFolderError(raw) == "This folder does not exist on this Mac.")
+        #expect(ProjectAdder.openFolderError(raw, host: "build-box") == "This folder does not exist on build-box.")
+        #expect(ProjectAdder.openFolderError("path is not a directory") == "This path is a file, not a folder.")
+        #expect(ProjectAdder.openFolderError("permission denied") == nil)
+    }
+
+    @MainActor @Test func openFolderTranslatesMissingPathRPCError() async {
+        let transport = FakeTransport()
+        let rpc = RPCClient(transport: transport)
+        await rpc.start()
+        defer { Task { await rpc.close() } }
+        let adder = ProjectAdder()
+        adder.connected(rpc)
+        let pending = Task { try await adder.open("/tmp/nope") }
+        let req = await transport.next()
+        transport.push(#"{"id":"\#(req.id!)","error":{"message":"workspace path \"/tmp/nope\": stat /tmp/nope: no such file or directory"}}"#)
+        do {
+            _ = try await pending.value
+            Issue.record("expected FolderError")
+        } catch {
+            #expect(error.localizedDescription == "This folder does not exist on this Mac.")
+        }
+    }
 }

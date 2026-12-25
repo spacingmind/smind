@@ -704,7 +704,7 @@ private struct RecipeSheet: View {
             if let recipe { form(recipe) } else { list }
         }
         .task {
-            do { recipes = try await ProviderSettings(source.client).recipes() } catch { self.error = error.localizedDescription }
+            do { recipes = try await ProviderSettings(source.client).recipes() } catch { if !Task.isCancelled, !(error is CancellationError) { self.error = error.localizedDescription } }
         }
     }
 

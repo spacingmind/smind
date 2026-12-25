@@ -139,7 +139,7 @@ struct EfficiencyButton: View {
                 .font(.content(.callout))
                 .padding()
                 .task {
-                    do { found = try await app.chat.efficiency(of: run) } catch { self.error = error.localizedDescription }
+                    do { found = try await app.chat.efficiency(of: run) } catch { if !Task.isCancelled, !(error is CancellationError) { self.error = error.localizedDescription } }
                 }
             }
     }

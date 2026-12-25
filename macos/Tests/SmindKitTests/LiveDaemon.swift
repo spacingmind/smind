@@ -272,8 +272,11 @@ func makeProgram(_ url: URL, _ text: String) throws {
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
     process.arguments = ["-c", #"cat > "$0.new" && chmod 755 "$0.new" && mv "$0.new" "$0""#, url.path]
     process.standardInput = pipe
+    // Not `waitUntilExit`, for the reason that `LiveDaemon.run` gives.
+    let ended = DispatchSemaphore(value: 0)
+    process.terminationHandler = { _ in ended.signal() }
     try process.run()
     try pipe.fileHandleForWriting.write(contentsOf: Data(text.utf8))
     try pipe.fileHandleForWriting.close()
-    process.waitUntilExit()
+    ended.wait()
 }

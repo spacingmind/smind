@@ -71,4 +71,26 @@ struct UsageTests {
         usage.togglePin(windows[1], of: account)
         #expect(usage.pinned.isEmpty && usage.pins == [])
     }
+
+    @Test func planRowExplainsWhenThereAreNoNumbers() throws {
+        func decode(_ json: String) throws -> AccountUsage {
+            try JSONDecoder().decode(AccountUsage.self, from: Data(json.utf8))
+        }
+        let unchecked = try decode(#"{"accountId":1,"provider":"claude"}"#)
+        #expect(unchecked.problem == nil)
+        #expect(unchecked.emptyNote?.contains("Not checked yet") == true)
+
+        let checking = try decode(#"{"accountId":2,"provider":"claude","inFlight":true}"#)
+        #expect(checking.emptyNote?.contains("Checking") == true)
+
+        let blocked = try decode(#"{"accountId":3,"provider":"claude","refreshBlocked":"rejected"}"#)
+        #expect(blocked.emptyNote == "Sign in again first")
+
+        let emptyAvailable = try decode(#"{"accountId":4,"provider":"claude","report":{"status":"available"}}"#)
+        #expect(emptyAvailable.problem == nil)
+        #expect(emptyAvailable.emptyNote?.contains("No usage limits") == true)
+
+        let unknownProblem = try decode(#"{"accountId":5,"provider":"claude","report":{"status":"unavailable","problem":{"kind":"other"}}}"#)
+        #expect(unknownProblem.problem != nil)
+    }
 }

@@ -49,7 +49,15 @@ pids+=("$app")
 # The text on the screen, read from a picture of it: that is what a person would see.
 swiftc -o "$root/read-screen" scripts/read-screen.swift
 read_screen() {
-	screencapture -x build/smoke.png && "$root/read-screen" build/smoke.png
+	osascript -e "tell application \"System Events\" to set frontmost of first process whose unix id is $app to true" 2>/dev/null || true
+	local wid=""
+	wid="$("$root/read-screen" --window-id "$app" 2>/dev/null || true)"
+	if [ -n "$wid" ]; then
+		screencapture -x -o -l "$wid" build/smoke.png || screencapture -x build/smoke.png
+	else
+		screencapture -x build/smoke.png
+	fi
+	"$root/read-screen" build/smoke.png
 }
 
 ok=false
