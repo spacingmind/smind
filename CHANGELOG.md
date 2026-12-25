@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.29.6](https://github.com/spacingmind/smind/compare/v0.29.5...v0.29.6) (2026-12-25)
+
+
+### Features
+
+* **macos:** keep crash reports only after the user agrees ([#1750](https://github.com/spacingmind/smind/issues/1750)) ([42bac41](https://github.com/spacingmind/smind/commit/42bac4129482f342a4fb24a970a6e0f86900f422))
+* **macos:** native macOS client with sidebar, chat, tasks and terminal ([#1720](https://github.com/spacingmind/smind/issues/1720)) ([#1724](https://github.com/spacingmind/smind/issues/1724)) ([8596219](https://github.com/spacingmind/smind/commit/85962192894f003ba329f5839925453a194df8ab))
+* **macos:** shortcuts of more than one step, as in the web app ([#1749](https://github.com/spacingmind/smind/issues/1749)) ([1f26a43](https://github.com/spacingmind/smind/commit/1f26a43cc03e8fe114035f88478c77de93891d0a))
+
+
+### Bug Fixes
+
+* **macos:** a seen request stays on the Inbox badge until it is answered ([#1767](https://github.com/spacingmind/smind/issues/1767)) ([670cbaa](https://github.com/spacingmind/smind/commit/670cbaa3f8e8890b2ae09349f63148327d1262b0))
+* **macos:** faults found in the hands-on test of plugins, inbox and updates ([#1752](https://github.com/spacingmind/smind/issues/1752)) ([938cda7](https://github.com/spacingmind/smind/commit/938cda79471aebf111cc86ac207fcefbc01d60a6))
+* **macos:** faults found in the hands-on test of sidebar, chat and tasks ([#1751](https://github.com/spacingmind/smind/issues/1751)) ([b26f4c0](https://github.com/spacingmind/smind/commit/b26f4c05e559e414b48ce1c114297bf6cf7f2d5c))
+* **macos:** faults found in the QA pass ([#1761](https://github.com/spacingmind/smind/issues/1761), bugs 2-11) ([#1764](https://github.com/spacingmind/smind/issues/1764)) ([0b486a2](https://github.com/spacingmind/smind/commit/0b486a2433e339fd2f514cbea3b6e45966442b12))
+* **macos:** keep drafts, show unsent prompts and close the gaps of the connection ([#1758](https://github.com/spacingmind/smind/issues/1758)) ([a6a1a81](https://github.com/spacingmind/smind/commit/a6a1a81fec53fe295c5cedd2dbaeb6bddaa76e6a))
+* **macos:** minor findings of the review ([#1746](https://github.com/spacingmind/smind/issues/1746)) ([#1766](https://github.com/spacingmind/smind/issues/1766)) ([aba5504](https://github.com/spacingmind/smind/commit/aba55040a6b6ef74203968e021c0bd530deb70db))
+* **macos:** work area, money fields and terminal, with the window tests ([#1763](https://github.com/spacingmind/smind/issues/1763)) ([c734a97](https://github.com/spacingmind/smind/commit/c734a976e9ab173665b4a3a80ece4d9cd9fc6416))
+* plugin panel command names, and Add host with a password ([#1755](https://github.com/spacingmind/smind/issues/1755)) ([934d9fc](https://github.com/spacingmind/smind/commit/934d9fc03d29b73147d8f77693091d1a9d076c2e))
+* **relay:** hold the sender back for a slow attached peer instead of evicting ([#1732](https://github.com/spacingmind/smind/issues/1732)) ([#1757](https://github.com/spacingmind/smind/issues/1757)) ([48eba90](https://github.com/spacingmind/smind/commit/48eba900e683d4a5eb874a4adb0ad8e158d47f17))
+* **store:** compare run windows as instants, not as text ([#1762](https://github.com/spacingmind/smind/issues/1762)) ([d014a07](https://github.com/spacingmind/smind/commit/d014a071df6543966866b99d12839abb394a4e85))
+* **terminal:** end the session when the shell exits on macOS and Linux ([#1721](https://github.com/spacingmind/smind/issues/1721)) ([#1723](https://github.com/spacingmind/smind/issues/1723)) ([bf52268](https://github.com/spacingmind/smind/commit/bf52268efc3781ccd5c81ec942bf6698aafeaff7))
+* **web:** keep the fields a settings form does not show when it saves ([#1754](https://github.com/spacingmind/smind/issues/1754)) ([db9203e](https://github.com/spacingmind/smind/commit/db9203ea73771c6920c201d9647edfcec1411e6f))
+* **web:** one row per steer, and a fork keeps the settings of its turn ([#1748](https://github.com/spacingmind/smind/issues/1748)) ([a2f0a67](https://github.com/spacingmind/smind/commit/a2f0a6735f0c16633f51981be4c0b3e4e3dbe9ad))
+* **web:** show every inbox kind, and unknown kinds under Other ([#1753](https://github.com/spacingmind/smind/issues/1753)) ([9338e42](https://github.com/spacingmind/smind/commit/9338e42cb21445dad4b9a34d11e64ab6f10e46fc))
+* **wsapi:** send session notes on run.attach and task.prompt ([#1756](https://github.com/spacingmind/smind/issues/1756)) ([e091b31](https://github.com/spacingmind/smind/commit/e091b31072ba1f846694239b2bb9a7a13bfb6ec1))
+
 ## [0.29.5](https://github.com/spacingmind/smind/compare/v0.29.4...v0.29.5) (2026-12-22)
 
 
