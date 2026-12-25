@@ -72,6 +72,13 @@ relay-bridged data channel through the `Transport` interface in `internal/wsapi/
   refuses a file over the read cap with `too_large`. Each write has a 10 s deadline: a peer that stops reading is
   disconnected. Run and terminal attach queues are bounded (512 events / 1 MiB); on overflow the backlog is dropped and the
   consumer gets a `resync` event to refetch.
+- **One row per event** (#1722): `run.attach` / `task.prompt` (live frames, `runEventFrame`) and `run.logs`
+  (`toRunLogEvent`) send the same row for the same recorded event, so a note a run records mid-turn (a session that
+  could not be resumed, a failover, a browser grant) shows up live and not only after a reload. A session note is a
+  `chunk` whose text is its own blockquote paragraph on both wires; clients that print or concatenate chunks
+  (`smind task send`, `smind task wait`, the web and native timelines) show it inline. `done` is the one row a stream
+  never sends: it ends with the terminal result. `TestRunEventFrameMatchesRunLogEvent` fails when an event type is
+  handled by only one of the two.
 - **Delivery** is live-only on the wire (no payload replay), and a client can resume from the journal: see "Client resume"
   below, which replaces the ADR-0005 live-only rule for journaled topics. Each connection has a bounded queue (256); overflow drops the oldest event and emits a
   synthetic `event.dropped` so the client refetches. With the default `events.busFromJournal: false`, `seq` is per connection

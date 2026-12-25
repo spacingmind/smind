@@ -24,6 +24,19 @@ describe("appendTimelineEvent", () => {
     expect(items[2]).toMatchObject({ kind: "assistant", text: "back" });
   });
 
+  it("shows a session note streamed live the way run.logs shows it after a reload (#1722)", () => {
+    // run.attach and run.logs both send a session note as a chunk that is its own blockquote paragraph.
+    const events: RunLogEvent[] = [
+      { type: "chunk", text: "\n\n> glm does not support resuming a session\n\n" },
+      { type: "chunk", text: "Here is the answer." },
+    ];
+    const live = events.reduce<TimelineItem[]>((items, e) => appendTimelineEvent(items, e), []);
+
+    expect(live).toEqual(buildTimeline(events));
+    expect(live).toHaveLength(1);
+    expect(live[0]).toMatchObject({ kind: "assistant", text: "\n\n> glm does not support resuming a session\n\nHere is the answer." });
+  });
+
   it("keeps every untouched item's object identity when appending", () => {
     const before = buildTimeline([
       { type: "chunk", text: "one" },
