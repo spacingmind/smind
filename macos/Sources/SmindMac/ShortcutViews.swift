@@ -7,13 +7,18 @@ struct ShortcutList: View {
     @Environment(AppModel.self) private var app
     var isEditable = false
     @State private var query = ""
-    @State private var recorded: String?
+    @State private var recorded: Recording?
     @State private var problem: String?
     @State private var question: Question?
 
+    private struct Recording: Equatable {
+        var id: String
+        var mode: ShortcutCapture.Mode
+    }
+
     private struct Question: Identifiable {
         var id: String
-        var shortcut: Shortcut
+        var chord: Chord
         var other: String
     }
 
@@ -43,8 +48,8 @@ struct ShortcutList: View {
                 }
             }
         }
-        .alert("Use \(question?.shortcut.description ?? "") here?", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { asked in
-            Button("Use Here") { table.set(asked.shortcut, for: asked.id) }
+        .alert("Use \(question?.chord.description ?? "") here?", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { asked in
+            Button("Use Here") { table.set(asked.chord, for: asked.id) }
             Button("Cancel", role: .cancel) {}
         } message: { asked in
             Text("It starts “\(asked.other)” now, which then has no shortcut.")
@@ -62,11 +67,14 @@ struct ShortcutList: View {
                     Button("Reset", systemImage: "arrow.uturn.backward") { table.reset(action.id) }.labelStyle(.iconOnly).buttonStyle(.borderless)
                         .help("Back to \(action.standard?.description ?? "no shortcut")")
                 }
-                ShortcutRecorder(shortcut: table[action.id], isRecording: Binding(get: { recorded == action.id }, set: { recorded = $0 ? action.id : nil })) { new in
+                ShortcutRecorder(
+                    chord: table[action.id], table: table,
+                    mode: Binding(get: { recorded?.id == action.id ? recorded?.mode : nil }, set: { recorded = $0.map { Recording(id: action.id, mode: $0) } })
+                ) { new in
                     problem = new.flatMap(table.problem)
                     guard problem == nil else { return }
                     if let new, let other = table.others(with: new, than: action.id).first {
-                        question = Question(id: action.id, shortcut: new, other: other.title)
+                        question = Question(id: action.id, chord: new, other: other.title)
                     } else {
                         table.set(new, for: action.id)
                     }
@@ -79,29 +87,47 @@ struct ShortcutList: View {
     }
 }
 
-/// A button that takes the next keys pressed. Escape leaves things as they are, Delete takes the shortcut away.
+/// Buttons that take the next keys pressed.
 private struct ShortcutRecorder: View {
-    let shortcut: Shortcut?
-    @Binding var isRecording: Bool
-    let record: @MainActor (Shortcut?) -> Void
+    let chord: Chord?
+    let table: ShortcutTable
+    @Binding var mode: ShortcutCapture.Mode?
+    let record: @MainActor (Chord?) -> Void
+    @State private var capture: ShortcutCapture?
     @State private var monitor: Any?
 
     var body: some View {
-        Button(isRecording ? "Press keys" : shortcut?.description ?? "None") { isRecording.toggle() }
-            .frame(minWidth: 90, alignment: .trailing)
-            .onChange(of: isRecording) { if isRecording { listen() } else { stop() } }
-            .onDisappear(perform: stop)
+        HStack(spacing: 6) {
+            Button(capture?.prompt ?? chord?.description ?? "None") { mode = mode == nil ? .single : nil }
+                .frame(minWidth: 90, alignment: .trailing)
+            if mode == nil {
+                Button("Record Chord…", systemImage: "ellipsis.rectangle") { mode = .chord }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Record keys in a row, such as ⌘K then S")
+            }
+        }
+        .onChange(of: mode) { if let mode { listen(mode) } else { stop() } }
+        .onDisappear {
+            // A row that is not recording owns nothing: it must not end another row's recording.
+            guard monitor != nil else { return }
+            // Not left to onChange, which a view that is gone need not run: the monitor would go on taking every key.
+            stop()
+            mode = nil
+        }
     }
 
     /// Before the menus see the keys, which would start what they start now.
-    private func listen() {
+    private func listen(_ mode: ShortcutCapture.Mode) {
+        stop()
+        capture = ShortcutCapture(mode)
+        table.isRecording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            isRecording = false
-            let isBare = event.modifierFlags.isDisjoint(with: [.command, .control, .option])
-            if isBare, event.keyCode == 51 || event.keyCode == 117 {
-                record(nil)
-            } else if !isBare || event.keyCode != 53, let new = Shortcut(event) {
+            guard !event.isARepeat else { return nil }
+            switch capture?.take(event) {
+            case .finished(let new):
+                self.mode = nil
                 record(new)
+            case .cancelled: self.mode = nil
+            case .going, nil: break
             }
             return nil
         }
@@ -110,6 +136,8 @@ private struct ShortcutRecorder: View {
     private func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        capture = nil
+        table.isRecording = false
     }
 }
 

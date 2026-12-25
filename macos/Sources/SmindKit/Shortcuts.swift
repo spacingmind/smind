@@ -71,6 +71,46 @@ public struct Shortcut: Hashable, Sendable, Codable, CustomStringConvertible {
     }
 }
 
+/// One or more key presses in a row, as "cmd+k s": the spelling of the web app's chords, which any number of steps may make.
+public struct Chord: Hashable, Sendable, Codable, CustomStringConvertible {
+    public var steps: [Shortcut]
+
+    public init(_ steps: [Shortcut]) {
+        precondition(!steps.isEmpty, "a chord has a step")
+        self.steps = steps
+    }
+
+    public init(_ step: Shortcut) { self.init([step]) }
+
+    public init?(text: String) {
+        let parts = text.split(separator: " ", omittingEmptySubsequences: false).map { Shortcut(text: String($0)) }
+        guard !parts.isEmpty, !parts.contains(nil) else { return nil }
+        self.init(parts.compactMap { $0 })
+    }
+
+    public var text: String { steps.map(\.text).joined(separator: " ") }
+    public var isSingle: Bool { steps.count == 1 }
+
+    /// As the web app draws it: "⌘K then S".
+    public var description: String { steps.map(\.description).joined(separator: " then ") }
+
+    public init(from decoder: any Decoder) throws {
+        let box = try decoder.singleValueContainer()
+        guard let found = Chord(text: try box.decode(String.self)) else {
+            throw DecodingError.dataCorruptedError(in: box, debugDescription: "not a shortcut")
+        }
+        self = found
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var box = encoder.singleValueContainer()
+        try box.encode(text)
+    }
+
+    /// Why this cannot start an action, if it cannot. Only the first step must stay clear of typing: what comes after it is not typed.
+    public var problem: String? { steps[0].problem }
+}
+
 /// Which keys start which action: the app's choice, unless the user made another.
 @MainActor
 @Observable
@@ -79,9 +119,9 @@ public final class ShortcutTable {
         public var id: String
         public var title: String
         public var section: String
-        public var standard: Shortcut?
+        public var standard: Chord?
 
-        public init(id: String, title: String, section: String, standard: Shortcut?) {
+        public init(id: String, title: String, section: String, standard: Chord?) {
             (self.id, self.title, self.section, self.standard) = (id, title, section, standard)
         }
     }
@@ -90,7 +130,7 @@ public final class ShortcutTable {
     /// Keys of menu items that stay as they are, with the items' names.
     public let fixed: [Shortcut: String]
     /// Nil inside for an action whose keys the user took away.
-    private var chosen: [String: Shortcut?]
+    private var chosen: [String: Chord?]
     @ObservationIgnored private let write: (Data) -> Void
 
     public init(_ actions: [Action], fixed: [Shortcut: String] = [:], read: () -> Data? = { nil }, write: @escaping (Data) -> Void = { _ in }) {
@@ -100,11 +140,11 @@ public final class ShortcutTable {
         let saved = read().flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
         // An unreadable entry falls back to the standard.
         chosen = saved.reduce(into: [:]) { result, entry in
-            if entry.value.isEmpty { result[entry.key] = .some(nil) } else if let shortcut = Shortcut(text: entry.value) { result[entry.key] = shortcut }
+            if entry.value.isEmpty { result[entry.key] = .some(nil) } else if let chord = Chord(text: entry.value) { result[entry.key] = chord }
         }
     }
 
-    public subscript(_ id: String) -> Shortcut? {
+    public subscript(_ id: String) -> Chord? {
         if let mine = chosen[id] { return mine }
         return actions.first { $0.id == id }?.standard
     }
@@ -113,18 +153,25 @@ public final class ShortcutTable {
     public var hasChanges: Bool { !chosen.isEmpty }
 
     /// Other actions that these keys start.
-    public func others(with shortcut: Shortcut, than id: String) -> [Action] { actions.filter { $0.id != id && self[$0.id] == shortcut } }
+    /// Only the same keys in full count, as in the web app: a chord that begins as another one ends does not take it away, it comes first.
+    public func others(with chord: Chord, than id: String) -> [Action] { actions.filter { $0.id != id && self[$0.id] == chord } }
 
     /// Why no action may have these keys, if so.
-    public func problem(_ shortcut: Shortcut) -> String? {
-        shortcut.problem ?? fixed[shortcut].map { "\(shortcut) is “\($0)”, which stays as it is." }
+    public func problem(_ chord: Chord) -> String? {
+        chord.problem ?? fixed[chord.steps[0]].map { "\(chord.steps[0]) is “\($0)”, which stays as it is." }
     }
 
+    /// What the keyboard may start: every action that has keys.
+    public var bound: [ChordTracker.Binding] { actions.compactMap { action in self[action.id].map { .init(id: action.id, chord: $0) } } }
+
+    /// Whether keys are being recorded, when none may start anything.
+    @ObservationIgnored public var isRecording = false
+
     /// Takes the keys away from any other action. Nil leaves the action without any.
-    public func set(_ shortcut: Shortcut?, for id: String) {
-        if let shortcut { for other in others(with: shortcut, than: id) { chosen[other.id] = .some(nil) } }
-        chosen[id] = .some(shortcut)
-        if shortcut == actions.first(where: { $0.id == id })?.standard { chosen[id] = nil }
+    public func set(_ chord: Chord?, for id: String) {
+        if let chord { for other in others(with: chord, than: id) { chosen[other.id] = .some(nil) } }
+        chosen[id] = .some(chord)
+        if chord == actions.first(where: { $0.id == id })?.standard { chosen[id] = nil }
         save()
     }
 
@@ -138,6 +185,78 @@ public final class ShortcutTable {
 
     private func save() {
         if let data = try? JSONEncoder().encode(chosen.mapValues { $0?.text ?? "" }) { write(data) }
+    }
+}
+
+/// Follows the keys pressed against the chords, as the web app does: the first steps of a chord are taken, the last starts the action,
+/// a wrong key or a pause of `timeout` lets go. A chord whose first step is also a one-step binding comes first.
+public struct ChordTracker: Sendable {
+    /// How long a chord waits for its next step: `CHORD_TIMEOUT_MS` of the web app, in web/packages/ui/src/keyboard/shortcuts.ts.
+    public static let timeout = Duration.milliseconds(1500)
+
+    public struct Binding: Equatable, Sendable {
+        public var id: String
+        public var chord: Chord
+        public init(id: String, chord: Chord) { (self.id, self.chord) = (id, chord) }
+    }
+
+    public enum Outcome: Equatable, Sendable {
+        /// Not part of any chord.
+        case none
+        /// Taken as a step that is not the last: nothing else may see the key.
+        case pending
+        /// A key that did not go on with the chord that waited: the chord is let go of, and the key is taken with it, so that
+        /// nothing else starts from it.
+        case cancelled
+        /// The last step of this action's chord, or its only one.
+        case fired(id: String, steps: Int)
+    }
+
+    private var candidates: [String] = []
+    private var step = 0
+    private var lastStep = ContinuousClock.Instant.now
+
+    public init() {}
+
+    public var isPending: Bool { step > 0 }
+
+    public mutating func reset() { (candidates, step) = ([], 0) }
+
+    /// `now` is the clock's, passed in to be set by a test.
+    public mutating func press(_ key: Shortcut, isRepeat: Bool = false, at now: ContinuousClock.Instant, in bindings: [Binding]) -> Outcome {
+        if step > 0, now - lastStep >= Self.timeout { reset() }
+        // A key held down is the step that was just taken, not another one. Holding it does not keep the chord waiting past its pause.
+        if isRepeat { return step > 0 ? .pending : .none }
+        if step == 0 { return begin(key, now, bindings) }
+        var next: [String] = []
+        for id in candidates {
+            guard let chord = bindings.first(where: { $0.id == id })?.chord, chord.steps.indices.contains(step), chord.steps[step] == key else { continue }
+            if step + 1 == chord.steps.count {
+                reset()
+                return .fired(id: id, steps: chord.steps.count)
+            }
+            next.append(id)
+        }
+        // A wrong key lets go, and is not the start of another chord.
+        guard !next.isEmpty else {
+            reset()
+            return .cancelled
+        }
+        (candidates, step, lastStep) = (next, step + 1, now)
+        return .pending
+    }
+
+    private mutating func begin(_ key: Shortcut, _ now: ContinuousClock.Instant, _ bindings: [Binding]) -> Outcome {
+        var longer: [String] = []
+        var single: Binding?
+        for binding in bindings where binding.chord.steps[0] == key {
+            if binding.chord.steps.count > 1 { longer.append(binding.id) } else if single == nil { single = binding }
+        }
+        if !longer.isEmpty {
+            (candidates, step, lastStep) = (longer, 1, now)
+            return .pending
+        }
+        return single.map { .fired(id: $0.id, steps: 1) } ?? .none
     }
 }
 

@@ -138,6 +138,11 @@ extension Shortcut {
     }
 }
 
+extension Chord {
+    /// What a menu item can take: one step. A chord of more is followed by `ChordDispatcher`.
+    var keyboard: KeyboardShortcut? { isSingle ? steps[0].keyboard : nil }
+}
+
 /// A menu item for an action, with the user's keys. It acts on the window in front.
 struct ActionItem: View {
     let hub: Hub

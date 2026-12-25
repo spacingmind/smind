@@ -64,6 +64,13 @@ On a Mac this builds the app as well, and also tests its views in a real window.
 against a real daemon or relay are skipped. The `macos-native` workflow runs all of them on macOS, builds the app for Apple
 silicon and Intel, and opens it.
 
+## Shortcuts
+
+Keys work as in the web app: an action has one key press or a chord of any number, such as ⌘K then S. A chord waits 1.5 seconds
+for each next step, and a wrong key lets go of it. Only the same keys in full are a conflict; a chord that begins with the keys of
+a one-step shortcut comes first. In Settings, "Record Chord…" takes each press as a step and Return saves them.
+Menus show the keys of one-step shortcuts only.
+
 ## Release it
 
 Releases do not ship this app yet. What the release workflow would do, on a macOS runner:
@@ -86,7 +93,7 @@ goes nowhere.
 ## Not there
 
 - Releases do not carry the app, and it is not signed by an Apple developer account (see above).
-- Shortcuts of two steps. Saved connections of the Tauri app are not imported.
+- Saved connections of the Tauri app are not imported.
 - The web inspector and page reload, which exist only because the Tauri app shows a web page.
 - Paced streaming text and a dictated prompt are ideas so far (#1729, #1731).
 
