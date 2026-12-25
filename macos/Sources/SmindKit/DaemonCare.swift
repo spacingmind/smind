@@ -114,13 +114,20 @@ public final class DaemonCare: DaemonModel {
     }
 
     /// One job of a kind at a time. An answer of a daemon that this app has left is dropped.
+    /// Runs in its own task so cancelling a view's `.task` does not abort the RPC or leave the page empty.
     private func run(_ job: Job, _ work: @escaping @MainActor (RPCClient) async throws -> Void) async {
         guard let client, busy.insert(job).inserted else { return }
         errors[job] = nil
-        do { try await work(client) } catch {
-            if client === self.client { errors[job] = (error as? RPCError)?.code == "forbidden" ? "Only the daemon's own machine can do this." : error.localizedDescription }
+        let task = Task { @MainActor in
+            do { try await work(client) } catch is CancellationError {
+            } catch {
+                if client === self.client, !Task.isCancelled {
+                    errors[job] = (error as? RPCError)?.code == "forbidden" ? "Only the daemon's own machine can do this." : error.localizedDescription
+                }
+            }
+            if client === self.client { busy.remove(job) }
         }
-        if client === self.client { busy.remove(job) }
+        await task.value
     }
 
     private func read(_ client: RPCClient) async throws {

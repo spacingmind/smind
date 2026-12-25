@@ -37,6 +37,41 @@ struct DaemonCareTests {
         #expect(PhonePush(deviceId: "a", sent: false, error: "seal_failed").text.contains("encrypted"))
         #expect(PhonePush(deviceId: "a", sent: false, error: "MessageTooBig").text.contains("MessageTooBig"))
     }
+
+    @MainActor @Test func scratchReadSurvivesCancelledViewTask() async {
+        let transport = FakeTransport()
+        let rpc = RPCClient(transport: transport)
+        await rpc.start()
+        defer { Task { await rpc.close() } }
+        let care = DaemonCare()
+        care.connected(rpc)
+
+        // Drain the daemon.info call triggered by connected(_:).
+        let first = Task { await care.readScratch() }
+        var scratchRequest: FakeTransport.Sent?
+        while scratchRequest == nil {
+            let sent = await transport.next()
+            if sent.method == "scratch.usage" {
+                scratchRequest = sent
+            } else if let id = sent.id {
+                transport.push("{\"id\":\"\(id)\",\"result\":{\"version\":\"0.29.5\"}}")
+            }
+        }
+
+        // Cancel the view's task and immediately start a second read (as SwiftUI's .task(id:) does).
+        first.cancel()
+        let second = Task { await care.readScratch() }
+        await second.value
+
+        // Reply to the in-flight scratch.usage request; it must finish cleanly without setting an error.
+        let id = scratchRequest!.id!
+        transport.push("{\"id\":\"\(id)\",\"result\":{\"totalBytes\":4096,\"totalFiles\":2,\"dirs\":1,\"reclaimableDirs\":1,\"reclaimableBytes\":4096}}")
+        await first.value
+
+        #expect(care.scratch?.totalBytes == 4096)
+        #expect(care.errors[.scratch] == nil)
+        #expect(!care.busy.contains(.scratch))
+    }
 }
 
 @MainActor
