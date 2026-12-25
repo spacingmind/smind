@@ -207,6 +207,8 @@ public struct QueueItem: Decodable, Identifiable, Equatable, Sendable {
     /// "auto" when the daemon gave up on it, rather than the user.
     public var cancelKind: String?
     public var notBefore: Date?
+    /// When it last changed: for a cancelled item, when it was cancelled.
+    public var updatedAt: Date?
     public var heldFor: Ignored?
     public var waitingFor: WaitingFor?
     public var attachments: [Attachment]?
@@ -215,7 +217,7 @@ public struct QueueItem: Decodable, Identifiable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id = "ID", prompt = "Prompt", status = "Status", source = "Source", priority = "Priority"
-        case cancelReason = "CancelReason", cancelKind = "CancelKind", notBefore = "NotBefore", heldFor, waitingFor, attachments
+        case cancelReason = "CancelReason", cancelKind = "CancelKind", notBefore = "NotBefore", updatedAt = "UpdatedAt", heldFor, waitingFor, attachments
     }
 
     /// The daemon's own summary of news from child tasks, not something the user wrote.

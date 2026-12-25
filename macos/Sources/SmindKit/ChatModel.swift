@@ -79,7 +79,78 @@ public final class Drafts {
         var config: RunConfig?
     }
 
-    public init() {}
+    /// The unsent texts belong to the daemon they were loaded for and are written out after a short pause.
+    @ObservationIgnored private var loadedDaemon: String?
+    @ObservationIgnored private var isDirty = false
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private let saveDelay: Duration
+    @ObservationIgnored private let memory: Memory
+    private static let textsKey = "draftTexts"
+
+    public init(memory: Memory = Memory(), saveDelay: Duration = .milliseconds(500)) {
+        self.memory = memory
+        self.saveDelay = saveDelay
+        sync()
+    }
+
+    /// Loads the stored texts for the currently selected daemon.
+    private func load() {
+        let stored: [String: String] = memory.value(Self.textsKey) ?? [:]
+        for (name, text) in stored {
+            if let key = ChatModel.DraftKey(stored: name), texts[key] == nil { texts[key] = text }
+        }
+        loadedDaemon = memory.daemon
+        isDirty = false
+    }
+
+    /// Writes the texts of the daemon they were loaded for, then reads those of the daemon now selected.
+    /// Does nothing while the daemon is the same.
+    func sync() {
+        guard loadedDaemon != memory.daemon else { return }
+        flush()
+        clear()
+        load()
+    }
+
+    /// Leaves the current daemon: saves its drafts, drops in-memory attachments/references, and loads the new daemon's drafts once.
+    func forgetDaemon() {
+        flush()
+        if loadedDaemon != memory.daemon {
+            clear()
+            load()
+        } else {
+            (files, mentions, references) = (files.filter { $0.key == .home }, [:], [:])
+            openings = [:]
+        }
+    }
+
+    func textChanged() {
+        isDirty = true
+        guard saving == nil else { return }
+        saving = Task { [weak self, saveDelay] in
+            try? await Task.sleep(for: saveDelay)
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
+    }
+
+    /// Called on quit, when a chat is left and when the daemon changes: no text waits for the pause.
+    public func flush() {
+        saving?.cancel()
+        saving = nil
+        guard isDirty, let loadedDaemon else { return }
+        isDirty = false
+        let stored = Dictionary(texts.map { ($0.key.stored, $0.value) }) { _, last in last }
+        memory.set(stored, for: Self.textsKey, daemon: loadedDaemon)
+    }
+
+    /// Drops every unsent piece of a chat or task that is gone.
+    func drop(_ key: ChatModel.DraftKey) {
+        files[key] = nil
+        mentions[key] = nil
+        references[key] = nil
+        if texts.removeValue(forKey: key) != nil { textChanged() }
+    }
 
     /// Only the text of a task that does not exist yet belongs to no daemon.
     func clear() {
@@ -125,7 +196,7 @@ public final class ChatModel {
         var serial: Int
     }
     public private(set) var error: String?
-    public private(set) var isSending = false
+    public internal(set) var isSending = false
 
     /// What the composer writes to. Each chat keeps its own unsent text, so it never ends up in front of another agent.
     public enum DraftKey: Hashable, Sendable {
@@ -134,8 +205,27 @@ public final class ChatModel {
         case task(Int64)
         /// The first message of a task that the user describes on the home page.
         case home
+
+        var stored: String {
+            switch self {
+            case .chat(let id): "chat:\(id)"
+            case .task(let id): "task:\(id)"
+            case .home: "home"
+            }
+        }
+
+        init?(stored: String) {
+            let parts = stored.split(separator: ":")
+            switch (parts.first, parts.dropFirst().first.flatMap { Int64($0) }) {
+            case ("chat", let id?): self = .chat(id)
+            case ("task", let id?): self = .task(id)
+            case ("home", nil): self = .home
+            default: return nil
+            }
+        }
     }
     /// Shared by the app's windows, so that a task that moves to another one brings what was typed.
+    private let memory: Memory
     private let drafts: Drafts
     public let completer = Completer()
     /// Nil when the daemon takes no attachments.
@@ -158,8 +248,10 @@ public final class ChatModel {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var streams: [String: Task<Void, Never>] = [:]
 
-    public init(memory: Memory = Memory(), drafts: Drafts = Drafts()) {
-        self.drafts = drafts
+    public init(memory: Memory = Memory(), drafts: Drafts? = nil) {
+        self.memory = memory
+        self.drafts = drafts ?? Drafts(memory: memory)
+        self.drafts.sync()
         options = RunOptions(memory: memory)
     }
 
@@ -175,7 +267,9 @@ public final class ChatModel {
     /// Takes the key rather than using the open chat: a field may write its last characters after the chat changed.
     public func setDraft(_ text: String, for key: DraftKey?) {
         guard let key else { return }
+        guard drafts.texts[key] != (text.isEmpty ? nil : text) else { return }
         drafts.texts[key] = text.isEmpty ? nil : text
+        drafts.textChanged()
     }
 
     /// Puts text from elsewhere in the app into the open chat's draft, below what is there.
@@ -343,7 +437,9 @@ public final class ChatModel {
 
     /// Forgets what is tied to ids of the daemon this app leaves for another one.
     public func forgetDaemon() {
-        drafts.clear()
+        drafts.forgetDaemon()
+        completer.disconnected()
+        attachmentLimits = nil
         homeWorkspace = nil
         options.forgetDaemon()
     }
@@ -352,6 +448,7 @@ public final class ChatModel {
 
     public func open(taskID: Int64?) {
         guard taskID != self.taskID else { return }
+        drafts.flush()
         self.taskID = taskID
         homeWorkspace = nil
         completer.open(taskID: taskID)
@@ -365,6 +462,7 @@ public final class ChatModel {
 
     public func open(chatID: Int64) {
         guard chatID != self.chatID else { return }
+        drafts.flush()
         self.chatID = chatID
         options.open(chatID: chatID, workspaceID: workspaceID, basis: nil)
         resetRuns()
@@ -380,6 +478,7 @@ public final class ChatModel {
         Task { [weak self] in
             struct Info: Decodable, Sendable { var attachments: AttachmentLimits? }
             guard let info: Info = try? await client.call("daemon.info", NoParams()) else { return }
+            guard self?.client === client else { return }
             self?.attachmentLimits = info.attachments
         }
     }
@@ -518,12 +617,19 @@ public final class ChatModel {
     /// Puts a queued prompt back into the composer, after anything already there.
     public func edit(_ item: QueueItem) async {
         let key = draftKey
-        guard await cancel(item) else { return }
+        if item.status == "cancelled" { dismiss(item) } else if !(await cancel(item)) { return }
         let old = draft(key)
         setDraft(old.isEmpty ? item.prompt : old + "\n" + item.prompt, for: key)
     }
 
-    public func dismiss(_ item: QueueItem) { unsent.removeAll { $0.id == item.id } }
+    private var dismissedKey: String { "dismissedQueue:\(chatID ?? 0)" }
+
+    public func dismiss(_ item: QueueItem) {
+        var ids: Set<Int64> = memory.value(dismissedKey) ?? []
+        ids.insert(item.id)
+        memory.set(ids, for: dismissedKey)
+        unsent.removeAll { $0.id == item.id }
+    }
 
     public func stop(_ run: RunEntry) async {
         struct Params: Encodable, Sendable { var runId: String }
@@ -681,8 +787,17 @@ public final class ChatModel {
         case "chat.queueUpdated":
             guard let p = try? n.decode(QueuePayload.self), p.chatId == chatID else { return }
             show(queue: p.items ?? [])
+        case "task.deleted":
+            struct Deleted: Decodable, Sendable { var id: Int64 }
+            guard let p = try? n.decode(Deleted.self) else { return }
+            drafts.drop(.task(p.id))
+            if p.id == taskID {
+                for chat in chats { drafts.drop(.chat(chat.id)) }
+            }
         case "chat.created", "chat.updated", "chat.archived":
-            guard let p = try? n.decode(ChatPayload.self), p.chat.taskID == taskID else { return }
+            guard let p = try? n.decode(ChatPayload.self) else { return }
+            if p.chat.archivedAt != nil { drafts.drop(.chat(p.chat.id)) }
+            guard p.chat.taskID == taskID else { return }
             if p.chat.archivedAt != nil {
                 chats.removeAll { $0.id == p.chat.id }
                 onChats(p.chat.taskID, Set(chats.map(\.id)))
@@ -807,10 +922,23 @@ public final class ChatModel {
         }
     }
 
+    /// How old an auto-cancelled prompt may be and still be offered back, and how many are shown at once.
+    static let unsentMaxAge: TimeInterval = 7 * 24 * 60 * 60
+    static let unsentLimit = 3
+
     /// The daemon sends every item the chat ever queued.
     private func show(queue items: [QueueItem]) {
-        let known = Set(queued.map(\.id))
-        unsent += items.filter { $0.status == "cancelled" && $0.cancelKind == "auto" && known.contains($0.id) }
+        let dismissed: Set<Int64> = memory.value(dismissedKey) ?? []
+        let cutoff = Date().addingTimeInterval(-Self.unsentMaxAge)
+        unsent = Array(
+            items
+                .filter { item in
+                    item.status == "cancelled" && item.cancelKind == "auto" && !dismissed.contains(item.id)
+                        && item.updatedAt.map { $0 >= cutoff } ?? true
+                }
+                .sorted { ($0.updatedAt ?? .distantPast, $0.id) > ($1.updatedAt ?? .distantPast, $1.id) }
+                .prefix(Self.unsentLimit)
+        )
         queued = items.filter { $0.status == "queued" }.sorted { ($1.priority ?? 0, $0.id) < ($0.priority ?? 0, $1.id) }
     }
 

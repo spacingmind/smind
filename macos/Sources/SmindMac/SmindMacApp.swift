@@ -46,7 +46,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        hub?.mayQuit() == false ? .terminateCancel : .terminateNow
+        if hub?.mayQuit() == false { return .terminateCancel }
+        hub?.drafts.flush()
+        return .terminateNow
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
