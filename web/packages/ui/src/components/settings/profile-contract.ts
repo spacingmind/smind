@@ -52,7 +52,11 @@ function parseSkills(skills: string): string[] {
     .filter(Boolean);
 }
 
-/** The wire params for the contract slice. profile.update is a full replace, so every field is always sent. */
+/**
+ * The wire params for the contract slice. profile.update replaces these fields, so every one is always sent. The
+ * fallback profile is kept for "none" and "wait" too: the daemon stores it as a suggestion there, and the form only
+ * shows the picker for "fallback", so dropping it would erase a value the person never saw.
+ */
 export function contractParams(c: ProfileContractState) {
   const skills = parseSkills(c.skills);
   // A legacy profile (no contract at all) keeps childPolicy "" so the daemon leaves it legacy.
@@ -64,6 +68,6 @@ export function contractParams(c: ProfileContractState) {
     childPolicy: legacy ? "" : c.childPolicy,
     childProfileIds: c.childPolicy === "profiles" ? c.childProfileIds : [],
     onRateLimit: c.onRateLimit,
-    fallbackProfileId: c.onRateLimit === "fallback" ? c.fallbackProfileId : null,
+    fallbackProfileId: c.fallbackProfileId,
   };
 }

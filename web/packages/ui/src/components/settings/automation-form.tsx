@@ -11,7 +11,7 @@ import { useAutomationActions } from "@/hooks/use-automations";
 import { useProfileList } from "@/hooks/use-profiles";
 import { useWorkspaceTree } from "@/hooks/use-workspace-tree";
 import { formatLocal, formatUtc } from "@/lib/automation-format";
-import type { AutomationDef, AutomationSignalKind, AutomationView } from "@/lib/automation-types";
+import type { AutomationDef, AutomationRails, AutomationSignalKind, AutomationSignalSpec, AutomationTemplate, AutomationView } from "@/lib/automation-types";
 import { nextCronRuns } from "@/lib/cron-next";
 
 /** The scalar signal fields a template may reference (internal/automation scalarFields). Signal text is data, never instructions. */
@@ -104,32 +104,70 @@ function num(raw: string): number {
   return raw.trim() === "" || Number.isNaN(n) ? 0 : n;
 }
 
+/** The signal kinds this form can build; any other kind (smind.event, github.pr) is shown as it is and kept. */
+function formEditsSignal(kind: AutomationSignalKind): boolean {
+  return kind === "cron" || kind === "github.workflow_run";
+}
+
+/** A workflow-backed automation or a github.pr follow-up names no seat of its own: profile and model are unused. */
+function usesSeat(editing: AutomationView | null): boolean {
+  if (!editing) return true;
+  return (editing.template.workflowId ?? 0) === 0 && editing.signal.kind !== "github.pr";
+}
+
+/**
+ * The signal to save. Editing starts from the stored one so a field this form does not show stays; a kind the form
+ * cannot edit is returned untouched; switching between the two kinds it can edit starts a fresh signal.
+ */
+function toSignal(f: FormState, editing: AutomationView | null): AutomationSignalSpec {
+  const stored = editing?.signal;
+  if (stored && !formEditsSignal(stored.kind)) return stored;
+  const base = stored && stored.kind === f.kind ? stored : {};
+  return f.kind === "cron"
+    ? { ...base, kind: "cron", cron: f.cron.trim() }
+    : { ...base, kind: "github.workflow_run", workflow: f.workflow.trim(), branch: f.branch.trim(), conclusions: f.conclusions };
+}
+
+/**
+ * The definition to save. automation.update replaces the whole definition, so an edit starts from the stored one and
+ * overwrites only what the form shows: autoAccept, baseRef, workflowId, pollMinutes, the target chat and a signal
+ * of another kind all stay.
+ */
 function toDef(f: FormState, editing: AutomationView | null): AutomationDef {
+  const template: AutomationTemplate = {
+    ...editing?.template,
+    profileId: f.profileId === "" ? (editing?.template.profileId ?? 0) : Number(f.profileId),
+    model: f.model.trim(),
+    // A stored empty mode shows as "default"; saving it unchanged keeps it empty.
+    mode: editing && !editing.template.mode && f.mode === "default" ? "" : f.mode,
+    titleTemplate: f.titleTemplate.trim(),
+    promptTemplate: f.promptTemplate,
+    budgetUsd: num(f.budgetUsd),
+    maxRunMinutes: num(f.maxRunMinutes),
+  };
+  if (f.worktree === "profile") delete template.worktree;
+  else template.worktree = f.worktree;
+
+  const rails: AutomationRails = {
+    ...editing?.rails,
+    maxRunsPerHour: num(f.maxRunsPerHour),
+    pauseAfterFailures: num(f.pauseAfterFailures),
+    memoryEnabled: f.memoryEnabled,
+    memoryMaxBytes: editing?.rails.memoryMaxBytes ?? 0,
+  };
+  if (f.dedupe.trim() === "") delete rails.dedupeWindowMinutes;
+  else rails.dedupeWindowMinutes = num(f.dedupe);
+  // An automation saved before the switch existed has none, which reads as off: keep it absent unless it is turned on.
+  if (editing && editing.rails.archiveWhenDone === undefined && !f.archiveWhenDone) delete rails.archiveWhenDone;
+  else rails.archiveWhenDone = f.archiveWhenDone;
+
   return {
     name: f.name.trim(),
     workspaceId: Number(f.workspaceId),
-    signal:
-      f.kind === "cron"
-        ? { kind: "cron", cron: f.cron.trim() }
-        : { kind: "github.workflow_run", workflow: f.workflow.trim(), branch: f.branch.trim(), conclusions: f.conclusions },
-    template: {
-      profileId: Number(f.profileId),
-      model: f.model.trim(),
-      mode: f.mode,
-      titleTemplate: f.titleTemplate.trim(),
-      promptTemplate: f.promptTemplate,
-      budgetUsd: num(f.budgetUsd),
-      maxRunMinutes: num(f.maxRunMinutes),
-      ...(f.worktree === "profile" ? {} : { worktree: f.worktree }),
-    },
-    rails: {
-      maxRunsPerHour: num(f.maxRunsPerHour),
-      ...(f.dedupe.trim() === "" ? {} : { dedupeWindowMinutes: num(f.dedupe) }),
-      pauseAfterFailures: num(f.pauseAfterFailures),
-      memoryEnabled: f.memoryEnabled,
-      memoryMaxBytes: editing?.rails.memoryMaxBytes ?? 0,
-      archiveWhenDone: f.archiveWhenDone,
-    },
+    signal: toSignal(f, editing),
+    template,
+    rails,
+    ...(editing?.target ? { target: editing.target } : {}),
   };
 }
 
@@ -209,12 +247,12 @@ function AutomationForm({
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   const cronOk = form.kind !== "cron" || (form.cron.trim() !== "" && (() => { const r = nextCronRuns(form.cron, 1); return r.ok && r.runs.length > 0; })());
-  const signalOk = form.kind === "cron" ? cronOk : form.workflow.trim() !== "" && form.branch.trim() !== "";
+  const signalOk = !formEditsSignal(form.kind) || (form.kind === "cron" ? cronOk : form.workflow.trim() !== "" && form.branch.trim() !== "");
+  const seat = usesSeat(editing);
   const valid =
     form.name.trim() !== "" &&
     form.workspaceId !== "" &&
-    form.profileId !== "" &&
-    form.model.trim() !== "" &&
+    (!seat || (form.profileId !== "" && form.model.trim() !== "")) &&
     signalOk &&
     form.titleTemplate.trim() !== "" &&
     form.promptTemplate.trim() !== "";
@@ -263,23 +301,27 @@ function AutomationForm({
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Agent profile" htmlFor="automation-profile">
-          <Select value={form.profileId} onValueChange={(v) => set("profileId", v)}>
-            <SelectTrigger id="automation-profile" data-testid="automation-profile" className="w-full">
-              <SelectValue placeholder="Choose a profile…" />
-            </SelectTrigger>
-            <SelectContent>
-              {profiles.map((p) => (
-                <SelectItem key={p.ID} value={String(p.ID)}>
-                  {p.Name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field label="Model" htmlFor="automation-model" hint="An explicit model id; there is no provider default.">
-          <Input id="automation-model" data-testid="automation-model" value={form.model} autoComplete="off" spellCheck={false} onChange={(e) => set("model", e.target.value)} />
-        </Field>
+        {seat && (
+          <>
+            <Field label="Agent profile" htmlFor="automation-profile">
+              <Select value={form.profileId} onValueChange={(v) => set("profileId", v)}>
+                <SelectTrigger id="automation-profile" data-testid="automation-profile" className="w-full">
+                  <SelectValue placeholder="Choose a profile…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {profiles.map((p) => (
+                    <SelectItem key={p.ID} value={String(p.ID)}>
+                      {p.Name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Model" htmlFor="automation-model" hint="An explicit model id; there is no provider default.">
+              <Input id="automation-model" data-testid="automation-model" value={form.model} autoComplete="off" spellCheck={false} onChange={(e) => set("model", e.target.value)} />
+            </Field>
+          </>
+        )}
         <Field label="Mode" htmlFor="automation-mode" hint="Runs are unattended: full-access and autoAccept need an opt-in in config.yaml.">
           <Select value={form.mode} onValueChange={(v) => set("mode", v)}>
             <SelectTrigger id="automation-mode" data-testid="automation-mode" className="w-full">
@@ -296,46 +338,67 @@ function AutomationForm({
         </Field>
       </div>
 
+      {!seat && (
+        <p className="text-ui-sm text-foreground-subtlest" data-testid="automation-seat-note">
+          {editing?.signal.kind === "github.pr"
+            ? "This follow-up queues its prompt on the target chat, so it has no profile or model of its own."
+            : `This automation starts workflow #${editing?.template.workflowId}; its steps carry their own profiles, so it has no profile or model of its own.`}
+        </p>
+      )}
+
       <GroupTitle>Signal</GroupTitle>
-      <div role="radiogroup" aria-label="Signal" className="flex flex-wrap gap-x-4 gap-y-1">
-        {(
-          [
-            ["cron", "Schedule"],
-            ["github.workflow_run", "GitHub workflow failed"],
-          ] as const
-        ).map(([kind, label]) => (
-          <label key={kind} className="flex items-center gap-2 text-ui-base text-foreground">
-            <input type="radio" name="automation-signal-kind" data-testid={`automation-kind-${kind}`} checked={form.kind === kind} onChange={() => set("kind", kind)} />
-            {label}
-          </label>
-        ))}
-      </div>
-      {form.kind === "cron" ? (
-        <Field label="Cron (UTC)" htmlFor="automation-cron">
-          <Input id="automation-cron" data-testid="automation-cron" className="font-mono" placeholder="0 3 * * *" value={form.cron} autoComplete="off" spellCheck={false} onChange={(e) => set("cron", e.target.value)} />
-          <CronPreview spec={form.cron} />
-        </Field>
-      ) : (
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-          <Field label="Workflow" htmlFor="automation-workflow" hint="The workflow's name or file.">
-            <Input id="automation-workflow" data-testid="automation-workflow" value={form.workflow} autoComplete="off" spellCheck={false} onChange={(e) => set("workflow", e.target.value)} />
-          </Field>
-          <Field label="Branch" htmlFor="automation-branch">
-            <Input id="automation-branch" data-testid="automation-branch" value={form.branch} autoComplete="off" spellCheck={false} onChange={(e) => set("branch", e.target.value)} />
-          </Field>
-          <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1 md:col-span-2">
-            <legend className="mb-1 text-ui-sm text-foreground-muted">Conclusions that fire</legend>
-            {CONCLUSIONS.map((c) => (
-              <label key={c} className="flex items-center gap-2 text-ui-base text-foreground">
-                <Checkbox
-                  data-testid={`automation-conclusion-${c}`}
-                  checked={form.conclusions.includes(c)}
-                  onCheckedChange={(on) => set("conclusions", on === true ? [...form.conclusions, c] : form.conclusions.filter((x) => x !== c))}
-                />
-                {c}
+      {formEditsSignal(form.kind) ? (
+        <>
+          <div role="radiogroup" aria-label="Signal" className="flex flex-wrap gap-x-4 gap-y-1">
+            {(
+              [
+                ["cron", "Schedule"],
+                ["github.workflow_run", "GitHub workflow failed"],
+              ] as const
+            ).map(([kind, label]) => (
+              <label key={kind} className="flex items-center gap-2 text-ui-base text-foreground">
+                <input type="radio" name="automation-signal-kind" data-testid={`automation-kind-${kind}`} checked={form.kind === kind} onChange={() => set("kind", kind)} />
+                {label}
               </label>
             ))}
-          </fieldset>
+          </div>
+          {form.kind === "cron" ? (
+            <Field label="Cron (UTC)" htmlFor="automation-cron">
+              <Input id="automation-cron" data-testid="automation-cron" className="font-mono" placeholder="0 3 * * *" value={form.cron} autoComplete="off" spellCheck={false} onChange={(e) => set("cron", e.target.value)} />
+              <CronPreview spec={form.cron} />
+            </Field>
+          ) : (
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              <Field label="Workflow" htmlFor="automation-workflow" hint="The workflow's name or file.">
+                <Input id="automation-workflow" data-testid="automation-workflow" value={form.workflow} autoComplete="off" spellCheck={false} onChange={(e) => set("workflow", e.target.value)} />
+              </Field>
+              <Field label="Branch" htmlFor="automation-branch">
+                <Input id="automation-branch" data-testid="automation-branch" value={form.branch} autoComplete="off" spellCheck={false} onChange={(e) => set("branch", e.target.value)} />
+              </Field>
+              <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1 md:col-span-2">
+                <legend className="mb-1 text-ui-sm text-foreground-muted">Conclusions that fire</legend>
+                {CONCLUSIONS.map((c) => (
+                  <label key={c} className="flex items-center gap-2 text-ui-base text-foreground">
+                    <Checkbox
+                      data-testid={`automation-conclusion-${c}`}
+                      checked={form.conclusions.includes(c)}
+                      onCheckedChange={(on) => set("conclusions", on === true ? [...form.conclusions, c] : form.conclusions.filter((x) => x !== c))}
+                    />
+                    {c}
+                  </label>
+                ))}
+              </fieldset>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="flex flex-col gap-1 text-ui-base text-foreground" data-testid="automation-signal-readonly">
+          <span>
+            <span className="font-mono">{editing?.signal.kind}</span>
+            {editing?.signal.eventKinds?.length ? <span className="text-foreground-muted"> · {editing.signal.eventKinds.join(", ")}</span> : null}
+            {editing?.signal.prEvents?.length ? <span className="text-foreground-muted"> · {editing.signal.prEvents.join(", ")}</span> : null}
+          </span>
+          <span className="text-ui-sm text-foreground-subtlest">This form cannot edit this kind of signal. It is saved as it is.</span>
         </div>
       )}
 

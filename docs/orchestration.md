@@ -1334,6 +1334,14 @@ shows for Codex and ACP providers). The mobile app has no profile editor (it
 never calls `profile.create` or `profile.update`), so the control is web and
 CLI only; mobile shows and answers the questions themselves.
 
+The web profile editor does not show the `questions` setting, and neither does it
+send it: `profile.update` keeps the stored value when `questions` is empty or
+absent (the same keep-when-absent rule as `agentQuestions`, `tools` and the
+limits), so saving a profile never turns `decline` back into `ask`. Name
+`ask`, `decline` or `disabled` to change it. The editor sends back every field
+it shows, including the fallback profile of a `none` or `wait` policy, which it
+keeps as a suggestion.
+
 ### Codex wire shapes and the decline fallback
 
 The decline encoding is the **documented fallback** of ADR-0055 AC9: it has
@@ -1966,6 +1974,13 @@ A template can set `worktree: "none"` for coordination ticks (#1107), or
 `childPolicy: profiles` default to `none`). CLI creation accepts
 `--worktree none`; the automation form also exposes the mode. `baseRef` requires
 an effective `git` mode. Explicit template mode overrides the profile default.
+
+`automation.update` replaces the whole definition, so a client that shows only
+part of it must start from the stored one. The web form does: saving keeps
+`template.autoAccept`, `baseRef` and `workflowId`, `rails.pollMinutes`, the
+target chat and a signal of a kind the form cannot edit (`smind.event`,
+`github.pr`, which it shows read-only). A workflow-backed automation or a
+`github.pr` follow-up has no profile or model in the form, because it has none.
 
 With `worktree: "none"` and `rails.archiveWhenDone: true`, a finished automation
 tree archives normally and removes the task's scratch cwd. Scratch files are

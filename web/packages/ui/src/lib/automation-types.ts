@@ -2,7 +2,7 @@
 // Def/Template/Rails/SignalSpec; ADR-0044). Reads are open to every connection; every mutation except `disable` is
 // human + local only and may answer `forbidden`.
 
-export type AutomationSignalKind = "cron" | "github.workflow_run" | "github.pr";
+export type AutomationSignalKind = "cron" | "github.workflow_run" | "smind.event" | "github.pr";
 
 export interface AutomationSignalSpec {
   kind: AutomationSignalKind;
@@ -10,6 +10,8 @@ export interface AutomationSignalSpec {
   workflow?: string;
   branch?: string;
   conclusions?: string[];
+  /** smind.event: the journal event kinds that fire it (e.g. "run.failed", "handoff_blocked"). */
+  eventKinds?: string[];
   /** github.pr: which watch events fire it (#1385); absent = the daemon default. */
   prEvents?: string[];
 }
@@ -25,6 +27,8 @@ export interface AutomationTemplate {
   maxRunMinutes: number;
   baseRef?: string;
   worktree?: "git" | "none";
+  /** Starts this workflow instead of one task; profileId and model are then unused. */
+  workflowId?: number;
 }
 
 export interface AutomationRails {
@@ -33,6 +37,7 @@ export interface AutomationRails {
   pauseAfterFailures: number;
   memoryEnabled: boolean;
   memoryMaxBytes: number;
+  /** Poll interval of a polled source. */
   pollMinutes?: number;
   /** Archive the fired task once its tree is finished (issue 1106). Default true for new automations. */
   archiveWhenDone?: boolean;
