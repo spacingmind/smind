@@ -31,8 +31,9 @@ final class Hub {
     let changes = Changes()
     let panels = PluginPanels()
     private var link: DaemonLink
+    @ObservationIgnored private(set) lazy var chords = ChordDispatcher(self)
     let shortcuts = ShortcutTable(
-        AppAction.all.map { .init(id: $0.id, title: $0.title, section: $0.section.rawValue, standard: $0.standard) },
+        AppAction.all.map { .init(id: $0.id, title: $0.title, section: $0.section.rawValue, standard: $0.standard.map(Chord.init)) },
         fixed: AppAction.fixed, read: { UserDefaults.standard.data(forKey: "shortcuts") }, write: { UserDefaults.standard.set($0, forKey: "shortcuts") }
     )
 
@@ -258,6 +259,7 @@ final class Hub {
     func startOnce() {
         guard !hasStarted else { return }
         hasStarted = true
+        chords.start()
         watchWindows()
         notices.start()
         crashes.look()
