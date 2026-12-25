@@ -233,12 +233,12 @@ public struct GoalDraft: Equatable, Sendable {
     }
 
     struct Fields: Encodable, Equatable, Sendable {
-        var title: String
+        var title: String?
         var criteria, deadline: String?
         var clearDeadline, clearBudget, clearWeight: Bool?
         var budgetUsd: Double?
         var weight: Int?
-        var autonomy: Goal.Autonomy
+        var autonomy: Goal.Autonomy?
     }
 
     /// For a new one what was filled in, for a change also what was emptied.
@@ -250,6 +250,12 @@ public struct GoalDraft: Equatable, Sendable {
             deadline: end.map { $0.formatted(.iso8601) }, budgetUsd: budget, weight: weight, autonomy: autonomy
         )
         if let goal {
+            let original = GoalDraft(goal)
+            if title == original.title { fields.title = nil }
+            if self.criteria == original.criteria { fields.criteria = nil }
+            if budget == original.budget { fields.budgetUsd = nil }
+            if weight == original.weight { fields.weight = nil }
+            if autonomy == original.autonomy { fields.autonomy = nil }
             if deadline == nil, goal.deadline != nil { fields.clearDeadline = true }
             // Its hour stays when the day was not touched.
             if deadline == goal.deadline { fields.deadline = nil }

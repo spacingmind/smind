@@ -33,6 +33,7 @@ struct RunFooter: View {
             }
             if summary.hitLimit { failover(isLast) }
         }
+        .disabled(chat.isSending)
         .font(.content(.callout))
     }
 

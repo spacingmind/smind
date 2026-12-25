@@ -23,7 +23,8 @@ struct ComposerView: View {
             ForEach(chat.unsent) { item in
                 HStack(alignment: .firstTextBaseline) {
                     Label("Not sent: \(item.prompt)", systemImage: "exclamationmark.triangle")
-                        .lineLimit(1)
+                        .textSelection(.enabled)
+                    Button("Put Back in Composer") { Task { await chat.edit(item) } }.buttonStyle(.link)
                     if let reason = item.cancelReason { Text(reason).foregroundStyle(.secondary) }
                     Spacer()
                     Button("Dismiss") { chat.dismiss(item) }.buttonStyle(.link)

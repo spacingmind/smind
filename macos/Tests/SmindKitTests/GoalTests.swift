@@ -9,7 +9,10 @@ struct GoalTests {
         let old = try goal(#"{"id":1,"title":"t","criteria":"c","deadline":"2027-03-01T10:00:00Z","budgetUsd":5,"weight":2,"autonomy":"L3","state":"active"}"#)
         var draft = GoalDraft(old)
         var fields = draft.fields(changing: old)
-        #expect(fields.deadline == nil && fields.clearDeadline == nil && fields.clearBudget == nil && fields.budgetUsd == 5 && fields.autonomy == .l3)
+        #expect(fields.deadline == nil && fields.clearDeadline == nil && fields.clearBudget == nil && fields.budgetUsd == nil && fields.autonomy == nil && fields.title == nil && fields.weight == nil)
+        draft.budget = 7
+        #expect(draft.fields(changing: old).budgetUsd == 7 && draft.fields(changing: old).autonomy == nil)
+        draft.budget = 5
         (draft.deadline, draft.budget, draft.weight, draft.criteria) = (nil, nil, nil, " ")
         fields = draft.fields(changing: old)
         #expect(fields.clearDeadline == true && fields.clearBudget == true && fields.clearWeight == true && fields.criteria == "")

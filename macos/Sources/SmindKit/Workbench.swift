@@ -291,7 +291,12 @@ public final class Layouts: DaemonModel {
     static let saveDelay: Duration = .seconds(1)
 
     /// Tells this app's layouts from those of other clients of the daemon.
-    @ObservationIgnored let clientID: String
+    var clientID: String {
+        if let id: String = memory.value("clientID") { return id }
+        let id = "mac-\(UUID().uuidString.lowercased())"
+        memory.set(id, for: "clientID")
+        return id
+    }
     @ObservationIgnored private let memory: Memory
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var saving: Task<Void, Never>?
@@ -309,9 +314,6 @@ public final class Layouts: DaemonModel {
     public init(memory: Memory = Memory()) {
         self.memory = memory
         saved = memory.value(Self.key) ?? Saved()
-        let id: String = memory.value("clientID") ?? "mac-\(UUID().uuidString.lowercased())"
-        memory.set(id, for: "clientID")
-        clientID = id
     }
 
     subscript(_ task: Int64) -> TaskLayout? { saved.layouts[task] }

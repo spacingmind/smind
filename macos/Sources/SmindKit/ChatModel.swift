@@ -125,7 +125,7 @@ public final class ChatModel {
         var serial: Int
     }
     public private(set) var error: String?
-    public private(set) var isSending = false
+    public internal(set) var isSending = false
 
     /// What the composer writes to. Each chat keeps its own unsent text, so it never ends up in front of another agent.
     public enum DraftKey: Hashable, Sendable {
@@ -136,6 +136,7 @@ public final class ChatModel {
         case home
     }
     /// Shared by the app's windows, so that a task that moves to another one brings what was typed.
+    private let memory: Memory
     private let drafts: Drafts
     public let completer = Completer()
     /// Nil when the daemon takes no attachments.
@@ -159,6 +160,7 @@ public final class ChatModel {
     @ObservationIgnored private var streams: [String: Task<Void, Never>] = [:]
 
     public init(memory: Memory = Memory(), drafts: Drafts = Drafts()) {
+        self.memory = memory
         self.drafts = drafts
         options = RunOptions(memory: memory)
     }
@@ -170,12 +172,28 @@ public final class ChatModel {
 
     public var draftKey: DraftKey? { chatID.map(DraftKey.chat) ?? taskID.map(DraftKey.task) ?? (homeWorkspace == nil ? nil : .home) }
 
-    public func draft(_ key: DraftKey?) -> String { key.flatMap { drafts.texts[$0] } ?? "" }
+    private func storedKey(_ key: DraftKey) -> String {
+        switch key {
+        case .chat(let id): "chat:\(id)"
+        case .task(let id): "task:\(id)"
+        case .home: "home"
+        }
+    }
+
+    public func draft(_ key: DraftKey?) -> String {
+        _ = drafts.texts // Observe writes shared between windows.
+        guard let key else { return "" }
+        let texts: [String: String] = memory.value("draftTexts") ?? [:]
+        return texts[storedKey(key)] ?? ""
+    }
 
     /// Takes the key rather than using the open chat: a field may write its last characters after the chat changed.
     public func setDraft(_ text: String, for key: DraftKey?) {
         guard let key else { return }
         drafts.texts[key] = text.isEmpty ? nil : text
+        var texts: [String: String] = memory.value("draftTexts") ?? [:]
+        texts[storedKey(key)] = text.isEmpty ? nil : text
+        memory.set(texts, for: "draftTexts")
     }
 
     /// Puts text from elsewhere in the app into the open chat's draft, below what is there.
@@ -344,6 +362,8 @@ public final class ChatModel {
     /// Forgets what is tied to ids of the daemon this app leaves for another one.
     public func forgetDaemon() {
         drafts.clear()
+        completer.disconnected()
+        attachmentLimits = nil
         homeWorkspace = nil
         options.forgetDaemon()
     }
@@ -380,6 +400,7 @@ public final class ChatModel {
         Task { [weak self] in
             struct Info: Decodable, Sendable { var attachments: AttachmentLimits? }
             guard let info: Info = try? await client.call("daemon.info", NoParams()) else { return }
+            guard self?.client === client else { return }
             self?.attachmentLimits = info.attachments
         }
     }
@@ -518,12 +539,19 @@ public final class ChatModel {
     /// Puts a queued prompt back into the composer, after anything already there.
     public func edit(_ item: QueueItem) async {
         let key = draftKey
-        guard await cancel(item) else { return }
+        if item.status == "cancelled" { dismiss(item) } else if !(await cancel(item)) { return }
         let old = draft(key)
         setDraft(old.isEmpty ? item.prompt : old + "\n" + item.prompt, for: key)
     }
 
-    public func dismiss(_ item: QueueItem) { unsent.removeAll { $0.id == item.id } }
+    private var dismissedKey: String { "dismissedQueue:\(chatID ?? 0)" }
+
+    public func dismiss(_ item: QueueItem) {
+        var ids: Set<Int64> = memory.value(dismissedKey) ?? []
+        ids.insert(item.id)
+        memory.set(ids, for: dismissedKey)
+        unsent.removeAll { $0.id == item.id }
+    }
 
     public func stop(_ run: RunEntry) async {
         struct Params: Encodable, Sendable { var runId: String }
@@ -809,8 +837,8 @@ public final class ChatModel {
 
     /// The daemon sends every item the chat ever queued.
     private func show(queue items: [QueueItem]) {
-        let known = Set(queued.map(\.id))
-        unsent += items.filter { $0.status == "cancelled" && $0.cancelKind == "auto" && known.contains($0.id) }
+        let dismissed: Set<Int64> = memory.value(dismissedKey) ?? []
+        unsent = items.filter { $0.status == "cancelled" && $0.cancelKind == "auto" && !dismissed.contains($0.id) }
         queued = items.filter { $0.status == "queued" }.sorted { ($1.priority ?? 0, $0.id) < ($0.priority ?? 0, $1.id) }
     }
 

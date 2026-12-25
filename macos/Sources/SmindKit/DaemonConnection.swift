@@ -85,6 +85,7 @@ public final class DaemonConnection {
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     /// How often a silent daemon is asked, and how long it may take. A big answer on a slow line is silence too.
     @ObservationIgnored private let heartbeat: (pause: Duration, patience: Duration)
+    @ObservationIgnored private let handshakeTimeout: Duration
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var pause: Task<Void, Never>?
 
@@ -92,8 +93,10 @@ public final class DaemonConnection {
         connect: @escaping @Sendable () async throws -> RPCClient,
         refused: @escaping @Sendable () async -> Void = {},
         heartbeat: (pause: Duration, patience: Duration) = (.seconds(20), .seconds(30)),
+        handshakeTimeout: Duration = .seconds(30),
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
+        self.handshakeTimeout = handshakeTimeout
         self.connect = connect
         self.refused = refused
         self.heartbeat = heartbeat
@@ -148,18 +151,37 @@ public final class DaemonConnection {
 
     /// Connects and serves one connection until it ends. Returns why it ended.
     private func runOnce() async -> String {
-        struct Topics: Encodable, Sendable { var topics: [String] }
         phase = .connecting
         let rpc: RPCClient
+        let (topics, newTopics) = (Self.topics, Self.newTopics)
         do {
-            rpc = try await connect()
-            await rpc.start()
-            do { try await rpc.send("events.subscribe", Topics(topics: Self.topics)) } catch {
-                await rpc.close()
-                if let error = error as? RPCError, error.message.contains("unknown topic") { throw ConnectError.daemonTooOld }
-                throw error
+            rpc = try await withThrowingTaskGroup(of: RPCClient.self) { group in
+                group.addTask { [connect] in
+                    let rpc = try await connect()
+                    do {
+                        try Task.checkCancellation()
+                        await rpc.start()
+                        struct Topics: Encodable, Sendable { var topics: [String] }
+                        try await rpc.send("events.subscribe", Topics(topics: topics))
+                        for topic in newTopics {
+                            try Task.checkCancellation()
+                            try? await rpc.send("events.subscribe", Topics(topics: [topic]))
+                        }
+                        try Task.checkCancellation()
+                        return rpc
+                    } catch {
+                        await rpc.close()
+                        if let error = error as? RPCError, error.message.contains("unknown topic") { throw ConnectError.daemonTooOld }
+                        throw error
+                    }
+                }
+                group.addTask { [handshakeTimeout] in
+                    try await Task.sleep(for: handshakeTimeout)
+                    throw ConnectionClosedError(reason: "The daemon did not finish connecting in time.")
+                }
+                defer { group.cancelAll() }
+                return try await group.next()!
             }
-            for topic in Self.newTopics { try? await rpc.send("events.subscribe", Topics(topics: [topic])) }
         } catch {
             problem = error as? ConnectError
             if case .passwordNeeded = problem { await refused() }

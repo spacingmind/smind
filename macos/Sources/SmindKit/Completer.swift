@@ -53,6 +53,10 @@ public final class Completer {
         client = nil
         close()
         pathsLoadedAt = nil
+        paths = []
+        pathsTaskID = nil
+        commands = []
+        isLoading = false
     }
 
     func open(taskID: Int64?) {
@@ -165,6 +169,7 @@ public final class Completer {
         Task { [weak self] in
             // An older daemon, or one with plugins off, has none.
             let found = (try? await client.list("plugin.commands", NoParams(), of: PluginCommand.self)) ?? []
+            guard self?.client === client else { return }
             self?.commands = SlashCommand.list(found)
             self?.refresh()
         }
@@ -184,7 +189,7 @@ public final class Completer {
         isLoading = true
         Task { [weak self] in
             let reply: Reply? = try? await client.call("task.searchIndex", Params(taskId: taskID))
-            guard let self else { return }
+            guard let self, self.client === client else { return }
             self.isLoading = false
             if let reply {
                 self.paths = reply.paths ?? []

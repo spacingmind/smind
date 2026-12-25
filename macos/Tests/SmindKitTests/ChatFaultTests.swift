@@ -78,7 +78,8 @@ struct ChatFaultTests {
         let connection = DaemonConnection(
             connect: { RPCClient(transport: transport) },
             heartbeat: (.milliseconds(50), .milliseconds(100)),
-            sleep: { _ in try await Task.sleep(for: .milliseconds(50)) }
+            handshakeTimeout: .milliseconds(100),
+            sleep: { _ in try await Task.sleep(for: .seconds(10)) }
         )
         connection.start()
         defer { connection.stop() }

@@ -39,7 +39,8 @@ struct SelectionTests {
             }
         }
         defer { server.cancel() }
-        let chat = ChatModel()
+        let memory = Memory()
+        let chat = ChatModel(memory: memory)
 
         // Typed before the daemon answered: it goes to the chat that opens.
         chat.open(taskID: 1)
@@ -68,8 +69,12 @@ struct SelectionTests {
         await chat.sendDraft()
         #expect(chat.draft(chat.draftKey) == "one more")
 
+        // Another daemon's ids mean other chats: its draft is its own, the first one's is kept.
+        memory.daemon = "other"
         chat.forgetDaemon()
         #expect(chat.draft(chat.draftKey) == "")
+        memory.daemon = ""
+        #expect(chat.draft(chat.draftKey) == "one more")
     }
 
     @Test func aHiddenShellNoLongerWrites() async throws {
