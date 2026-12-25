@@ -489,6 +489,80 @@ struct ViewTests {
         #expect(hub.windows.count == 1 && app.selectedTaskID == nil, "a task that is gone has no window")
     }
 
+    /// The banner of a new project sits above the task's panes. It once covered their tab strip.
+    @Test func theProjectBannerDoesNotCoverTheTabStrip() async throws {
+        let app = makeApp(tasks: 1...1)
+        app.selectedTaskID = 1
+        app.hub.newProject = Workspace(id: 1, title: "one", path: "/one")
+        app.workbench.edit { $0.open(.chat(1)) }
+        defer {
+            app.hub.newProject = nil
+            app.selectedTaskID = nil
+        }
+        let content = NSHostingView(rootView: WorkArea().frame(width: 900, height: 600).environment(app))
+        let window = show(content, size: NSSize(width: 900, height: 600))
+        defer { window.close() }
+        func buttons(in view: NSView) -> [NSButton] {
+            var found: [NSButton] = []
+            if let button = view as? NSButton { found.append(button) }
+            for child in view.subviews { found += buttons(in: child) }
+            return found
+        }
+        func place(_ view: NSView) -> NSRect { view.convert(view.bounds, to: nil) }
+        let notNow = try await wait(for: "the banner shows") { buttons(in: content).first { $0.title == "Not Now" } }
+        try await settle()
+        // The window's coordinates start at the bottom. Whatever else has a button is below the banner's.
+        let others = buttons(in: content).filter { $0 !== notNow && $0.title != "Set Up…" && !$0.isHidden }
+        let top = try #require(others.max { place($0).midY < place($1).midY }, "the panes have buttons")
+        #expect(place(top).midY < place(notNow).minY, "the strip is below the banner, not behind it")
+    }
+
+    /// A task window has no navigation stack, and its title bar said "Untitled" instead of the task.
+    @Test func aTaskWindowIsNamedAfterItsTask() async throws {
+        let app = makeApp(tasks: 1...2), hub = app.hub
+        defer { app.selectedTaskID = nil }
+        app.selectedTaskID = 1
+        hub.openWindow(for: try #require(app.selectedTask))
+        let other = try #require(hub.windows.last)
+        defer { other.window?.performClose(nil) }
+        let window = try await wait(for: "it is on screen") { other.window.flatMap { $0.isVisible ? $0 : nil } }
+        #expect(window.title == "task 1" && window.subtitle == "b")
+
+        let renamed = TaskItem(id: 1, workspaceID: 1, spaceID: nil, parentID: nil, title: "renamed", status: "created", branch: "c")
+        app.sidebar.apply(.init(
+            sections: [.init(workspace: Workspace(id: 1, title: "one", path: "/one"), nodes: SidebarTree.build(spaces: [], tasks: [renamed]))],
+            tasks: [renamed], running: []
+        ))
+        _ = try await wait(for: "the title follows the rename") { window.title == "renamed" && window.subtitle == "c" ? true : nil }
+    }
+
+    /// Add Project hands over to the New Task sheet inside one window. The cursor has to be in its Title field.
+    @Test func theNewTaskSheetThatAddProjectOpensHasTheCursorInTitle() async throws {
+        let app = makeApp(tasks: 1...1)
+        let content = NSHostingView(rootView: Color.clear.frame(width: 600, height: 500).modifier(WindowParts()).environment(app))
+        let window = show(content, size: NSSize(width: 600, height: 500))
+        defer {
+            app.sheet = nil
+            window.close()
+        }
+        window.makeKeyAndOrderFront(nil)
+        app.sheet = .addProject
+        _ = try await wait(for: "Add Project shows") { window.attachedSheet }
+        app.sheet = .newTask(workspaceID: 1)
+        func fields(in view: NSView) -> [NSTextField] {
+            var found: [NSTextField] = []
+            if let field = view as? NSTextField, field.isEditable { found.append(field) }
+            for child in view.subviews { found += fields(in: child) }
+            return found
+        }
+        let editing: () -> NSTextField? = {
+            guard let sheet = window.attachedSheet, let root = sheet.contentView, let editor = sheet.firstResponder as? NSTextView, editor.isFieldEditor else { return nil }
+            // The title is the first field of the sheet.
+            return fields(in: root).first.flatMap { editor.delegate === $0 ? $0 : nil }
+        }
+        _ = try await wait(for: "the cursor is in the Title field", editing)
+    }
+
     @Test func thePaletteTakesTheArrowKeys() async throws {
         let app = makeApp(tasks: 1...3)
         app.finder = .commands
