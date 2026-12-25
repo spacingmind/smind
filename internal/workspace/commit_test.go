@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -251,4 +253,67 @@ func TestManager_CommitTask(t *testing.T) {
 			t.Fatal("CommitTask(author=robot) error = nil, want a refusal")
 		}
 	})
+}
+
+// TestManager_TaskFiles_NamesOutsideASCII: git quotes and octal-escapes such
+// paths by default, and a client that is told "b\303\241o.txt" shows that and
+// finds no diff for it.
+func TestManager_TaskFiles_NamesOutsideASCII(t *testing.T) {
+	t.Parallel()
+	m, task, wt := newTaskWithRepo(t)
+	names := []string{"báo cáo.txt", "Tiếng Việt/đồ án.md"}
+	if runtime.GOOS != "windows" {
+		names = append(names, `say "hi".txt`, "tab\there.txt")
+	}
+	for _, name := range names {
+		path := filepath.Join(wt, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("xin chào\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.TaskStage(task.ID, name, true); err != nil {
+			t.Fatalf("TaskStage(%q) error = %v", name, err)
+		}
+	}
+
+	files, err := m.TaskFiles(task.ID)
+	if err != nil {
+		t.Fatalf("TaskFiles() error = %v", err)
+	}
+	for _, name := range names {
+		if f, ok := findFile(files, name); !ok || f.Status != "added" || !f.Staged {
+			t.Errorf("TaskFiles() = %+v, want %q added and staged", files, name)
+		}
+		diff, err := m.TaskFileDiff(task.ID, name)
+		if err != nil || !strings.Contains(diff, "+xin chào") {
+			t.Errorf("TaskFileDiff(%q) = %q, %v", name, diff, err)
+		}
+	}
+	whole, err := m.Diff(task.ID)
+	if err != nil {
+		t.Fatalf("Diff() error = %v", err)
+	}
+	if !strings.Contains(whole, "+++ b/báo cáo.txt") || !strings.Contains(whole, "+++ b/Tiếng Việt/đồ án.md") {
+		t.Errorf("Diff() does not name the files as they are:\n%s", whole)
+	}
+}
+
+func TestParseNameStatus(t *testing.T) {
+	t.Parallel()
+	files, err := parseNameStatus("M\x00a b.txt\x00R100\x00old.txt\x00mới.txt\x00D\x00gone\x00", map[string]bool{"mới.txt": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []TaskFile{{Path: "a b.txt", Status: "modified"}, {Path: "mới.txt", Status: "r100", Staged: true}, {Path: "gone", Status: "deleted"}}
+	if !reflect.DeepEqual(files, want) {
+		t.Errorf("parseNameStatus() = %+v, want %+v", files, want)
+	}
+	if files, err := parseNameStatus("", nil); err != nil || len(files) != 0 {
+		t.Errorf("parseNameStatus(\"\") = %+v, %v", files, err)
+	}
+	if _, err := parseNameStatus("R100\x00old.txt\x00", nil); err == nil {
+		t.Error("parseNameStatus() accepted a rename without its new path")
+	}
 }

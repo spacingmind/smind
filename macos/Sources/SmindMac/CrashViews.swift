@@ -1,0 +1,80 @@
+import AppKit
+import Observation
+import SmindKit
+import SwiftUI
+
+/// The reports of this app's crashes. They stay on this Mac.
+@MainActor @Observable
+final class CrashKeeper {
+    nonisolated static let isOnKey = "keepsCrashReports"
+
+    private(set) var count = 0
+    /// The app crashed since it last started, and the user has not yet said they saw it.
+    var latest: CrashReports.Report?
+    @ObservationIgnored private let reports: CrashReports?
+
+    init() {
+        let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+        // Tests and `swift run` have no reports of their own.
+        guard Bundle.main.bundleURL.pathExtension == "app", let id = Bundle.main.bundleIdentifier else {
+            reports = nil
+            return
+        }
+        reports = CrashReports(
+            folder: library.appendingPathComponent("Application Support/\(id)/crashes"), system: library.appendingPathComponent("Logs/DiagnosticReports"), bundleID: id
+        )
+    }
+
+    func look() {
+        guard let reports, UserDefaults.standard.object(forKey: Self.isOnKey) as? Bool ?? true else { return }
+        Task {
+            // The first time, what is there may be months old.
+            let found = await Task.detached { reports.collect() }.value
+            count = reports.files.count
+            latest = found.last { $0.time > .now - 7 * 86400 }
+            if let latest { AppLog.write("last run crashed: \(latest.panicType)") }
+        }
+    }
+
+    func recount() { count = reports?.files.count ?? 0 }
+
+    func reveal() {
+        guard let reports else { return }
+        if let last = reports.files.last { NSWorkspace.shared.activateFileViewerSelecting([last]) } else { NSWorkspace.shared.open(reports.folder) }
+    }
+
+    func deleteAll() {
+        reports?.deleteAll()
+        latest = nil
+        recount()
+    }
+}
+
+struct CrashSettings: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage(CrashKeeper.isOnKey) private var isOn = true
+    @State private var asks = false
+
+    var body: some View {
+        let crashes = app.hub.crashes
+        Section {
+            Toggle(isOn: $isOn) {
+                Text("Keep a short report when this app crashes")
+                Text("On this Mac only. Nothing is sent. It says where in the code it happened, without any text of yours.")
+            }
+            LabeledContent(crashes.count == 0 ? "No reports" : "^[\(crashes.count) report](inflect: true)") {
+                Button("Show in Finder") { crashes.reveal() }
+                Button("Delete All…") { asks = true }
+            }
+            .disabled(crashes.count == 0)
+        } header: {
+            Text("Crash Reports")
+                .onAppear { crashes.recount() }
+                .confirmationDialog("Delete the crash reports of this app?", isPresented: $asks) {
+                    Button("Delete All", role: .destructive) { crashes.deleteAll() }
+                } message: {
+                    Text("The reports that macOS and the daemon keep stay.")
+                }
+        }
+    }
+}

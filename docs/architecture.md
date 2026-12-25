@@ -172,6 +172,7 @@ daemon what it missed instead of refetching everything. ADRs stay frozen; this s
 | Web UI | `web/packages/ui` | React + Vite, bun workspace in `web/`; embedded in the daemon, also built for the hosted web client |
 | Relay clients | `web/packages/relay-client`, `web/packages/relay-web` | browser-side relay transport and E2EE; see `docs/remote-access.md` |
 | Desktop | `desktop/` | Tauri shell that bundles the UI and can supervise a local daemon (`desktop/src-tauri`, `desktop/daemon-client`) |
+| Native macOS (trial, #1720) | `macos/` | SwiftUI/AppKit app beside the Tauri one, with the same features, for a daemon on the same Mac or elsewhere; see `macos/README.md` |
 | Mobile | `mobile/` | Expo app, Expo Router screens in `mobile/app`, reaches a daemon through the relay |
 | CLI | `cmd/smind` | subcommands call the daemon API |
 | MCP server | `cmd/smind` (`smind mcp`) | exposes task, run, review and host tools to agents |

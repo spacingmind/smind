@@ -1,0 +1,120 @@
+name: macos-native
+
+# Builds and tests the native macOS client trial (macos/, issue #1720) and uploads an unsigned app. Not a required
+# check. Runs only when the app itself changes, or by hand.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - "macos/**"
+      - ".github/workflows/macos-native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # The Intel image on purpose: arm64 hosted runners are short of capacity, and jobs there were cancelled after
+    # 15 minutes without ever getting one. The app is built for both architectures either way.
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Show toolchain
+        run: sw_vers && xcodebuild -version && swift --version
+
+      # The tests and the smoke run talk to a real daemon with the repository's scripted agent.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+
+      # The daemon and the relay helper that go inside the app. They build beside the steps that follow.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.2.5"
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: macos/link
+          cache-on-failure: true
+
+      - name: Start building the programs inside the app
+        run: |
+          (macos/scripts/build-helpers.sh >"$RUNNER_TEMP/helpers.log" 2>&1; echo $? >"$RUNNER_TEMP/helpers.status") </dev/null &
+          disown
+
+      - name: Build daemon and scripted agent
+        run: |
+          go build -o "$RUNNER_TEMP/smind" ./cmd/smind
+          go build -o "$RUNNER_TEMP/fakeagent" ./internal/taskrunner/fakeagent
+          go build -o "$RUNNER_TEMP/devseed" ./internal/learning/devseed
+
+      - name: Build tests
+        working-directory: macos
+        # Fetching a dependency sometimes fails for the network's sake.
+        run: swift package resolve || swift package resolve; swift build --build-tests
+
+      - name: Wait for the programs inside the app
+        timeout-minutes: 15
+        run: |
+          until [ -s "$RUNNER_TEMP/helpers.status" ]; do sleep 2; done
+          tail -40 "$RUNNER_TEMP/helpers.log"
+          exit "$(cat "$RUNNER_TEMP/helpers.status")"
+
+      - name: Test
+        working-directory: macos
+        timeout-minutes: 10
+        run: |
+          export SMIND_TEST_DAEMON="$RUNNER_TEMP/smind" SMIND_TEST_AGENT="$RUNNER_TEMP/fakeagent" SMIND_TEST_SEED="$RUNNER_TEMP/devseed" SMIND_TEST_LINK="$PWD/build/helpers/smind-link"
+          # A test that hangs says nothing by itself: show where before giving up.
+          (sleep 420; for p in $(pgrep -f swiftpm-testing); do sample "$p" 2 -mayDie | sed -n '/Call graph/,/Total number/p' | cut -c1-180 | head -28; kill -9 "$p"; done) &
+          cargo test --release --locked --manifest-path link/Cargo.toml --target "$(rustc -vV | sed -n 's/^host: //p')"
+          # One after the other: drawing windows keeps the main thread, and the others would miss what is live only briefly.
+          swift test --skip-build --filter SmindKitTests
+          swift test --skip-build --filter SmindMacTests
+          kill %1
+
+      - name: Build app
+        run: |
+          macos/scripts/build-app.sh
+          "macos/build/sMind Native.app/Contents/MacOS/smind" version
+
+      - name: Package app
+        run: macos/scripts/package.sh
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: smind-native-macos
+          path: macos/build/dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Open the app against a real daemon
+        run: |
+          export SMIND_TEST_DAEMON="$RUNNER_TEMP/smind" SMIND_TEST_AGENT="$RUNNER_TEMP/fakeagent"
+          macos/scripts/smoke.sh
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: smind-native-screenshot
+          path: macos/build/smoke.png
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # Last, so it ends the log: the end is all that some readers of a log can get.
+      - name: What was on screen
+        if: always()
+        run: cat macos/build/smoke.txt || true

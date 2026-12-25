@@ -315,7 +315,7 @@ func taskDiff(worktreePath, base string) (string, error) {
 	}
 	defer cleanup()
 
-	diff, err := runGitOutputEnv(worktreePath, env, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--cached", base)
+	diff, err := runGitOutputEnv(worktreePath, env, "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--cached", base)
 	if err != nil {
 		return "", fmt.Errorf("diff against base %s: %w", base, err)
 	}
@@ -337,7 +337,7 @@ func taskChangedFiles(worktreePath, base string) ([]TaskFile, error) {
 	}
 	defer cleanup()
 
-	out, err := runGitOutputEnv(worktreePath, env, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "--cached", base)
+	out, err := runGitOutputEnv(worktreePath, env, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "-z", "--cached", base)
 	if err != nil {
 		return nil, fmt.Errorf("diff names against base %s: %w", base, err)
 	}
@@ -350,18 +350,22 @@ func taskChangedFiles(worktreePath, base string) ([]TaskFile, error) {
 	return parseNameStatus(out, staged)
 }
 
-// parseNameStatus turns `diff --name-status` output into TaskFiles.
+// parseNameStatus turns `diff --name-status -z` output into TaskFiles. -z
+// because git otherwise quotes and octal-escapes any path that isn't plain
+// ASCII ("b\303\241o.txt"), and the client would ask for a file of that name.
 func parseNameStatus(out string, staged map[string]bool) ([]TaskFile, error) {
 	files := make([]TaskFile, 0)
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if line == "" {
-			continue
+	fields := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
+	for i := 0; i < len(fields) && fields[i] != ""; i++ {
+		code := fields[i]
+		// A rename or copy names the old path, then the new one.
+		if i++; code[0] == 'R' || code[0] == 'C' {
+			i++
 		}
-		fields := strings.SplitN(line, "\t", 3)
-		if len(fields) < 2 {
-			return nil, fmt.Errorf("parse name-status line %q", line)
+		if i >= len(fields) {
+			return nil, fmt.Errorf("parse name-status entry %q", code)
 		}
-		code, path := fields[0], fields[len(fields)-1]
+		path := fields[i]
 		var status string
 		switch code[0] {
 		case 'A':
@@ -389,7 +393,7 @@ func taskFileDiff(worktreePath, base, path string) (string, error) {
 	}
 	defer cleanup()
 
-	diff, err := runGitOutputEnv(worktreePath, env, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--cached", base, "--", path)
+	diff, err := runGitOutputEnv(worktreePath, env, "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--cached", base, "--", path)
 	if err != nil {
 		return "", fmt.Errorf("diff %q against base %s: %w", path, base, err)
 	}
@@ -422,20 +426,24 @@ func stagedPaths(worktreePath string) (map[string]bool, error) {
 }
 
 func stagedPathsCtx(ctx context.Context, worktreePath string) (map[string]bool, error) {
-	out, err := runGitOutputEnvCtx(ctx, worktreePath, nil, "status", "--porcelain")
+	out, err := runGitOutputEnvCtx(ctx, worktreePath, nil, "status", "--porcelain", "-z")
 	if err != nil {
 		return nil, fmt.Errorf("read worktree status: %w", err)
 	}
 	staged := make(map[string]bool)
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if len(line) < 4 {
+	entries := strings.Split(out, "\x00")
+	for i := 0; i < len(entries); i++ {
+		entry := entries[i]
+		if len(entry) < 4 {
 			continue
 		}
-		x := line[0]
-		path := strings.TrimPrefix(line[3:], "\"")
-		path = strings.TrimSuffix(path, "\"")
+		x, y := entry[0], entry[1]
 		if x != ' ' && x != '?' {
-			staged[path] = true
+			staged[entry[3:]] = true
+		}
+		// The old path of a rename or copy follows as an entry of its own.
+		if strings.IndexByte("RC", x) >= 0 || strings.IndexByte("RC", y) >= 0 {
+			i++
 		}
 	}
 	return staged, nil

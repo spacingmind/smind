@@ -1,0 +1,17 @@
+[package]
+name = "smind-link"
+version = "0.1.0"
+edition = "2021"
+description = "Speaks the encrypted relay protocol for the native macOS app, over stdin and stdout"
+publish = false
+
+[dependencies]
+smind-daemon-client = { path = "../../desktop/daemon-client" }
+base64 = "0.23"
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "macros", "io-std", "io-util", "sync"] }
+url = "2"
+
+[profile.release]
+lto = "thin"
+strip = true

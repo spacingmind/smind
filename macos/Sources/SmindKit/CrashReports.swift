@@ -1,0 +1,125 @@
+import Foundation
+
+/// Small reports of this app's own crashes, on this Mac only, in the shape that `docs/crash-reports.md` describes. macOS
+/// writes a long one by itself. This keeps what helps to find the place, and leaves out the text that a crash may carry,
+/// which could be a prompt or a file.
+public struct CrashReports: Sendable {
+    public struct Report: Codable, Equatable, Sendable {
+        var schema = 1
+        var source = "native-mac"
+        public var version: String
+        var os: String
+        var arch: String
+        public var time: Date
+        var site: String
+        public var panicType: String
+        var message = ""
+        var messageWithheld = true
+        var stack: String
+    }
+
+    static let most = 20
+    static let mostBytes = 64 << 10
+
+    public let folder: URL
+    let system: URL
+    let bundleID: String
+
+    /// `system` is where macOS puts its reports.
+    public init(folder: URL, system: URL, bundleID: String) { (self.folder, self.system, self.bundleID) = (folder, system, bundleID) }
+
+    private struct Head: Decodable {
+        var bundleID: String?
+        var app_version: String?
+        var os_version: String?
+        var timestamp: String?
+    }
+
+    private struct Body: Decodable {
+        struct Exception: Decodable { var type: String?; var signal: String? }
+        struct Frame: Decodable { var imageIndex: Int?; var imageOffset: Int?; var symbol: String?; var symbolLocation: Int? }
+        struct Thread: Decodable { var triggered: Bool?; var frames: [Frame]? }
+        struct Image: Decodable { var name: String?; var arch: String? }
+        var exception: Exception?
+        var faultingThread: Int?
+        var threads: [Thread]?
+        var usedImages: [Image]?
+        var lastExceptionBacktrace: [Frame]?
+    }
+
+    /// Reads one of the system's reports. Nil when it is another program's, or not one this app understands.
+    static func read(_ data: Data, bundleID: String) -> Report? {
+        guard let end = data.firstIndex(of: UInt8(ascii: "\n")), let head = try? JSONDecoder().decode(Head.self, from: data[..<end]), head.bundleID == bundleID,
+              let body = try? JSONDecoder().decode(Body.self, from: data[data.index(after: end)...]), let threads = body.threads else { return nil }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH:mm:ss.SS Z"
+        guard let time = head.timestamp.flatMap(format.date) else { return nil }
+        let index = threads.firstIndex { $0.triggered == true } ?? body.faultingThread ?? 0
+        let images = body.usedImages ?? []
+
+        func line(_ number: Int, _ frame: Body.Frame) -> String {
+            let image = frame.imageIndex.flatMap { images.indices.contains($0) ? images[$0].name : nil } ?? "?"
+            let place = frame.symbol.map { "\($0) + \(frame.symbolLocation ?? 0)" } ?? "+ \(frame.imageOffset ?? 0)"
+            return "\(number) \(image) \(place)"
+        }
+        var stack = threads.indices.contains(index) ? (threads[index].frames ?? []).enumerated().map { line($0, $1) } : []
+        if let thrown = body.lastExceptionBacktrace, !thrown.isEmpty { stack = ["thrown at:"] + thrown.enumerated().map { line($0, $1) } + ["caught at:"] + stack }
+        var text = stack.joined(separator: "\n")
+        if text.utf8.count > mostBytes / 2 { text = String(decoding: Data(text.utf8.prefix(mostBytes / 2)), as: UTF8.self) + "\n(cut)" }
+        return Report(
+            version: head.app_version ?? "", os: head.os_version ?? "macOS", arch: images.first?.arch ?? "", time: time,
+            site: index == 0 ? "mac.main" : "mac.thread", panicType: [body.exception?.type, body.exception?.signal].compactMap { $0 }.joined(separator: " "), stack: text
+        )
+    }
+
+    /// A folder that is a link leads somewhere else, so it is not used.
+    private var isUsable: Bool {
+        (try? FileManager.default.attributesOfItem(atPath: folder.path))?[.type] as? FileAttributeType != .typeSymbolicLink
+    }
+
+    public var files: [URL] {
+        guard isUsable else { return [] }
+        return ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix("crash-") && $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    /// Takes over what the system wrote since the last time. Returns the new reports, the oldest first.
+    public func collect() -> [Report] {
+        guard isUsable else { return [] }
+        let known = Set(files.map(\.lastPathComponent)), files = FileManager.default
+        let mark = folder.appendingPathComponent("last-read")
+        let last = (try? String(contentsOf: mark, encoding: .utf8)).flatMap { TimeInterval($0) }.map(Date.init(timeIntervalSince1970:)) ?? .distantPast
+        // Two seconds of slack, for the file system's clock. One that is known already is not taken twice.
+        var found: [Report] = []
+        for file in (try? files.contentsOfDirectory(at: system, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? [] where file.pathExtension == "ips" {
+            let about = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            guard let changed = about?.contentModificationDate, changed > last - 2, about?.fileSize ?? 0 < 8 << 20,
+                  let data = try? Data(contentsOf: file), let report = Self.read(data, bundleID: bundleID), !known.contains(Self.name(of: report)) else { continue }
+            found.append(report)
+        }
+        found.sort { $0.time < $1.time }
+        guard (try? files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil else { return [] }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        for report in found {
+            if let data = try? encoder.encode(report) {
+                _ = files.createFile(atPath: folder.appendingPathComponent(Self.name(of: report)).path, contents: data, attributes: [.posixPermissions: 0o600])
+            }
+        }
+        _ = files.createFile(atPath: mark.path, contents: Data("\(Date.now.timeIntervalSince1970)".utf8), attributes: [.posixPermissions: 0o600])
+        for old in self.files.dropLast(Self.most) { try? files.removeItem(at: old) }
+        return found
+    }
+
+    public func deleteAll() { for file in files { try? FileManager.default.removeItem(at: file) } }
+
+    static func name(of report: Report) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = TimeZone(identifier: "UTC")
+        format.dateFormat = "yyyyMMdd'T'HHmmssSSS'Z'"
+        return "crash-\(format.string(from: report.time))-\(report.source)-\(report.site).json"
+    }
+}

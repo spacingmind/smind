@@ -228,7 +228,7 @@ func taskDiffCtx(ctx context.Context, wt, base string) (string, error) {
 	defer release()
 	key := fmt.Sprintf("diff\x00%d\x00%s", s.id, base)
 	return doShared(ctx, key, func() (string, error) {
-		d, err := runGitOutputEnvCtx(ctx, wt, s.env, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--cached", base)
+		d, err := runGitOutputEnvCtx(ctx, wt, s.env, "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--cached", base)
 		if err != nil {
 			return "", fmt.Errorf("diff against base %s: %w", base, err)
 		}
@@ -244,7 +244,7 @@ func taskFileDiffCtx(ctx context.Context, wt, base, path string) (string, error)
 	defer release()
 	key := fmt.Sprintf("filediff\x00%d\x00%s\x00%s", s.id, base, path)
 	return doShared(ctx, key, func() (string, error) {
-		d, err := runGitOutputEnvCtx(ctx, wt, s.env, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--cached", base, "--", path)
+		d, err := runGitOutputEnvCtx(ctx, wt, s.env, "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--cached", base, "--", path)
 		if err != nil {
 			return "", fmt.Errorf("diff %q against base %s: %w", path, base, err)
 		}
@@ -260,7 +260,7 @@ func taskChangedFilesCtx(ctx context.Context, wt, base string) ([]TaskFile, erro
 	defer release()
 	key := fmt.Sprintf("files\x00%d\x00%s", s.id, base)
 	files, err := doShared(ctx, key, func() ([]TaskFile, error) {
-		out, err := runGitOutputEnvCtx(ctx, wt, s.env, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "--cached", base)
+		out, err := runGitOutputEnvCtx(ctx, wt, s.env, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "-z", "--cached", base)
 		if err != nil {
 			return nil, fmt.Errorf("diff names against base %s: %w", base, err)
 		}
