@@ -206,6 +206,9 @@ extension ChatModel {
 
     /// Runs the turn's prompt with the fallback profile, in a new chat: the old one keeps its agent.
     public func retry(_ run: RunEntry, on profile: Profile) async throws {
+        guard !isSending else { return }
+        isSending = true
+        defer { isSending = false }
         struct Params: Encodable, Sendable { var taskId: Int64 }
         guard let taskID else { return }
         let new: Chat = try await connected().call("chat.create", Params(taskId: taskID))
@@ -233,7 +236,9 @@ extension ChatModel {
     }
 
     private func submit(_ run: RunEntry, prompt: String, notBefore: Date? = nil) async throws {
-        guard let chatID else { return }
+        guard !isSending, let chatID else { return }
+        isSending = true
+        defer { isSending = false }
         let config = RunConfig(run.summary)
         // The chat may have moved on to another agent since.
         let switches = options.chatProvider != nil && options.chatProvider != run.provider

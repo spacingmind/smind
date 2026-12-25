@@ -125,6 +125,7 @@ public final class SidebarModel {
 
     /// Reads what belongs to the daemon this app now talks to.
     public func forgetDaemon() {
+        hasLoaded = false
         pinned = memory.value(Self.pinnedKey) ?? []
         unread = memory.value(Self.unreadKey) ?? []
         filter = memory.value(Self.filterKey) ?? SidebarFilter()
