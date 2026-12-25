@@ -97,15 +97,17 @@ struct CrashReportTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let reports = try Self.keeper(root)
-        let order = Locked<[String]>([]), done = DispatchSemaphore(value: 0)
+        let order = Locked<[String]>([]), done = DispatchSemaphore(value: 0), asking = DispatchSemaphore(value: 0)
         var calls = 0
         // The second write is the report. While it is held, the user asks to turn collection off.
         let found = reports.collect(permit: { write in
             consent.whileOn {
                 calls += 1
                 if calls == 2 {
-                    DispatchQueue.global().async { consent.isOn = false; order.append("off"); done.signal() }
-                    Thread.sleep(forTimeInterval: 0.3)
+                    DispatchQueue.global().async { asking.signal(); consent.isOn = false; order.append("off"); done.signal() }
+                    // The worker has started to ask. With no lock its "off" lands within a few milliseconds, so the wait ends early.
+                    asking.wait()
+                    for _ in 0..<30 where order.value.isEmpty { Thread.sleep(forTimeInterval: 0.01) }
                     order.append("write")
                 }
                 write()
