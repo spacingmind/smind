@@ -375,7 +375,11 @@ public actor ManagedDaemon {
                 throw DaemonError.failed("The daemon ended right away.\(last.isEmpty ? "" : "\n\(last)")")
             }
             if let answer = await health(on: listenPort), await portOwner(on: listenPort) == pid {
-                return try keep(pid, answer.version ?? "unknown", layout.binary.path)
+                try keep(pid, answer.version ?? "unknown", layout.binary.path)
+                guard listenPort == port else {
+                    throw DaemonError.failed("The daemon runs on port \(listenPort), as its settings say, but this app looks for it on port \(port). Change one of the two.")
+                }
+                return
             }
             try await Task.sleep(for: .milliseconds(150))
         }
