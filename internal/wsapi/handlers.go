@@ -2248,8 +2248,8 @@ func handleRunAttach(reg *runs.Registry) handlerFunc {
 	}
 }
 
-// attachAndStream subscribes to runID and forwards its events as "chunk"
-// events on rc until the run goes terminal, at which point it returns the
+// attachAndStream subscribes to runID and forwards its events as live frames
+// (runEventFrame: "chunk", "tool_call", ...) on rc until the run goes terminal, at which point it returns the
 // same shape task.prompt always has: a taskPromptResult on success, or an
 // error if the run ended in StatusError or StatusStopped.
 //
@@ -2275,50 +2275,12 @@ func attachAndStream(ctx context.Context, rc *requestContext, reg *runs.Registry
 			if !ok {
 				return terminalResult(reg, runID)
 			}
-			switch e.Type {
-			case runs.EventTypeResync:
+			if e.Type == runs.EventTypeResync {
 				// The subscriber's bounded queue dropped events (#1374): the
 				// stream is no longer gapless, so tell the client to refetch.
 				rc.Emit("resync", runResyncParams{RunID: runID})
-			case taskrunner.EventTypeText:
-				rc.Emit("chunk", taskChunkParams{Text: e.Text})
-			case taskrunner.EventTypeUserMessage:
-				rc.Emit("user_message", taskChunkParams{Text: e.Text})
-			case taskrunner.EventTypeUserSteer:
-				rc.Emit("user_steer", userSteerParamsFrom(e))
-			case taskrunner.EventTypeThinking:
-				rc.Emit("thinking", taskChunkParams{Text: e.Text})
-			case taskrunner.EventTypeToolCall:
-				rc.Emit("tool_call", toRunToolCallParams(elider, e))
-			case taskrunner.EventTypeRaw:
-				rc.Emit("raw", toRunRawParams(e))
-			case taskrunner.EventTypeUsage:
-				rc.Emit("usage", runUsageParams{Usage: runs.UsageFromEvent(e.Usage)})
-			case taskrunner.EventTypeMcpServers:
-				rc.Emit("mcp_servers", runMcpServersParams{McpServers: e.McpServers})
-			case taskrunner.EventTypePermissionRequest:
-				rc.Emit("permission_request", permissionRequestParams{
-					RequestID: e.PermissionRequestID,
-					Summary:   e.PermissionSummary,
-					Options:   toPermissionOptionParams(e.PermissionOptions),
-					Detail:    e.PermissionDetail,
-				})
-			case taskrunner.EventTypeQuestionRequest:
-				if e.Question != nil && e.Question.Request != nil {
-					rc.Emit("question_request", questionRequestParams{RequestID: e.Question.RequestID, Request: *e.Question.Request})
-				}
-			case taskrunner.EventTypeQuestionResolved:
-				if e.Question != nil {
-					rc.Emit("question_resolved", questionResolvedParams{RequestID: e.Question.RequestID, Reason: string(e.Question.Resolution), Answer: e.Question.Answer})
-				}
-			case taskrunner.EventTypePermissionResolved:
-				rc.Emit("permission_resolved", permissionResolvedParams{
-					RequestID: e.PermissionRequestID,
-					OptionID:  e.PermissionOptionID,
-					Reason:    string(e.PermissionResolution),
-					RuleID:    e.PermissionRuleID,
-					Actor:     e.PermissionActor,
-				})
+			} else if event, params, ok := runEventFrame(elider, e); ok {
+				rc.Emit(event, params)
 			}
 		case <-cancelCh:
 			if !stopOnDetach {
@@ -2328,6 +2290,69 @@ func attachAndStream(ctx context.Context, rc *requestContext, reg *runs.Registry
 			cancelCh = nil
 		}
 	}
+}
+
+// runEventFrame is the one place a recorded event becomes a live frame of
+// run.attach and task.prompt. It is the streamed twin of toRunLogEvent: both
+// must give a client the same row for the same event (#1722), and
+// TestRunEventFrameMatchesRunLogEvent fails when a new taskrunner.EventType is
+// handled in only one of them. ok is false for an event that has no live frame:
+// EventTypeDone (the stream ends with the terminal result instead) and the
+// bookkeeping types internal/runs never records.
+func runEventFrame(elider *taskrunner.ToolCallElider, e taskrunner.Event) (event string, params any, ok bool) {
+	switch e.Type {
+	case taskrunner.EventTypeText:
+		return "chunk", taskChunkParams{Text: e.Text}, true
+	case taskrunner.EventTypeSessionNote:
+		return "chunk", taskChunkParams{Text: sessionNoteText(e.Text)}, true
+	case taskrunner.EventTypeUserMessage:
+		return "user_message", taskChunkParams{Text: e.Text}, true
+	case taskrunner.EventTypeUserSteer:
+		return "user_steer", userSteerParamsFrom(e), true
+	case taskrunner.EventTypeThinking:
+		return "thinking", taskChunkParams{Text: e.Text}, true
+	case taskrunner.EventTypeToolCall:
+		return "tool_call", toRunToolCallParams(elider, e), true
+	case taskrunner.EventTypeRaw:
+		return "raw", toRunRawParams(e), true
+	case taskrunner.EventTypeUsage:
+		return "usage", runUsageParams{Usage: runs.UsageFromEvent(e.Usage)}, true
+	case taskrunner.EventTypeMcpServers:
+		return "mcp_servers", runMcpServersParams{McpServers: e.McpServers}, true
+	case taskrunner.EventTypePermissionRequest:
+		return "permission_request", permissionRequestParams{
+			RequestID: e.PermissionRequestID,
+			Summary:   e.PermissionSummary,
+			Options:   toPermissionOptionParams(e.PermissionOptions),
+			Detail:    e.PermissionDetail,
+		}, true
+	case taskrunner.EventTypeQuestionRequest:
+		if e.Question == nil || e.Question.Request == nil {
+			return "", nil, false
+		}
+		return "question_request", questionRequestParams{RequestID: e.Question.RequestID, Request: *e.Question.Request}, true
+	case taskrunner.EventTypeQuestionResolved:
+		if e.Question == nil {
+			return "", nil, false
+		}
+		return "question_resolved", questionResolvedParams{RequestID: e.Question.RequestID, Reason: string(e.Question.Resolution), Answer: e.Question.Answer}, true
+	case taskrunner.EventTypePermissionResolved:
+		return "permission_resolved", permissionResolvedParams{
+			RequestID: e.PermissionRequestID,
+			OptionID:  e.PermissionOptionID,
+			Reason:    string(e.PermissionResolution),
+			RuleID:    e.PermissionRuleID,
+			Actor:     e.PermissionActor,
+		}, true
+	}
+	return "", nil, false
+}
+
+// sessionNoteText is a session note as chat text. Clients concatenate adjacent
+// chunks, so the note stays its own blockquote paragraph and the next assistant
+// text is not glued onto it. run.attach and run.logs both send it as a chunk.
+func sessionNoteText(note string) string {
+	return "\n\n> " + note + "\n\n"
 }
 
 func terminalResult(reg *runs.Registry, runID string) (any, error) {
@@ -2480,9 +2505,7 @@ func toRunLogEvent(el *taskrunner.ToolCallElider, e taskrunner.Event) runLogEven
 	case taskrunner.EventTypeDone:
 		return runLogEvent{Type: "done", StopReason: e.StopReason}
 	case taskrunner.EventTypeSessionNote:
-		// Clients concatenate adjacent chunks: keep the note its own
-		// blockquote paragraph so the next assistant text is not glued on.
-		return runLogEvent{Type: "chunk", Text: "\n\n> " + e.Text + "\n\n"}
+		return runLogEvent{Type: "chunk", Text: sessionNoteText(e.Text)}
 	case taskrunner.EventTypePermissionRequest:
 		return runLogEvent{
 			Type:      "permission_request",
