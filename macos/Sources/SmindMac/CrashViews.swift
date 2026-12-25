@@ -6,8 +6,6 @@ import SwiftUI
 /// The reports of this app's crashes. They stay on this Mac.
 @MainActor @Observable
 final class CrashKeeper {
-    nonisolated static let isOnKey = "keepsCrashReports"
-
     private(set) var count = 0
     /// The app crashed since it last started, and the user has not yet said they saw it.
     var latest: CrashReports.Report?
@@ -26,10 +24,12 @@ final class CrashKeeper {
     }
 
     func look() {
-        guard let reports, UserDefaults.standard.object(forKey: Self.isOnKey) as? Bool ?? true else { return }
+        let consent = CrashReports.Consent()
+        guard let reports, consent.isOn else { return }
         Task {
-            // The first time, what is there may be months old.
-            let found = await Task.detached { reports.collect() }.value
+            // The first time, what is there may be months old. The scan asks the user's answer again before it writes.
+            let found = await Task.detached { reports.collect(consent: consent) }.value
+            guard consent.isOn else { return recount() }
             count = reports.files.count
             latest = found.last { $0.time > .now - 7 * 86400 }
             if let latest { AppLog.write("last run crashed: \(latest.panicType)") }
@@ -52,13 +52,20 @@ final class CrashKeeper {
 
 struct CrashSettings: View {
     @Environment(AppModel.self) private var app
-    @AppStorage(CrashKeeper.isOnKey) private var isOn = true
+    private let consent: CrashReports.Consent
+    @State private var isOn: Bool
     @State private var asks = false
+
+    init(store: UserDefaults = .standard) {
+        let consent = CrashReports.Consent(store)
+        self.consent = consent
+        _isOn = State(initialValue: consent.isOn)
+    }
 
     var body: some View {
         let crashes = app.hub.crashes
         Section {
-            Toggle(isOn: $isOn) {
+            Toggle(isOn: Binding(get: { isOn }, set: { isOn = $0; consent.choose($0) { crashes.look() } })) {
                 Text("Keep a short report when this app crashes")
                 Text("On this Mac only. Nothing is sent. It says where in the code it happened, without any text of yours.")
             }

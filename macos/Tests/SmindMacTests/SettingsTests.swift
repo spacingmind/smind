@@ -259,4 +259,11 @@ struct SettingsTests {
             try await draw(sheet.id, ProviderSheetView(sheet: sheet, state: state, source: source), in: app)
         }
     }
+
+    @Test func crashReportsAreOffByDefault() async throws {
+        let store = UserDefaults(suiteName: "crash-settings-\(UUID().uuidString)")!
+        #expect(CrashReports.Consent.defaultIsOn == false)
+        try await draw("crash reports", Form { CrashSettings(store: store) }, in: AppModel())
+        #expect(!CrashReports.Consent(store).isOn && store.object(forKey: CrashReports.Consent.key) == nil)
+    }
 }

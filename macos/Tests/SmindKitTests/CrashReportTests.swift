@@ -49,4 +49,98 @@ struct CrashReportTests {
         try Self.ips(second: 9).write(to: system.appendingPathComponent("c.ips"), atomically: true, encoding: .utf8)
         #expect(reports.collect().isEmpty && !files.fileExists(atPath: system.appendingPathComponent("last-read").path))
     }
+
+    private static func consent() -> (CrashReports.Consent, UserDefaults) {
+        let store = UserDefaults(suiteName: "crash-consent-\(UUID().uuidString)")!
+        return (CrashReports.Consent(store), store)
+    }
+
+    private static func keeper(_ root: URL) throws -> CrashReports {
+        let system = root.appendingPathComponent("system"), folder = root.appendingPathComponent("crashes")
+        try FileManager.default.createDirectory(at: system, withIntermediateDirectories: true)
+        try Self.ips().write(to: system.appendingPathComponent("a.ips"), atomically: true, encoding: .utf8)
+        return CrashReports(folder: folder, system: system, bundleID: "dev.test")
+    }
+
+    @Test func defaultsOffOnFirstLaunch() throws {
+        let (consent, store) = Self.consent()
+        #expect(store.object(forKey: CrashReports.Consent.key) == nil && !consent.isOn)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let reports = try Self.keeper(root)
+        #expect(reports.collect(consent: consent).isEmpty && reports.files.isEmpty)
+    }
+
+    @Test func enableSavesConsent() throws {
+        let (consent, store) = Self.consent()
+        consent.isOn = true
+        #expect(store.object(forKey: CrashReports.Consent.key) as? Bool == true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let reports = try Self.keeper(root)
+        #expect(reports.collect(consent: consent).count == 1)
+    }
+
+    @Test func disableStops() throws {
+        let (consent, store) = Self.consent()
+        consent.isOn = true
+        consent.isOn = false
+        #expect(store.object(forKey: CrashReports.Consent.key) as? Bool == false && !consent.isOn)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(try Self.keeper(root).collect(consent: consent).isEmpty)
+    }
+
+    @Test func aWriteInProgressFinishesBeforeAnOptOutReturns() throws {
+        let (consent, _) = Self.consent()
+        consent.isOn = true
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let reports = try Self.keeper(root)
+        let order = Locked<[String]>([]), done = DispatchSemaphore(value: 0), asking = DispatchSemaphore(value: 0)
+        var calls = 0
+        // The second write is the report. While it is held, the user asks to turn collection off.
+        let found = reports.collect(permit: { write in
+            consent.whileOn {
+                calls += 1
+                if calls == 2 {
+                    DispatchQueue.global().async { asking.signal(); consent.isOn = false; order.append("off"); done.signal() }
+                    // The worker has started to ask. With no lock its "off" lands within a few milliseconds, so the wait ends early.
+                    asking.wait()
+                    for _ in 0..<30 where order.value.isEmpty { Thread.sleep(forTimeInterval: 0.01) }
+                    order.append("write")
+                }
+                write()
+            }
+        })
+        done.wait()
+        #expect(order.value == ["write", "off"])
+        #expect(found.count == 1 && reports.files.count == 1)
+        #expect(reports.collect(consent: consent).isEmpty)
+    }
+
+    @Test func choosingYesSavesAndStartsChoosingNoSavesAndDoesNot() {
+        let (consent, store) = Self.consent()
+        var started = 0
+        consent.choose(true) { started += 1 }
+        #expect(started == 1 && store.object(forKey: CrashReports.Consent.key) as? Bool == true)
+        consent.choose(false) { started += 1 }
+        #expect(started == 1 && store.object(forKey: CrashReports.Consent.key) as? Bool == false)
+    }
+
+    @Test func consentSurvivesRestart() {
+        for choice in [true, false] {
+            let (first, store) = Self.consent()
+            first.isOn = choice
+            #expect(CrashReports.Consent(store).isOn == choice)
+        }
+    }
+}
+
+private final class Locked<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: T
+    init(_ value: T) { stored = value }
+    var value: T { lock.lock(); defer { lock.unlock() }; return stored }
+    func append<E>(_ item: E) where T == [E] { lock.lock(); stored.append(item); lock.unlock() }
 }
