@@ -242,7 +242,10 @@ struct WorkAreaMinorTests {
         let shells = Shells()
         shells.connected(client)
         let shell = shells.shell("one", in: 1)
-        shell.screen = LiveDaemonTests.RecordingScreen()
+        // The shell holds its screen weakly.
+        let screen = LiveDaemonTests.RecordingScreen()
+        defer { withExtendedLifetime(screen) {} }
+        shell.screen = screen
         let list = await transport.next()
         #expect(list.method == "terminal.list")
         #expect(shell.phase == .opening)
@@ -261,7 +264,10 @@ struct WorkAreaMinorTests {
         let shells = Shells()
         shells.connected(client)
         let shell = shells.shell("gone", in: 1)
-        shell.screen = LiveDaemonTests.RecordingScreen()
+        // The shell holds its screen weakly.
+        let screen = LiveDaemonTests.RecordingScreen()
+        defer { withExtendedLifetime(screen) {} }
+        shell.screen = screen
         let list = await transport.next()
         shell.type("rm -rf build\n")
         transport.push(#"{"id":"\#(list.id!)","result":[]}"#)

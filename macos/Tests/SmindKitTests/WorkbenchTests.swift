@@ -101,7 +101,8 @@ struct WorkbenchTests {
         let empty = LayoutNode.split(Split(id: 2, isStacked: true, children: [], sizes: []))
         let root = LayoutNode.split(Split(id: 1, isStacked: false, children: [empty, .pane(Pane(id: 0))], sizes: [0.5, 0.5]))
         var layout = try JSONDecoder().decode(TaskLayout.self, from: JSONEncoder().encode(CorruptLayout(root: root)))
-        #expect(layout.open(PaneTab(.file, "a"), beside: 0, at: .right))
+        let isOpen = layout.open(PaneTab(.file, "a"), beside: 0, at: .right)
+        #expect(isOpen)
         #expect(layout.panes.count == 2)
     }
 

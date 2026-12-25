@@ -328,7 +328,8 @@ public final class TaskFamily: DaemonModel {
     private struct OfTask: Encodable, Sendable { var taskId: Int64 }
     private struct ByID: Encodable, Sendable { var id: Int64 }
     private struct OfTasks: Encodable, Sendable { var taskIds: [Int64] }
-    static let runListChunk = 500
+    /// The most tasks that the daemon takes in one `run.list`.
+    nonisolated static let runListChunk = 500
 
     private func load() async {
         guard let client, let task = taskID else { return }
