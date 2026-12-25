@@ -90,3 +90,41 @@ export function writeRunConfigPreference(taskId: number | null, chatId: number |
     // Best-effort only.
   }
 }
+
+/** The run settings a turn carries, as `RunEntry` and run.list's rows report them. */
+export interface RunSettingsSource {
+  provider: string;
+  permissionMode: string;
+  autoAccept: boolean;
+  thinkingLevel: ThinkingLevel;
+  model?: string;
+  profileId?: number;
+}
+
+/**
+ * The composer state that reproduces a finished turn's settings: its provider, model, thinking level,
+ * permission mode, auto-accept and the agent it launched with. A send is only ever tagged with that
+ * agent while every field still equals the profile's (lib/run-profile.ts), and that held when this
+ * turn was sent, so `custom: false` is accurate.
+ */
+export function runConfigFromRun(run: RunSettingsSource): RunConfigState {
+  return {
+    baseAgentId: run.profileId ? String(run.profileId) : null,
+    custom: false,
+    provider: run.provider,
+    permissionMode: run.permissionMode,
+    autoAccept: run.autoAccept,
+    thinkingLevel: run.thinkingLevel,
+    model: run.model ?? "",
+  };
+}
+
+/**
+ * A new fork starts with the settings of the turn it was forked at (#1728): the fork is a new chat with
+ * no stored run config, so without this it would fall back to the provider's or the workspace's default
+ * model. Never overwrites a config the chat already has.
+ */
+export function seedForkRunConfig(taskId: number, chatId: number, run: RunSettingsSource): void {
+  if (!run.provider || readRunConfigPreference(taskId, chatId, false) !== null) return;
+  writeRunConfigPreference(taskId, chatId, runConfigFromRun(run));
+}

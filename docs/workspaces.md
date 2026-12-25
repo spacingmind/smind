@@ -168,6 +168,10 @@ written.
   with `fork_unavailable` when the provider cannot; `mode: seeded` starts a
   fresh session whose first prompt carries a condensed account of earlier turns
   (`chat.forkSeed` returns that text).
+- The web client seeds a new fork's composer with the settings of the turn it
+  was forked at (provider, model, thinking level, permission mode, auto-accept
+  and the agent it launched with). The daemon does not copy them: they are the
+  composer's stored per-chat run config, written when the fork returns.
 - `kind: retry` is edit-and-retry: the anchor is the turn before the one being
   replaced, and the client sends the edited prompt next.
 - `turn.undo {runId, dryRun?, confirmShared?}` restores the files one finished
