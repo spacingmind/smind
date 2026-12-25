@@ -34,7 +34,7 @@ The relay does **not** see your workspace names, repository paths, git branches,
 
 - **Unused self-enrolled hosts:** deleted automatically if never admitted within **24 hours** (`--unused-host-ttl`).
 - **Idle hosts:** deleted automatically after **90 days** without an admission and with no live stream (`--idle-host-ttl`).
-- **Reconnect buffers:** held in memory only, bounded per route (200 frames / 4 MiB per side), and garbage-collected **5 minutes** after both sides disconnect (`DefaultRouteGrace`). No ciphertext is ever written to disk.
+- **Reconnect buffers:** held in memory only, bounded per route (200 frames / 4 MiB per side; a sender is held back instead of evicting while the receiving side is attached, see [relay-ops.md](relay-ops.md#slow-devices-backpressure)), and garbage-collected **5 minutes** after both sides disconnect (`DefaultRouteGrace`). No ciphertext is ever written to disk.
 - **In-memory rate-limit windows:** per-IP enrolment timestamps expire automatically after 24 hours.
 - **Stopping use:** delete `relay-connect.json` (or run `smind identity reset`) on the daemon to stop dialling the relay; the idle host record is collected automatically after the idle TTL, or immediately by an operator with `smind relay host rm <id>`.
 
