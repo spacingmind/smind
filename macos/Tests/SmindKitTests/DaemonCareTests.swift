@@ -72,6 +72,12 @@ struct DaemonCareTests {
         #expect(care.errors[.scratch] == nil)
         #expect(!care.busy.contains(.scratch))
     }
+
+    @Test func zeroBytesFormatsAsNumericZeroKB() {
+        #expect(DaemonCare.size(0) == "0 KB")
+        #expect(DaemonCare.size(-1) == "0 KB")
+        #expect(!DaemonCare.size(2048).contains("Zero"))
+    }
 }
 
 @MainActor

@@ -175,5 +175,7 @@ public final class DaemonCare: DaemonModel {
         }
     }
 
-    public nonisolated static func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+    public nonisolated static func size(_ bytes: Int64) -> String {
+        bytes <= 0 ? "0 KB" : ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
 }
