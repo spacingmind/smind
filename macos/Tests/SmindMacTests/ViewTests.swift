@@ -509,10 +509,13 @@ struct ViewTests {
             return found
         }
         func place(_ view: NSView) -> NSRect { view.convert(view.bounds, to: nil) }
-        let notNow = try await wait(for: "the banner shows") { buttons(in: content).first { $0.title == "Not Now" } }
+        // Without a daemon the banner may be the one about the connection. Either sits in the same place.
+        let bannerTitles: Set<String> = ["Not Now", "Set Up…", "Retry Now", "Start Daemon", "Install Daemon…", "Update Daemon…", "Use This Mac", "Dismiss", "Show Report"]
+        let notNow = try await wait(for: "the banner shows") { buttons(in: content).first { bannerTitles.contains($0.title) } }
         try await settle()
+        print("Buttons under the banner:", buttons(in: content).map(\.title))
         // The window's coordinates start at the bottom. Whatever else has a button is below the banner's.
-        let others = buttons(in: content).filter { $0 !== notNow && $0.title != "Set Up…" && !$0.isHidden }
+        let others = buttons(in: content).filter { !bannerTitles.contains($0.title) && !$0.isHidden }
         let top = try #require(others.max { place($0).midY < place($1).midY }, "the panes have buttons")
         #expect(place(top).midY < place(notNow).minY, "the strip is below the banner, not behind it")
     }
@@ -566,7 +569,13 @@ struct ViewTests {
             // The title is the first field of the sheet.
             return fields(in: root).first.flatMap { editor.delegate === $0 ? $0 : nil }
         }
-        _ = try await wait(for: "the cursor is in the Title field", editing)
+        _ = try await wait(for: "the New Task sheet shows") { window.attachedSheet?.contentView.flatMap { buttons(in: $0).contains(where: { $0.title == "Create Task" }) ? true : nil } }
+        do {
+            _ = try await wait(for: "the cursor is in the Title field", editing)
+        } catch {
+            print("First responder of the sheet:", String(describing: window.attachedSheet?.firstResponder), "key:", window.attachedSheet?.isKeyWindow ?? false)
+            throw error
+        }
     }
 
     @Test func thePaletteTakesTheArrowKeys() async throws {
