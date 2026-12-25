@@ -127,6 +127,7 @@ struct DeleteAutomationSheet: View {
 /// The limits that every automation has.
 struct RailFields: View {
     @Binding var definition: Automation.Definition
+    @Binding var budgetValid: Bool
 
     var body: some View {
         let isPR = definition.signal.kind == "github.pr", isCron = definition.signal.kind == "cron"
@@ -134,8 +135,12 @@ struct RailFields: View {
             number("Starts in an hour", $definition.rails.maxRunsPerHour, usual: isPR ? "1, at most \(FollowUp.mostRuns)" : "2")
             TextField("Minutes in which the same thing counts once", value: $definition.rails.dedupeWindowMinutes, format: .number.grouping(.never), prompt: Text(isCron ? "0" : "1440"))
             number("Pause after failures", $definition.rails.pauseAfterFailures, usual: "3")
-            TextField("Budget of a run, in dollars", value: Binding { definition.template.budgetUsd == 0 ? nil : definition.template.budgetUsd } set: { definition.template.budgetUsd = $0 ?? 0 },
-                      format: .number, prompt: Text("3"))
+            MoneyField(
+                "Budget of a run, in dollars",
+                amount: Binding { definition.template.budgetUsd == 0 ? nil : definition.template.budgetUsd } set: { definition.template.budgetUsd = $0 ?? 0 },
+                prompt: "3",
+                isValid: $budgetValid
+            )
             number("Longest run, in minutes", $definition.template.maxRunMinutes, usual: "45")
         } header: {
             Text("Limits")
@@ -155,6 +160,7 @@ struct AutomationEditor: View {
     let profiles: [ProfileRecord]
     let source: PageSource
     @State private var draft: Automation.Definition
+    @State private var budgetValid = true
 
     init(automation: Automation?, profiles: [ProfileRecord], source: PageSource) {
         (self.automation, self.profiles, self.source) = (automation, profiles, source)
@@ -164,7 +170,7 @@ struct AutomationEditor: View {
     private func text(_ path: WritableKeyPath<Automation.Definition, String?>) -> Binding<String> { Binding { draft[keyPath: path] ?? "" } set: { draft[keyPath: path] = $0 } }
 
     var body: some View {
-        ActionSheet(title: automation.map { "Edit \($0.definition.name)" } ?? "New automation", action: automation == nil ? "Create" : "Save", isEnabled: draft.problem == nil) {
+        ActionSheet(title: automation.map { "Edit \($0.definition.name)" } ?? "New automation", action: automation == nil ? "Create" : "Save", isEnabled: draft.problem == nil && budgetValid) {
             try await AutomationSettings(source.client).save(draft, as: automation?.id)
             source.reload()
             return true
@@ -179,7 +185,7 @@ struct AutomationEditor: View {
                 }
                 signal
                 task
-                RailFields(definition: $draft)
+                RailFields(definition: $draft, budgetValid: $budgetValid)
                 Section {
                     Toggle(isOn: $draft.rails.memoryEnabled) {
                         Text("Keep notes from run to run")
@@ -520,12 +526,13 @@ struct FollowUpSheet: View {
     let source: PageSource
     @State private var doing = Doing()
     @State private var made: Int64?
+    @State private var budgetValid = true
 
     private var settings: AutomationSettings { AutomationSettings(source.client) }
 
     var body: some View {
         let problem = draft.rails.maxRunsPerHour > FollowUp.mostRuns ? "At most \(FollowUp.mostRuns) starts in an hour." : draft.problem
-        ActionSheet(title: draft.template.titleTemplate, action: saved == nil ? "Create and Turn On" : "Save", isEnabled: problem == nil && (saved != nil || isWatched)) {
+        ActionSheet(title: draft.template.titleTemplate, action: saved == nil ? "Create and Turn On" : "Save", isEnabled: problem == nil && budgetValid && (saved != nil || isWatched)) {
             // Made but not turned on, it is not made again.
             let one = try await settings.save(draft, as: saved?.id ?? made)
             made = one.id
@@ -555,7 +562,7 @@ struct FollowUpSheet: View {
                 } footer: {
                     Text("Filled in: " + FollowUp.placeholders.map { "{{signal.\($0)}}" }.joined(separator: " ")).foregroundStyle(.secondary).textSelection(.enabled)
                 }
-                RailFields(definition: $draft)
+                RailFields(definition: $draft, budgetValid: $budgetValid)
             }
             .formStyle(.grouped)
             .frame(width: 500, height: 380)

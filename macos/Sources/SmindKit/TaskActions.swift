@@ -237,13 +237,22 @@ public struct Budget: Equatable, Sendable {
     }
 
     /// Reads "5", "$5.50" or "5,5". Nil when it is not an amount above zero with at most two decimals.
-    public static func amount(_ text: String) -> Double? {
+    public static func amount(_ text: String) -> Double? { amount(text, allowingZero: false) }
+
+    /// Reads "0", "5", "$5.50" or "5,5". Nil when it is not a dollar amount with at most two decimals.
+    public static func amount(_ text: String, allowingZero: Bool) -> Double? {
         let text = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
         let digits = text.hasPrefix("$") ? String(text.dropFirst()).trimmingCharacters(in: .whitespaces) : text
         let parts = digits.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count <= 2, parts.allSatisfy({ $0.allSatisfy { ("0"..."9").contains($0) } }),
-              parts.count == 1 || parts[1].count <= 2, let value = Double(digits), value > 0 else { return nil }
+              parts.count == 1 || parts[1].count <= 2, let value = Double(digits),
+              allowingZero ? value >= 0 : value > 0 else { return nil }
         return value
+    }
+
+    /// Formats a dollar amount for editing without locale grouping separators.
+    public static func editable(_ amount: Double) -> String {
+        amount.rounded() == amount ? String(Int(amount)) : String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), amount)
     }
 }
 

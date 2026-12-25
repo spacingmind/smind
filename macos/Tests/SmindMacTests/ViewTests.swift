@@ -561,4 +561,43 @@ struct ViewTests {
             #expect(told.texts == (hides ? ["no network"] : []) && work.error == (hides ? nil : "no network"))
         }
     }
+
+    @Test func draggedTabRejectsForeignTasks() {
+        let tab = DraggedTab(id: "file:README.md", taskID: 1)
+        #expect(tab.belongs(to: 1))
+        #expect(!tab.belongs(to: 2))
+        #expect(!tab.belongs(to: nil))
+        #expect(!DraggedTab(id: "file:README.md", taskID: nil).belongs(to: nil))
+    }
+
+    @Test func attachmentTempCleanRemovesPreviewFolder() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("smind-test-\(UUID().uuidString)", isDirectory: true)
+        let preview = AttachmentTemp.folder(in: base).appendingPathComponent("run-1/secret.txt")
+        try FileManager.default.createDirectory(at: preview.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try Data("secret".utf8).write(to: preview)
+        #expect(FileManager.default.fileExists(atPath: preview.path))
+        AttachmentTemp.clean(in: base)
+        #expect(!FileManager.default.fileExists(atPath: AttachmentTemp.folder(in: base).path))
+    }
+
+    @Test func reconnectKeepsTheLinkWhenSelectionDidNotChange() {
+        let hub = Hub()
+        defer { hub.connection.stop() }
+        let before = hub.connection
+        hub.reconnect()
+        #expect(hub.connection === before)
+    }
+
+    @Test func leavingArchivedTaskDropsItsUnsavedDocuments() async throws {
+        let app = makeApp(tasks: 1...2)
+        app.documents.connected(await ScriptedDaemon.client(Self.files))
+        let one = app.documents.document("a.txt", in: 1)
+        let two = app.documents.document("b.txt", in: 2)
+        _ = try await wait(for: "both read") { one.phase == .text && two.phase == .text ? true : nil }
+        one.text = "edit-1"
+        two.text = "edit-2"
+        app.hub.leave([1])
+        #expect(app.documents.unsaved.map(\.taskID) == [2])
+    }
 }

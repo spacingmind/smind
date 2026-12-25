@@ -228,6 +228,7 @@ struct FleetAccessSheet: View {
     @State private var code = ""
     @State private var grant: FleetHost.Grant
     @State private var roots: String
+    @State private var costValid = true
     @State private var doing = Doing()
 
     init(host: FleetHost, isApproval: Bool, source: PageSource) {
@@ -238,7 +239,7 @@ struct FleetAccessSheet: View {
 
     var body: some View {
         ActionSheet(title: isApproval ? "Let \(host.alias) in?" : "What \(host.alias) may do here", action: isApproval ? "Let It In" : "Save",
-                    isEnabled: grant.problem == nil && (!isApproval || host.isCode(code)) && !doing.isBusy) {
+                    isEnabled: grant.problem == nil && costValid && (!isApproval || host.isCode(code)) && !doing.isBusy) {
             if isApproval { try await Fleet(source.client).approve(host, code: code, grant: grant) } else { try await Fleet(source.client).setGrant(grant, for: host.id) }
             source.reload()
             return true
@@ -268,9 +269,17 @@ struct FleetAccessSheet: View {
                     if app.sidebar.sections.isEmpty { Text("There is no project yet.").foregroundStyle(.secondary) }
                 }
                 Section("Limits") {
-                    TextField("Agents at once", value: $grant.maxLiveAgents, format: .number)
-                    TextField("Minutes per run", value: Binding { grant.maxWallSeconds / 60 } set: { grant.maxWallSeconds = $0 * 60 }, format: .number)
-                    TextField("Dollars in 24 hours", value: $grant.maxCostUsd, format: .number)
+                    TextField("Agents at once", value: $grant.maxLiveAgents, format: .number.grouping(.never))
+                    TextField("Minutes per run", value: Binding { grant.maxWallSeconds / 60 } set: { grant.maxWallSeconds = $0 * 60 }, format: .number.grouping(.never))
+                    MoneyField(
+                        "Dollars in 24 hours",
+                        amount: Binding { grant.maxCostUsd } set: { grant.maxCostUsd = $0 ?? 0 },
+                        prompt: "0",
+                        allowingZero: true,
+                        allowsEmpty: false,
+                        zeroNote: "blocks paid runs",
+                        isValid: $costValid
+                    )
                 }
             }
             .formStyle(.grouped)

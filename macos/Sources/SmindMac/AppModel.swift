@@ -183,18 +183,32 @@ final class AppModel {
     }
 
     func endShell(_ id: String) {
+        opensTerminal = workbench.layout.tabs.count { $0.kind == .terminal } > 1
         workbench.edit { $0.close(PaneTab(.terminal, id).id) }
         Task { await shells.close(id) }
     }
 
     func closeTab(_ tab: PaneTab? = nil) {
         guard let tab = tab ?? workbench.layout.focusedPane.activeTab else { return }
-        if tab.kind == .terminal { opensTerminal = workbench.layout.tabs.count { $0.kind == .terminal } > 1 }
+        if tab.kind == .terminal {
+            endShell(tab.value)
+            return
+        }
         if tab.kind == .file, let task = workbench.taskID {
             if let file = documents.opened(tab.value, in: task), file.isDirty { return ask(aboutUnsaved: file, tab) }
             documents.close(tab.value, in: task)
         }
         workbench.edit { $0.close(tab.id) }
+    }
+
+    func closeTabs(_ tabs: [PaneTab]) {
+        guard let task = workbench.taskID else { return }
+        let dirty = tabs.filter { $0.kind == .file }.compactMap { documents.opened($0.value, in: task) }.filter(\.isDirty)
+        guard Self.mayLose(dirty, "Close without Saving") else { return }
+        for tab in tabs {
+            if tab.kind == .file { documents.close(tab.value, in: task) }
+            closeTab(tab)
+        }
     }
 
     func name(of tab: PaneTab) -> String {

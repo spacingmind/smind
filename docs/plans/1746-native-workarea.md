@@ -6,6 +6,6 @@ Acceptance: shared locale-independent money entry; closing tabs ends PTYs but hi
 
 Named tests: NativeCareTests (command deadline and text reload), PermissionSettingsTests.repeatedScopeIDsDoNotTrap; native view tests cover tab lifecycle and money entry where platform support permits.
 
-Out of scope: chat/drafts, DaemonConnection, SidebarModel, goal editing semantics. K7 is deferred until #1751 merges. No agents, daemon access, PR creation or merge.
+Out of scope: chat/drafts, DaemonConnection, SidebarModel, goal editing semantics. K7 off-main-actor parsing and unchanged-diff caching are included in `Worktree` ready for #1751. No agents, daemon access, PR creation or merge.
 
 Validation: run failing regression tests before fixes, kit tests, native build, repository test/lint. SmindMacTests require CI. Human will create the PR; independent validation cannot be requested without violating the no-agent rule.
