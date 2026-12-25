@@ -151,17 +151,17 @@ public actor ManagedDaemon {
 
     private struct Health: Decodable, Sendable { var service: String?; var version: String?; var managedBy: String? }
 
-    private func health() async -> Health? {
-        guard let url = URL(string: "http://127.0.0.1:\(port)/healthz") else { return nil }
+    private func health(on targetPort: Int? = nil) async -> Health? {
+        guard let url = URL(string: "http://127.0.0.1:\(targetPort ?? port)/healthz") else { return nil }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 2)
         request.httpShouldHandleCookies = false
         guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return (try? JSONDecoder().decode(Health.self, from: data)) ?? Health()
     }
 
-    private func portOwner() async -> Int32? {
+    private func portOwner(on targetPort: Int? = nil) async -> Int32? {
         let tool = ["/usr/sbin/lsof", "/usr/bin/lsof"].first { FileManager.default.isExecutableFile(atPath: $0) } ?? "/usr/sbin/lsof"
-        let found = try? await Command.run(tool, ["-nP", "-tiTCP:\(port)", "-sTCP:LISTEN"])
+        let found = try? await Command.run(tool, ["-nP", "-tiTCP:\(targetPort ?? port)", "-sTCP:LISTEN"])
         return found?.output.split(separator: "\n").first.flatMap { Int32($0.trimmingCharacters(in: .whitespaces)) }
     }
 
@@ -357,6 +357,7 @@ public actor ManagedDaemon {
             try? file.write(contentsOf: Data("\(Self.startMark)\n".utf8))
             try? file.close()
         }
+        let listenPort = Self.configuredPort(environment: environment)
         let pid = try Command.detach(layout.binary.path, ["serve"], environment: environment, log: layout.log.path)
         ended[pid] = nil
         Thread.detachNewThread { [weak self] in
@@ -373,12 +374,78 @@ public actor ManagedDaemon {
                 let last = logTail().split(separator: "\n").suffix(3).filter { !$0.contains(Self.startMark) }.joined(separator: "\n")
                 throw DaemonError.failed("The daemon ended right away.\(last.isEmpty ? "" : "\n\(last)")")
             }
-            if let answer = await health(), await portOwner() == pid {
+            if let answer = await health(on: listenPort), await portOwner(on: listenPort) == pid {
                 return try keep(pid, answer.version ?? "unknown", layout.binary.path)
             }
             try await Task.sleep(for: .milliseconds(150))
         }
         throw DaemonError.failed("The daemon started but does not answer. Its log: \(layout.log.path)")
+    }
+
+    /// The port `smind serve` actually binds on loopback: `SMIND_LISTEN` if set, else `server.listen` or `server.port`
+    /// from `<SMIND_HOME>/config.yaml`, else the default port.
+    static func configuredPort(environment: [String: String]) -> Int {
+        let config = TokenSource.defaultHome(environment: environment).appendingPathComponent("config.yaml")
+        let yaml = (try? String(contentsOf: config, encoding: .utf8)) ?? ""
+        return configuredPort(yaml: yaml, environment: environment)
+    }
+
+    static func configuredPort(yaml: String, environment: [String: String] = [:]) -> Int {
+        if let listen = environment["SMIND_LISTEN"]?.trimmingCharacters(in: .whitespacesAndNewlines), !listen.isEmpty {
+            return port(fromListen: listen) ?? Endpoint.default.port
+        }
+        var inServer = false
+        var serverIndent: Int?
+        var listenPort: Int?
+        var explicitPort: Int?
+        for raw in yaml.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let line = String(raw)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
+            let indent = line.prefix(while: { $0 == " " || $0 == "\t" }).count
+            if indent == 0 {
+                let head = stripComment(trimmed).trimmingCharacters(in: .whitespaces)
+                inServer = head == "server:"
+                serverIndent = nil
+                continue
+            }
+            guard inServer else { continue }
+            if serverIndent == nil { serverIndent = indent }
+            guard indent == serverIndent, let colon = trimmed.firstIndex(of: ":") else { continue }
+            let key = trimmed[..<colon].trimmingCharacters(in: .whitespaces)
+            let value = unquote(stripComment(String(trimmed[trimmed.index(after: colon)...])).trimmingCharacters(in: .whitespaces))
+            if key == "listen", !value.isEmpty {
+                listenPort = port(fromListen: value)
+            } else if key == "port", let n = Int(value), (1...65535).contains(n) {
+                explicitPort = n
+            }
+        }
+        return listenPort ?? explicitPort ?? Endpoint.default.port
+    }
+
+    private static func stripComment(_ text: String) -> String {
+        var quote: Character?
+        for (index, ch) in zip(text.indices, text) {
+            if let q = quote {
+                if ch == q { quote = nil }
+            } else if ch == "\"" || ch == "'" {
+                quote = ch
+            } else if ch == "#" {
+                return String(text[..<index])
+            }
+        }
+        return text
+    }
+
+    private static func unquote(_ text: String) -> String {
+        guard text.count >= 2, let first = text.first, first == text.last, first == "\"" || first == "'" else { return text }
+        return String(text.dropFirst().dropLast())
+    }
+
+    private static func port(fromListen value: String) -> Int? {
+        guard let colon = value.lastIndex(of: ":") else { return nil }
+        guard let n = Int(value[value.index(after: colon)...]), (1...65535).contains(n) else { return nil }
+        return n
     }
 
     private func noted(_ pid: Int32, _ code: Int32) { ended[pid] = code }
