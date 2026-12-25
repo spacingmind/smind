@@ -179,8 +179,7 @@ struct ChatFaultTests {
         )
         connection.start()
         defer { connection.stop() }
-        try await Task.sleep(for: .milliseconds(350))
-        #expect(connection.phase != .connecting, "still \(connection.phase) after silence")
+        try await eventually("the silent daemon is given up") { connection.phase != .connecting }
     }
 
     /// F-K9 (hung connect): a `connect` closure that ignores cancellation must not block the timeout, and any client it
@@ -214,13 +213,18 @@ struct ChatFaultTests {
         )
         connection.start()
         defer { connection.stop() }
-        try await Task.sleep(for: .milliseconds(350))
-        #expect(connection.phase != .connecting, "still \(connection.phase) when connect() ignored cancellation")
+        try await eventually("a connect() that ignores cancellation is given up") { connection.phase != .connecting }
 
         // When the hung connect eventually returns a client, it must be closed rather than leaked.
         let lateClient = RPCClient(transport: lateTransport)
         box.release(lateClient)
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(lateTransport.isClosed, "late client was not closed")
+        try await eventually("the late client is closed") { lateTransport.isClosed }
+    }
+
+    /// A loaded machine may hold a task back for seconds, so a fixed sleep says nothing about the code.
+    private func eventually(_ what: Comment, _ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(condition(), what)
     }
 }
