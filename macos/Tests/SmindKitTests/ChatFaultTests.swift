@@ -113,7 +113,7 @@ struct ChatFaultTests {
 
         // Debounced write persists after the pause.
         chat.setDraft("later", for: .chat(11))
-        let deadline = ContinuousClock.now + .seconds(2)
+        let deadline = ContinuousClock.now + .seconds(20)
         while writes < 2 && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }

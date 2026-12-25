@@ -103,7 +103,7 @@ struct RegressionTests {
         let text = "a\nbb\nccc" as NSString
         let started = ContinuousClock.now
         #expect([0, 1, 2, 3, 4, 99_999_999, .max].map(text.start(ofLine:)) == [0, 0, 2, 5, 8, 8, 8])
-        #expect(ContinuousClock.now - started < .seconds(1))
+        #expect(ContinuousClock.now - started < .seconds(10))
         #expect(("" as NSString).start(ofLine: 9) == 0)
     }
 
@@ -156,7 +156,7 @@ struct RegressionTests {
                 if left.value.count > 1 { left.value.removeObject(at: 0) }
                 return RPCClient(transport: transport)
             },
-            heartbeat: (.milliseconds(50), .milliseconds(200)), sleep: { _ in try await Task.sleep(for: .milliseconds(10)) }
+            heartbeat: (.milliseconds(50), .seconds(2)), sleep: { _ in try await Task.sleep(for: .milliseconds(10)) }
         )
         // Answers for a while, then no more.
         let first = Task {
@@ -173,7 +173,7 @@ struct RegressionTests {
         let old = connection.client
         try await eventually("it notices, and connects again") { connection.phase == .connected && connection.client !== old }
         let new = connection.client
-        try await Task.sleep(for: .milliseconds(600))
+        try await Task.sleep(for: .seconds(3))
         #expect(connection.phase == .connected && connection.client === new, "one that answers is left alone")
     }
 

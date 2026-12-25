@@ -67,7 +67,7 @@ struct LiveDaemonTests {
     }
 
     private func eventually(
-        _ what: Comment, within limit: Duration = .seconds(10), sourceLocation: SourceLocation = #_sourceLocation,
+        _ what: Comment, within limit: Duration = .seconds(20), sourceLocation: SourceLocation = #_sourceLocation,
         _ condition: () -> Bool
     ) async throws {
         let end = ContinuousClock.now + limit

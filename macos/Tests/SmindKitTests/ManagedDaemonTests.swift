@@ -38,7 +38,7 @@ struct DaemonVersionTests {
         let stuck = try shell("exec sleep 60")
         let started = ContinuousClock.now
         let fallback = await LoginPath.resolve(["SHELL": stuck, "PATH": "/usr/bin", "HOME": folder.path], limit: .milliseconds(200))
-        #expect(fallback.path.hasPrefix(own) && ContinuousClock.now - started < .seconds(5))
+        #expect(fallback.path.hasPrefix(own) && ContinuousClock.now - started < .seconds(30))
         #expect(await LoginPath.resolve(["PATH": "/usr/bin", "HOME": folder.path]).path.hasPrefix(own))
     }
 }

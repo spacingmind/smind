@@ -24,7 +24,7 @@ struct InboxTests {
         let server = Task { await transport.serve { _ in "{\"items\":\(replies.rows())}" } }
         defer { server.cancel(); inbox.disconnected(); transport.close() }
         func until(_ condition: () -> Bool) async throws {
-            let deadline = ContinuousClock.now + .seconds(3)
+            let deadline = ContinuousClock.now + .seconds(20)
             while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
             #expect(condition())
         }

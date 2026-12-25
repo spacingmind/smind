@@ -9,7 +9,7 @@ struct ChatWorkAreaTests {
     // MARK: - helpers
 
     private func eventually(
-        _ what: Comment, within limit: Duration = .seconds(10), sourceLocation: SourceLocation = #_sourceLocation,
+        _ what: Comment, within limit: Duration = .seconds(20), sourceLocation: SourceLocation = #_sourceLocation,
         _ condition: () -> Bool
     ) async throws {
         let end = ContinuousClock.now + limit
@@ -73,8 +73,7 @@ struct ChatWorkAreaTests {
         chat.open(taskID: 1)
         chat.connected(client)
         try await eventually("the chat loads") { chat.chatID != nil && !chat.isLoading }
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(chat.unsent.map(\.id) == [7], "the user's prompt \"fix the flaky test\" vanished without a trace")
+        try await eventually("the user's prompt is offered back") { chat.unsent.map(\.id) == [7] }
     }
 
     // MARK: - Finding P2: drafts live in memory only

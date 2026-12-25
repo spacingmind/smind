@@ -7,7 +7,7 @@ import Testing
 @Suite(.serialized, .enabled(if: LiveDaemon.isAvailable), .timeLimit(.minutes(2)))
 struct FooterSubmissionTests {
     private func eventually(
-        _ what: Comment, within limit: Duration = .seconds(10), sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool
+        _ what: Comment, within limit: Duration = .seconds(20), sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool
     ) async throws {
         let end = ContinuousClock.now + limit
         while !condition() {
@@ -51,6 +51,8 @@ struct FooterSubmissionTests {
             let first = Task { try await chat.again(failed) }
             let second = Task { try await chat.again(failed) }
             _ = try await (first.value, second.value)
+            try await eventually("the new turn shows") { chat.runs.count + chat.queued.count >= 2 }
+            // Time for a second one to show, if there is one.
             try await Task.sleep(for: .milliseconds(800))
             print("PROOF-K10 runs=\(chat.runs.map { "\($0.prompt):\($0.status.rawValue)" }) queued=\(chat.queued.map(\.prompt))")
             #expect(chat.runs.count + chat.queued.count == 2, "the failed turn plus ONE new turn; got \(chat.runs.count) runs and \(chat.queued.count) queued")

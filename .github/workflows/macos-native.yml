@@ -82,9 +82,12 @@ jobs:
           (sleep 420; for p in $(pgrep -f swiftpm-testing); do sample "$p" 2 -mayDie | sed -n '/Call graph/,/Total number/p' | grep -E 'Thread_|SmindMacPackageTests|semaphore|waitUntilExit|__wait' | cut -c1-220 | head -150; kill -9 "$p"; done) &
           cargo test --release --locked --manifest-path link/Cargo.toml --target "$(rustc -vV | sed -n 's/^host: //p')"
           # One after the other: drawing windows keeps the main thread, and the others would miss what is live only briefly.
-          swift test --skip-build --filter SmindKitTests
-          swift test --skip-build --filter SmindMacTests
-          kill %1
+          # The second also runs when the first fails, so that one run tells of both.
+          failed=0
+          swift test --skip-build --filter SmindKitTests || failed=1
+          swift test --skip-build --filter SmindMacTests || failed=1
+          kill %1 || true
+          exit "$failed"
 
       - name: Build app
         run: |
