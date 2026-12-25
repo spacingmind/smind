@@ -66,10 +66,12 @@ export function useFleetHostActions() {
   return {
     invite: (windowMinutes?: number): Promise<{ invite: string; expiresAt: string }> =>
       call("fleet.host.invite", windowMinutes === undefined ? {} : { window: `${windowMinutes}m` }),
-    add: async (invite: string, alias?: string, allowCleartext?: boolean): Promise<FleetHost> => {
+    /** `password` is the OTHER daemon's, needed only when it has one; it goes in the call's params and nowhere else. */
+    add: async (invite: string, alias?: string, allowCleartext?: boolean, password?: string): Promise<FleetHost> => {
       const params: Record<string, unknown> = { invite };
       if (alias) params.alias = alias;
       if (allowCleartext) params.allowCleartext = true;
+      if (password) params.password = password;
       return (await call<{ host: FleetHost }>("fleet.host.add", params)).host;
     },
     approve: (hostId: string, sas: string, grant: FleetGrant): Promise<unknown> =>

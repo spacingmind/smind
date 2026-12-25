@@ -418,6 +418,57 @@ describe("settings-hosts section", () => {
     expect(d.callsOf("fleet.host.approve")).toHaveLength(0);
   });
 
+  it("TestHostsPage_AddSendsTheOtherHostsPassword", async () => {
+    const d = new FleetDaemon();
+    await renderSection(d);
+
+    await click(screen.getByTestId("hosts-add"));
+    fireEvent.change(screen.getByTestId("add-invite"), { target: { value: "smind-host://v1#payload" } });
+    const field = screen.getByTestId("add-password");
+    // Never shown as text, never offered to the browser's password manager as this daemon's own login.
+    expect(field).toHaveAttribute("type", "password");
+    expect(field).toHaveAttribute("autocomplete", "new-password");
+    fireEvent.change(field, { target: { value: "pw-canary-0123" } });
+    await flush();
+    await click(screen.getByTestId("add-submit"));
+
+    expect(d.callsOf("fleet.host.add")[0].params).toEqual({ invite: "smind-host://v1#payload", password: "pw-canary-0123" });
+    // The result screen holds no trace of it.
+    expect(screen.getByTestId("add-host-dialog")).not.toHaveTextContent("pw-canary-0123");
+  });
+
+  it("TestHostsPage_AddNamesAPasswordReason", async () => {
+    const d = new FleetDaemon();
+    d.addError = "fleet.host.add: link: this host needs a password: 10.0.0.2:4648 answered HTTP 401";
+    await renderSection(d);
+
+    await click(screen.getByTestId("hosts-add"));
+    // The field says when a password is needed before anything is sent.
+    expect(screen.getByTestId("add-host-dialog")).toHaveTextContent("Needed only if that host has a password");
+    fireEvent.change(screen.getByTestId("add-invite"), { target: { value: "smind-host://v1#payload" } });
+    await flush();
+    await click(screen.getByTestId("add-submit"));
+
+    expect(d.callsOf("fleet.host.add")[0].params).toEqual({ invite: "smind-host://v1#payload" });
+    expect(screen.getByTestId("add-error")).toHaveTextContent("this host needs a password");
+    // The dialog stays open on the form so the password can be typed and the add retried.
+    expect(screen.getByTestId("add-password")).toBeEnabled();
+    expect(screen.getByTestId("add-submit")).toBeEnabled();
+  });
+
+  it("TestHostsPage_AddForgetsThePasswordWhenClosed", async () => {
+    const d = new FleetDaemon();
+    await renderSection(d);
+
+    await click(screen.getByTestId("hosts-add"));
+    fireEvent.change(screen.getByTestId("add-password"), { target: { value: "pw-canary-0123" } });
+    await flush();
+    fireEvent.keyDown(screen.getByTestId("add-host-dialog"), { key: "Escape" });
+    await flush();
+    await click(screen.getByTestId("hosts-add"));
+    expect(screen.getByTestId("add-password")).toHaveValue("");
+  });
+
   it("TestHostsPage_EditGrantSaves", async () => {
     const d = new FleetDaemon();
     d.hosts = [fleetHost({ inbound: { enabled: true, grant: { ...fleetHost().inbound.grant, maxLiveAgents: 3 } } })];

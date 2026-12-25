@@ -24,6 +24,7 @@ export function AddHostDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const actions = useFleetHostActions();
   const [invite, setInvite] = useState("");
   const [alias, setAlias] = useState("");
+  const [password, setPassword] = useState("");
   const [cleartext, setCleartext] = useState(false);
   const [added, setAdded] = useState<FleetHost | null>(null);
   const [pending, setPending] = useState(false);
@@ -33,6 +34,7 @@ export function AddHostDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     if (open) return;
     setInvite("");
     setAlias("");
+    setPassword("");
     setCleartext(false);
     setAdded(null);
     setError(null);
@@ -45,7 +47,9 @@ export function AddHostDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     setPending(true);
     setError(null);
     try {
-      setAdded(await actions.add(invite.trim(), alias || undefined, cleartext || undefined));
+      const host = await actions.add(invite.trim(), alias || undefined, cleartext || undefined, password || undefined);
+      setPassword(""); // no longer needed: do not keep it in the dialog's state while the code is shown
+      setAdded(host);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -119,6 +123,19 @@ export function AddHostDialog({ open, onOpenChange }: { open: boolean; onOpenCha
                 testId="add-alias-error"
                 silent
               />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                type="password"
+                aria-label="Password of that host (optional)"
+                placeholder="Password of that host (optional)"
+                data-testid="add-password"
+                autoComplete="new-password"
+                disabled={pending}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <span className="text-ui-sm text-muted-foreground">Needed only if that host has a password.</span>
             </div>
             <label className="flex items-start gap-2 text-ui-sm text-foreground">
               <Checkbox
