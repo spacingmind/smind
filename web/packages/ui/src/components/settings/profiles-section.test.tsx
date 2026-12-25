@@ -676,6 +676,17 @@ describe("profile form uses the shared run-config pickers (ADR-0032 S4)", () => 
       expect(updateParams(daemon)).toMatchObject({ onRateLimit: "fallback", fallbackProfileId: 2 });
     });
 
+    it("drops the fallback profile when the person switches the policy away from fallback", async () => {
+      const { daemon } = await openEditViaIntent([PROFILE, OTHER]);
+      selectOption(screen.getByTestId("profile-edit-form-1-on-rate-limit"), "Fallback");
+      fireEvent.click(screen.getByTestId("profile-edit-form-1-fallback-profile"));
+      fireEvent.click(screen.getByRole("option", { name: "Codex fast (codex)" }));
+      selectOption(screen.getByTestId("profile-edit-form-1-on-rate-limit"), "None");
+      fireEvent.click(screen.getByTestId("profile-edit-form-1-submit"));
+      await flush();
+      expect(updateParams(daemon)).toMatchObject({ onRateLimit: "none", fallbackProfileId: null });
+    });
+
     it("renders a daemon validation error inline and keeps the form open with the edits", async () => {
       const { daemon } = await openEditViaIntent([PROFILE, { ...OTHER, Provider: "claude-native" }]);
       const call = daemon.client.call.bind(daemon.client);
