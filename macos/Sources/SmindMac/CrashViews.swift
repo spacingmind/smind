@@ -63,7 +63,7 @@ struct CrashSettings: View {
     var body: some View {
         let crashes = app.hub.crashes
         Section {
-            Toggle(isOn: Binding(get: { isOn }, set: { isOn = $0; consent.isOn = $0 })) {
+            Toggle(isOn: Binding(get: { isOn }, set: { isOn = $0; consent.isOn = $0; if $0 { crashes.look() } })) {
                 Text("Keep a short report when this app crashes")
                 Text("On this Mac only. Nothing is sent. It says where in the code it happened, without any text of yours.")
             }
