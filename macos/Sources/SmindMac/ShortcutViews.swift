@@ -107,6 +107,8 @@ private struct ShortcutRecorder: View {
         }
         .onChange(of: mode) { if let mode { listen(mode) } else { stop() } }
         .onDisappear {
+            // A row that is not recording owns nothing: it must not end another row's recording.
+            guard monitor != nil else { return }
             // Not left to onChange, which a view that is gone need not run: the monitor would go on taking every key.
             stop()
             mode = nil
