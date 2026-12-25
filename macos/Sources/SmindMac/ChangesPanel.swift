@@ -23,6 +23,8 @@ struct ChangesPanel: View {
             Divider()
             commitBox(tree)
         }
+        // Files that the user changes in a terminal or an editor come with no news from the daemon.
+        .task(id: task.id) { await app.worktree.follow() }
     }
 
     private var isBusy: Bool { app.worktree.isBusy }
