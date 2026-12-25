@@ -55,6 +55,13 @@ struct PluginTests {
         #expect(!new.rows.contains { $0.lines.contains { $0.contains("v\"") } })
     }
 
+    @Test func toolServerConsentShowsHeaderNamesAndLazyWithoutValues() throws {
+        let withHeaders = try consent(#","mcpServers":[{"name":"api","transport":"http","url":"https://example.com/mcp","headers":{"X-Team":"eng","Authorization":"Bearer top-secret"},"lazy":true}]"#)
+        let lines = withHeaders.rows.first { $0.title == "Tool servers" }?.lines ?? []
+        #expect(lines == ["api: http https://example.com/mcp, headers Authorization, X-Team, lazy"])
+        #expect(!lines.contains { $0.contains("top-secret") || $0.contains("eng") })
+    }
+
     @Test func placesOfPanels() {
         #expect(PluginPanelID("a/b") == PluginPanelID(plugin: "a", panel: "b") && PluginPanelID("a/b")?.text == "a/b" && PluginPanelID("a") == nil)
     }

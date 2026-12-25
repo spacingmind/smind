@@ -13,7 +13,16 @@ public struct PluginConsent: Decodable, Equatable, Sendable {
         public var command: [String]?
         public var url: String?
         public var env: [String: String]?
+        public var headers: [String: String]?
+        public var lazy: Bool?
         public var target: String { transport == "stdio" ? "\(transport) \((command ?? []).joined(separator: " "))" : "\(transport) \(url ?? "")" }
+        var summary: String {
+            var parts = ["\(name): \(target)"]
+            if let env, !env.isEmpty { parts.append("with \(env.keys.sorted().joined(separator: ", "))") }
+            if let headers, !headers.isEmpty { parts.append("headers \(headers.keys.sorted().joined(separator: ", "))") }
+            if lazy == true { parts.append("lazy") }
+            return parts.joined(separator: ", ")
+        }
     }
     public struct Agent: Decodable, Equatable, Sendable {
         public var id: String
@@ -57,7 +66,7 @@ public struct PluginConsent: Decodable, Equatable, Sendable {
             ("Source", ["\(sourceKind): \(source)"]), ("Version", [version]), ("Content hash", [hash]),
             ("May", capabilities ?? []),
             ("Runs", process.map { [$0.joined(separator: " ")] } ?? []),
-            ("Tool servers", (mcpServers ?? []).map { "\($0.name): \($0.target)" + (($0.env ?? [:]).isEmpty ? "" : ", with \($0.env!.keys.sorted().joined(separator: ", "))") }),
+            ("Tool servers", (mcpServers ?? []).map(\.summary)),
             ("Agents", (acpProviders ?? []).map { "\($0.id): \($0.command.joined(separator: " "))" }),
             ("Is told about", (hookEvents ?? []).map(\.text)),
             ("Skills", skills ?? []),
