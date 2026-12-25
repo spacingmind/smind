@@ -2,22 +2,33 @@
 
 import type { FailureAction } from "@/lib/failure-class";
 
-export type InboxKind =
-  | "permission"
-  | "question"
-  | "goal_decision"
-  | "goal_digest"
-  | "run_failed"
-  | "handoff_blocked"
-  | "steward_decision"
-  | "review"
-  | "verdict"
-  | "stall"
-  | "host_pair"
-  | "host_down"
-  | "host_refused"
-  | "pr"
-  | "plugin_notice";
+/**
+ * Every item kind the daemon files (`Kind*` in `internal/inbox/inbox.go`). `internal/inbox/webkinds_test.go` fails when
+ * the two lists differ, so a kind the daemon gains cannot be silently dropped from the page.
+ */
+export const INBOX_KINDS = [
+  "permission",
+  "question",
+  "goal_decision",
+  "goal_digest",
+  "run_failed",
+  "handoff_blocked",
+  "steward_decision",
+  "review",
+  "verdict",
+  "stall",
+  "host_pair",
+  "host_down",
+  "host_refused",
+  "pr",
+  "plugin_notice",
+  "run_interrupted",
+  "merge_ready",
+  "line_stop",
+  "connectivity_down",
+  "host_pressure",
+] as const;
+export type InboxKind = (typeof INBOX_KINDS)[number];
 export type InboxState = "new" | "seen" | "snoozed" | "resolved";
 export type GoalDecisionKind = "plan_approval" | "budget" | "stalled" | "draft_approval" | "regressed" | "priority" | "quota" | "cancel_window";
 
@@ -66,18 +77,35 @@ export interface InboxCounts {
   byKind: Partial<Record<InboxKind, number>>;
 }
 
-/** The groups of the page, in display order. */
+/** The kind of the fallback group: every item whose kind this build does not list (a newer daemon's) lands in it. */
+export const INBOX_OTHER = "other";
+export type InboxGroupKind = InboxKind | typeof INBOX_OTHER;
+
+/** Whether this build knows `kind`. The wire carries any string: a newer daemon can file a kind added after this build. */
+export function isKnownInboxKind(kind: string): kind is InboxKind {
+  return (INBOX_KINDS as readonly string[]).includes(kind);
+}
+
+/**
+ * The groups of the page, in display order: one per kind. `internal/inbox/webkinds_test.go` fails when a kind of the daemon has
+ * no row here, since the badge counts every kind and an unlisted one would leave the page empty.
+ */
 export const INBOX_GROUPS: { kind: InboxKind; label: string }[] = [
   { kind: "permission", label: "Needs you now" },
   { kind: "question", label: "Questions" },
   { kind: "goal_decision", label: "Goal decisions" },
   { kind: "goal_digest", label: "Daily digest" },
   { kind: "run_failed", label: "Runs that need you" },
+  { kind: "run_interrupted", label: "Interrupted runs" },
+  { kind: "line_stop", label: "Work stopped" },
   { kind: "handoff_blocked", label: "Blocked tasks" },
   { kind: "steward_decision", label: "Steward decisions" },
+  { kind: "merge_ready", label: "Ready to merge" },
   { kind: "host_pair", label: "Host pairing" },
   { kind: "host_refused", label: "Hosts refused" },
   { kind: "host_down", label: "Hosts unreachable" },
+  { kind: "connectivity_down", label: "Offline" },
+  { kind: "host_pressure", label: "Computer busy" },
   { kind: "review", label: "Steward reviews" },
   { kind: "verdict", label: "Validator verdicts" },
   { kind: "stall", label: "Stalled" },
@@ -85,8 +113,12 @@ export const INBOX_GROUPS: { kind: InboxKind; label: string }[] = [
   { kind: "plugin_notice", label: "Plugin notices" },
 ];
 
-export function groupInbox(items: InboxItem[]): { kind: InboxKind; label: string; items: InboxItem[] }[] {
-  return INBOX_GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.kind === g.kind) })).filter((g) => g.items.length > 0);
+/** The listed groups with their items, then "Other" for what no group lists. Never drops an item. */
+export function groupInbox(items: InboxItem[]): { kind: InboxGroupKind; label: string; items: InboxItem[] }[] {
+  const listed = INBOX_GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.kind === g.kind) }));
+  const listedKinds = new Set<string>(INBOX_GROUPS.map((g) => g.kind));
+  const other: { kind: InboxGroupKind; label: string; items: InboxItem[] } = { kind: INBOX_OTHER, label: "Other", items: items.filter((i) => !listedKinds.has(i.kind)) };
+  return [...listed, other].filter((g) => g.items.length > 0);
 }
 
 /**

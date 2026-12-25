@@ -57,6 +57,49 @@ describe("InboxScreen", () => {
     expect(screen.getByTestId("inbox-kind-verdict:7")).toHaveTextContent("Passed");
   });
 
+  it("shows the kinds the page used to drop, each in its own group with a plain label (#1733)", async () => {
+    const base = { title: "", summary: "", createdAt: new Date(Date.now() - 60_000).toISOString(), state: "new", attention: "high", links: {} } as const;
+    const items: InboxItem[] = [
+      { ...base, key: "runint:r1", kind: "run_interrupted", taskId: 3, title: "Fix login", summary: "Run interrupted by daemon restart", links: { taskId: 3, runId: "r1" } },
+      { ...base, key: "merge_ready:3:abc", kind: "merge_ready", taskId: 3, title: "Fix login", summary: "PR #9 passed validation", links: { taskId: 3, prNumber: 9 } },
+      { ...base, key: "line_stop:1", kind: "line_stop", title: "Line stopped (workspace 1)", summary: "Pulled by agent: loop" },
+      { ...base, key: "connectivity_down:api", kind: "connectivity_down", title: "api", summary: "Provider unreachable" },
+      { ...base, key: "host_pressure:1:1", kind: "host_pressure", attention: "normal", taskId: 3, title: "Host under pressure", summary: "load 14", links: { taskId: 3 } },
+    ];
+    await renderInbox(daemonWith(...items));
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(["Interrupted runs", "Work stopped", "Ready to merge", "Offline", "Computer busy"]);
+    expect(screen.getByTestId("inbox-kind-runint:r1")).toHaveTextContent("Interrupted");
+    expect(screen.getByTestId("inbox-kind-merge_ready:3:abc")).toHaveTextContent("Ready to merge");
+    expect(screen.getByTestId("inbox-kind-line_stop:1")).toHaveTextContent("Work stopped");
+    expect(screen.getByTestId("inbox-kind-connectivity_down:api")).toHaveTextContent("Offline");
+    expect(screen.getByTestId("inbox-kind-host_pressure:1:1")).toHaveTextContent("Computer busy");
+    // The daemon lets the Human resolve and snooze each of them.
+    for (const i of items) expect(screen.getByTestId(`inbox-resolve-${i.key}`)).toBeVisible();
+  });
+
+  it("a kind from a newer daemon is shown in an Other group and can be resolved (#1733)", async () => {
+    const future = {
+      key: "zzz:1",
+      kind: "zzz" as unknown as InboxItem["kind"],
+      title: "From the future",
+      summary: "A newer daemon filed this",
+      createdAt: new Date(Date.now() - 60_000).toISOString(),
+      state: "new",
+      attention: "high",
+      links: {},
+    } as InboxItem;
+    const d = daemonWith(future);
+    await renderInbox(d);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Other"]);
+    expect(screen.getByTestId("inbox-group-other")).toBeVisible();
+    expect(screen.getByTestId("inbox-kind-zzz:1")).toHaveTextContent("Notice");
+    expect(screen.getByTestId("inbox-summary-zzz:1")).toHaveTextContent("A newer daemon filed this");
+    expect(screen.queryByTestId("inbox-empty")).toBeNull();
+    await click(screen.getByTestId("inbox-resolve-zzz:1"));
+    expect(d.callsOf("inbox.resolve")).toEqual([{ method: "inbox.resolve", params: { keys: ["zzz:1"] } }]);
+  });
+
   it("InboxPage_QuestionRow: an agent question renders as plain text and opens its task", async () => {
     const onOpenTask = vi.fn();
     const question: InboxItem = {

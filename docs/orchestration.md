@@ -1212,8 +1212,17 @@ person, derived on every read from existing state, plus a small table of what
 the Human did to each item. It answers, approves and merges nothing.
 
 Kinds: `permission`, `question`, `verdict`, `review`, `stall`, `host_pair`,
-`host_down`, `host_refused`, `run_failed`, `handoff_blocked`, `pr` (a change on a watched PR, see [Watching a PR](#watching-a-pr-1385)), `connectivity_down`, `plugin_notice` (text a plugin with `ui.notify` sent; no action, #1426). States: `new`, `seen`, `snoozed`,
+`host_down`, `host_refused`, `run_failed`, `run_interrupted`, `handoff_blocked`, `steward_decision`, `pr` (a change on a watched PR, see [Watching a PR](#watching-a-pr-1385)), `connectivity_down`, `host_pressure`, `merge_ready`, `line_stop`, `goal_decision`, `goal_digest`, `plugin_notice` (text a plugin with `ui.notify` sent; no action, #1426). States: `new`, `seen`, `snoozed`,
 `resolved`; a non-permission item snoozes for at most 24 hours.
+
+**Clients list every kind (#1733):** `inbox.count` counts every kind, so a client
+must show every kind too. The web page has one group per kind (`INBOX_GROUPS` in
+`web/packages/ui/src/lib/inbox-types.ts`) and an **Other** group for a kind it does
+not know, so a kind added by a newer daemon is visible instead of dropped.
+`TestKinds_WebClientListsEveryDaemonKind` (`internal/inbox/webkinds_test.go`) fails
+when a `Kind*` constant of `internal/inbox/inbox.go` has no web group: add the
+constant, its group and its label (`kindLabel`, `tone` and `kindIcon` in
+`inbox-screen.tsx`) together.
 
 **Updates (E5, #1274):** The inbox is a durable consumer (`inbox`) of the event
 journal (`internal/events`), reacting to committed `run.status` and `task.*`
