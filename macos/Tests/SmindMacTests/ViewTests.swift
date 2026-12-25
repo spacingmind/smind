@@ -549,6 +549,12 @@ struct ViewTests {
         app.sheet = .addProject
         _ = try await wait(for: "Add Project shows") { window.attachedSheet }
         app.sheet = .newTask(workspaceID: 1)
+        func buttons(in view: NSView) -> [NSButton] {
+            var found: [NSButton] = []
+            if let button = view as? NSButton { found.append(button) }
+            for child in view.subviews { found += buttons(in: child) }
+            return found
+        }
         func fields(in view: NSView) -> [NSTextField] {
             var found: [NSTextField] = []
             if let field = view as? NSTextField, field.isEditable { found.append(field) }
@@ -556,7 +562,7 @@ struct ViewTests {
             return found
         }
         let editing: () -> NSTextField? = {
-            guard let sheet = window.attachedSheet, let root = sheet.contentView, let editor = sheet.firstResponder as? NSTextView, editor.isFieldEditor else { return nil }
+            guard let sheet = window.attachedSheet, let root = sheet.contentView, buttons(in: root).contains(where: { $0.title == "Create Task" }), let editor = sheet.firstResponder as? NSTextView, editor.isFieldEditor else { return nil }
             // The title is the first field of the sheet.
             return fields(in: root).first.flatMap { editor.delegate === $0 ? $0 : nil }
         }
