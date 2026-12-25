@@ -553,7 +553,7 @@ struct ViewTests {
         app.sheet = .newTask(workspaceID: 1)
         _ = try await wait(for: "the New Task sheet shows") { !fields().isEmpty && !isAddProject() ? true : nil }
         // A field that is typed in holds the window's editor. The title is the highest field of the sheet.
-        _ = try await wait(for: "the cursor is in the Title field") {
+        _ = try await wait(for: "the cursor is in the Title field") { () -> Bool? in
             guard let title = fields().first, let editor = window.attachedSheet?.firstResponder as? NSTextView, editor.isDescendant(of: title) else { return nil }
             return true
         }
