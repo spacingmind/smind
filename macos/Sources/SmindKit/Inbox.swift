@@ -36,6 +36,11 @@ public struct InboxItem: Decodable, Identifiable, Equatable, Sendable {
     public var question: String?
     public var options: [Option]?
     public var budgetUsd: Double?
+    /// Dollars the way the Goals page writes them, whatever the Mac's region.
+    public var proposedBudget: String? {
+        guard ["budget", "quota"].contains(subKind ?? ""), let budgetUsd else { return nil }
+        return "Proposed budget: " + GoalDetail.dollars(budgetUsd)
+    }
     private var taskId: Int64?
 
     public var id: String { key }

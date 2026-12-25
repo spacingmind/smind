@@ -79,7 +79,21 @@ public struct RPCError: Error, Decodable, Equatable, Sendable, LocalizedError {
     /// The daemon does not have the method that was called.
     public var isUnknownMethod: Bool { message.hasPrefix("method not found") }
 
-    public var errorDescription: String? { isUnknownMethod ? "This daemon is too old for this. Update it first." : message }
+    public var errorDescription: String? { isUnknownMethod ? "This daemon is too old for this. Update it first." : Self.plain(message, code: code) }
+
+    /// "plugin.install: bad_source: text" is the daemon naming a method and a code. The user reads the text.
+    static func plain(_ message: String, code: String?) -> String {
+        var text = Substring(message)
+        if let colon = text.range(of: ": "), text[..<colon.lowerBound].contains("."), text[..<colon.lowerBound].allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "." || $0 == "_") }) {
+            text = text[colon.upperBound...]
+            if let colon = text.range(of: ": ") {
+                let word = text[..<colon.lowerBound]
+                // Only the code that the daemon names itself: another word of that shape may be what the message is about.
+                if let code, String(word) == code { text = text[colon.upperBound...] }
+            }
+        }
+        return text.isEmpty ? message : String(text)
+    }
 }
 
 public struct ConnectionClosedError: Error, Equatable, Sendable, LocalizedError {

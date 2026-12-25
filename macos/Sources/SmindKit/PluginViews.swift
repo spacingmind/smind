@@ -279,6 +279,8 @@ public final class PluginPanelModel {
             guard mine == generation else { return }
             shown = PluginNode.parse(answer?.view)
             error = shown == nil ? "This panel is for a newer version of the app." : nil
+            // What a click ran into is old news once the plugin shows its panel again, as after a restart.
+            if shown != nil { trouble = nil }
         } catch {
             guard mine == generation, !Task.isCancelled, !(error is CancellationError) else { return }
             self.error = Self.words(for: error)

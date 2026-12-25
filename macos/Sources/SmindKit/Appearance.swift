@@ -212,14 +212,29 @@ public final class AppearanceStore: DaemonModel {
 
     public func connected(_ client: RPCClient) {
         self.client = client
+        loadThemes(from: client)
+        Task { await pull() }
+    }
+
+    /// A plugin turned on, off, updated or removed after the connection came up changes the themes on offer.
+    public func handle(_ n: DaemonNotification) {
+        guard let client, n.meansRefetch || n.topic == "plugin.updated" || n.topic == "config.updated" else { return }
+        loadThemes(from: client)
+    }
+
+    @ObservationIgnored private var themeRound = 0
+
+    private func loadThemes(from client: RPCClient) {
+        themeRound += 1
+        let round = themeRound
         Task {
             let found = try? await client.list("plugin.themes", NoParams(), of: Theme.self)
-            guard client === self.client, let found else { return }
+            // An older answer never replaces a newer one.
+            guard client === self.client, round == themeRound, let found else { return }
             plugins = found.filter(\.isUsable)
             // A newer version of the plugin may have other colors.
             if let new = plugins.first(where: { $0.qualified == settings.theme?.qualified }) { settings.theme = new }
         }
-        Task { await pull() }
     }
 
     public func disconnected() { client = nil }
