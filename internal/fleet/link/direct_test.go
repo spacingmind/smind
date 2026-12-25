@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // fakeDaemon serves /api/login (password pw-canary -> token t1) and a /ws
@@ -116,6 +118,7 @@ func TestDirectDialWithoutPasswordNamesTheReason(t *testing.T) {
 
 // A given password that logs in but is still refused at /ws is not "needs a password": the reason stays the status.
 func TestDirectDialRefusedAfterLoginIsNotPasswordRequired(t *testing.T) {
+	testutil.Integration(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/login", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"token":"t1"}`)) })
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusForbidden) })

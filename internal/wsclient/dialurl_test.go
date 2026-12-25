@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 func TestDialURLSendsHeaderAndServes(t *testing.T) {
@@ -49,6 +51,7 @@ func TestDialURLSendsHeaderAndServes(t *testing.T) {
 
 // A refused upgrade names the HTTP status and nothing else: not the url (it may carry a token), not the body.
 func TestDialURLRefusedUpgradeReportsStatusOnly(t *testing.T) {
+	testutil.Integration(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "body-canary", http.StatusUnauthorized)
 	}))
