@@ -50,17 +50,20 @@ final class CrashKeeper {
 
 struct CrashSettings: View {
     @Environment(AppModel.self) private var app
-    @AppStorage(CrashReports.Consent.key) private var isOn: Bool
+    private let consent: CrashReports.Consent
+    @State private var isOn: Bool
     @State private var asks = false
 
     init(store: UserDefaults = .standard) {
-        _isOn = AppStorage(wrappedValue: CrashReports.Consent.defaultIsOn, CrashReports.Consent.key, store: store)
+        let consent = CrashReports.Consent(store)
+        self.consent = consent
+        _isOn = State(initialValue: consent.isOn)
     }
 
     var body: some View {
         let crashes = app.hub.crashes
         Section {
-            Toggle(isOn: $isOn) {
+            Toggle(isOn: Binding(get: { isOn }, set: { isOn = $0; consent.isOn = $0 })) {
                 Text("Keep a short report when this app crashes")
                 Text("On this Mac only. Nothing is sent. It says where in the code it happened, without any text of yours.")
             }
