@@ -128,24 +128,27 @@ struct LiveDaemonTests {
             try await eventually("the task's chat opens") { app.chat.chatID != nil && !app.chat.isLoading }
             try await eventually("providers load") { app.chat.options.provider("fake") != nil }
             app.chat.options.choose(provider: "fake", model: "")
-            try app.script("slow", for: task)
+            // Keep the run live until both independent readers have observed it.
+            try app.script("hold", for: task)
             #expect(await app.chat.send("first"))
             app.chat.setDraft("second", for: app.chat.draftKey)
             await app.chat.sendDraft()
             #expect(app.chat.draft(app.chat.draftKey) == "", "an accepted draft leaves the composer")
             try await eventually("the first run is live") { app.chat.liveRun?.prompt == "first" }
-            #expect(app.sidebar.activity(of: task.id) == .running)
+            // Chat reads run.list; sidebar follows run.status. Neither reader is a barrier for the other.
+            try await eventually("the sidebar observes the running turn") { app.sidebar.activity(of: task.id) == .running }
             try await eventually("the second prompt waits in the queue") { app.chat.queued.map(\.prompt) == ["second"] }
             try await eventually("text shows before the run ends") {
                 app.chat.runs.first?.isRunning == true && app.chat.runs.first?.items.isEmpty == false
             }
+            try "".write(to: URL(fileURLWithPath: try #require(task.worktreePath)).appendingPathComponent("release"), atomically: true, encoding: .utf8)
             try await eventually("both runs finish") {
                 app.chat.runs.count == 2 && app.chat.runs.allSatisfy { $0.status == .done && !$0.isLoading }
             }
             #expect(app.chat.runs.map(\.prompt) == ["first", "second"])
-            #expect(app.chat.runs.first?.items.map(\.kind) == [.assistant("one two three four five")])
+            #expect(app.chat.runs.first?.items.map(\.kind) == [.assistant("before holdreleased")])
             #expect(app.chat.queued.isEmpty)
-            #expect(app.sidebar.activity(of: task.id) == .idle)
+            try await eventually("the sidebar observes the finished turns") { app.sidebar.activity(of: task.id) == .idle }
 
             // A fresh model reads the same rows from the stored log.
             let again = ChatModel()
