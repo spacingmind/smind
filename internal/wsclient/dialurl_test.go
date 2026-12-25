@@ -3,6 +3,7 @@ package wsclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -43,5 +44,27 @@ func TestDialURLSendsHeaderAndServes(t *testing.T) {
 	var out struct{ OK bool }
 	if err := c.Call(ctx, "x", nil, &out); err != nil || !out.OK {
 		t.Fatalf("call: %v %+v", err, out)
+	}
+}
+
+// A refused upgrade names the HTTP status and nothing else: not the url (it may carry a token), not the body.
+func TestDialURLRefusedUpgradeReportsStatusOnly(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "body-canary", http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+
+	_, err := DialURL(context.Background(), "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws?token=url-canary", nil, nil)
+	var se *StatusError
+	if !errors.As(err, &se) || se.Status != http.StatusUnauthorized {
+		t.Fatalf("got %v, want a StatusError with HTTP 401", err)
+	}
+	if !errors.Is(err, websocket.ErrBadHandshake) {
+		t.Fatalf("StatusError must unwrap to the dial error: %v", err)
+	}
+	for _, s := range []string{"body-canary", "url-canary", "/ws"} {
+		if strings.Contains(err.Error(), s) {
+			t.Fatalf("error %q contains %q", err, s)
+		}
 	}
 }
