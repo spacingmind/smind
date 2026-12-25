@@ -119,7 +119,8 @@ struct FollowTests {
         for id in 1...3 as ClosedRange<Int64> {
             memory.markUnread(id)
             memory.markUnread(id)
-            try await Task.sleep(for: .milliseconds(20))
+            let deadline = ContinuousClock.now + .seconds(20)
+            while seen.count <= Int(id), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         }
         #expect(seen == [0, 1, 2, 3])
     }
