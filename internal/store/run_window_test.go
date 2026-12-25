@@ -12,10 +12,10 @@ func TestRunWindowsCompareInstantsAcrossZones(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name   string
+		zone   string
 		offset int
-	}{{"west of UTC", -8 * 3600}, {"UTC", 0}, {"east of UTC", 7 * 3600}} {
-		t.Run(tc.name, func(t *testing.T) {
+	}{{"PST", -8 * 3600}, {"UTC", 0}, {"+07", 7 * 3600}} {
+		t.Run(tc.zone, func(t *testing.T) {
 			t.Parallel()
 			s := openFleetStore(t)
 			ws, err := s.CreateWorkspace(Workspace{Path: "/repo", Title: "repo", RoutingPolicy: "hard"})
@@ -24,7 +24,7 @@ func TestRunWindowsCompareInstantsAcrossZones(t *testing.T) {
 			}
 			task := fleetOriginTask(t, s, ws.ID, "hostA", "tr-1")
 
-			midnight := time.Date(2026, 12, 25, 0, 0, 0, 0, time.FixedZone("here", tc.offset))
+			midnight := time.Date(2026, 12, 25, 0, 0, 0, 0, time.FixedZone(tc.zone, tc.offset))
 			tomorrow := midnight.AddDate(0, 0, 1)
 			for id, at := range map[string]time.Time{
 				"yesterday": midnight.Add(-9 * time.Minute),
