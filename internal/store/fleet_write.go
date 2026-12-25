@@ -58,8 +58,8 @@ func (s *Store) OriginCostSince(originHost string, since time.Time) (float64, er
 	err := s.db.QueryRow(
 		`SELECT COALESCE(SUM(u.cost_usd), 0)
 		 FROM runs r JOIN run_usage u ON u.run_id = r.id
-		 WHERE r.origin_host = ? AND r.started_at >= ?`,
-		originHost, since.UTC(),
+		 WHERE r.origin_host = ? AND `+sqlUTC("r.started_at")+` >= ?`,
+		originHost, sqlTimeParam(since),
 	).Scan(&sum)
 	if err != nil {
 		return 0, fmt.Errorf("origin %s cost since %s: %w", originHost, since.UTC(), err)
