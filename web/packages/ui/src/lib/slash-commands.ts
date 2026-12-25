@@ -109,6 +109,15 @@ export function applySlashReplacement({ text, slash, command }: { text: string; 
   return { text: `${before}${command.text}${after}`, cursor: before.length + command.text.length };
 }
 
+/**
+ * The `plugin.call` params of an RPC-backed command. The composer and a plugin panel's `command` button both build
+ * them here, so a plugin that serves several commands with one rpc sees the same `command` (the qualified
+ * `<plugin>:<name>`) whichever way the command was started.
+ */
+export function slashRpcParams(qualifiedName: string): { command: string; args: string } {
+  return { command: qualifiedName, args: "" };
+}
+
 /** Most text an RPC-backed command may insert; the plugin's answer is untrusted, so anything larger is refused, not cut. */
 export const MAX_SLASH_RPC_PROMPT_CHARS = 16 * 1024;
 

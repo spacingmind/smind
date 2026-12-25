@@ -38,8 +38,10 @@ The page never shows a key, a secret or an address of another host.
 
 1. On one host choose **Invite a host**. The dialog shows an invite that lasts 10
    minutes. It contains no password and no provider secret.
-2. On the other host choose **Add a host** and paste the invite. Both hosts now
-   show the same six-digit code.
+2. On the other host choose **Add a host** and paste the invite. If the host that
+   made the invite has a password, type it in the **Password of that host**
+   field (the invite never holds one); without it the dialog says that host
+   needs a password. Both hosts now show the same six-digit code.
 3. On the host that was invited, the pairing appears as **Awaiting your
    approval**, with **Review pairing**, and as an item in the
    [Inbox](inbox.md). Compare the code shown there with the one on the other

@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // fakeDaemon serves /api/login (password pw-canary -> token t1) and a /ws
@@ -89,6 +91,45 @@ func TestDirectDialBadPasswordErrorHasNoSecret(t *testing.T) {
 		if strings.Contains(err.Error(), s) {
 			t.Fatalf("error %q leaks %q", err, s)
 		}
+	}
+}
+
+// A host that needs a password and was given none refuses the upgrade with HTTP 401. The error must say that a
+// password is needed (the add dialog and `smind host add` show it as is), not "bad handshake" (#1737).
+func TestDirectDialWithoutPasswordNamesTheReason(t *testing.T) {
+	srv := fakeDaemon(t, false)
+	defer srv.Close()
+	_, err := DialDirect(context.Background(), Transport{Kind: KindDirect, URL: wsURL(srv)}, "")
+	if err == nil {
+		t.Fatal("want error")
+	}
+	if !errors.Is(err, ErrPasswordRequired) {
+		t.Fatalf("got %v, want ErrPasswordRequired", err)
+	}
+	for _, s := range []string{"bad handshake", "pw-canary", "t1"} {
+		if strings.Contains(err.Error(), s) {
+			t.Fatalf("error %q contains %q", err, s)
+		}
+	}
+	if strings.Contains(err.Error(), "?") || strings.Contains(err.Error(), srv.URL) {
+		t.Fatalf("error %q carries the url", err)
+	}
+}
+
+// A given password that logs in but is still refused at /ws is not "needs a password": the reason stays the status.
+func TestDirectDialRefusedAfterLoginIsNotPasswordRequired(t *testing.T) {
+	testutil.Integration(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/login", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"token":"t1"}`)) })
+	mux.HandleFunc("/ws", func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusForbidden) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	_, err := DialDirect(context.Background(), Transport{Kind: KindDirect, URL: wsURL(srv)}, "pw-canary")
+	if err == nil || errors.Is(err, ErrPasswordRequired) {
+		t.Fatalf("got %v", err)
+	}
+	if !strings.Contains(err.Error(), "403") || strings.Contains(err.Error(), "pw-canary") {
+		t.Fatalf("error %q should name the status and no secret", err)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -170,16 +171,34 @@ func DialURL(ctx context.Context, rawURL string, header http.Header, tlsConfig *
 		TLSClientConfig:  tlsConfig,
 		HandshakeTimeout: 10 * time.Second,
 	}
-	ws, _, err := d.DialContext(ctx, rawURL, header)
+	ws, resp, err := d.DialContext(ctx, rawURL, header)
 	if err != nil {
 		host := rawURL
 		if u, perr := url.Parse(rawURL); perr == nil {
 			host = u.Host
 		}
+		if resp != nil && errors.Is(err, websocket.ErrBadHandshake) {
+			// The status says why the upgrade was refused; the body and the url are never kept.
+			return nil, &StatusError{Host: host, Status: resp.StatusCode, err: err}
+		}
 		return nil, fmt.Errorf("wsclient: dial %s: %w", host, err)
 	}
 	return newClient(ws), nil
 }
+
+// StatusError is a dial the peer answered with an HTTP status instead of the websocket upgrade (for example 401 when
+// it needs a password). It carries only the host and the status: not the url, the headers or the body.
+type StatusError struct {
+	Host   string
+	Status int
+	err    error
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("wsclient: dial %s: %s (HTTP %d)", e.Host, e.err, e.Status)
+}
+
+func (e *StatusError) Unwrap() error { return e.err }
 
 // newClient wraps an established connection and starts its read loop.
 func newClient(ws *websocket.Conn) *Client { return start(wsConn{ws}) }

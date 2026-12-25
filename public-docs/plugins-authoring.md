@@ -503,7 +503,10 @@ defensively, so:
   stored by the app. After a successful `rpc` the panel is fetched again, so
   return the new state from your view.
 - A `prompt` action only inserts text into the message box; it cannot send. A
-  `command` action runs one of your declared prompt commands the same way.
+  `command` action runs one of your declared commands the same way. For a
+  command with `rpc` it calls the RPC with the same
+  `{"command": "<id>:<name>", "args": ""}` as the `/` list, so one RPC can serve
+  several commands by `command`.
 - `openUrl` shows the host and asks the user before opening the browser.
 - Markdown images are shown as alt text and are never fetched; only `http(s)` links
   are links. Icons are looked up in the app's Lucide set (a name it does not

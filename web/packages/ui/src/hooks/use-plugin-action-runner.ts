@@ -7,7 +7,7 @@ import { usePluginCommands } from "@/hooks/use-plugin-contributions";
 import { openExternalUrl } from "@/lib/external-link";
 import { queryKeys } from "@/lib/query-keys";
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
-import { slashRpcPrompt } from "@/lib/slash-commands";
+import { slashRpcParams, slashRpcPrompt } from "@/lib/slash-commands";
 import type { PluginActionExtra, PluginViewAction } from "@/lib/plugin-view-types";
 import { useComposerInsertStore } from "@/stores/composer-insert-store";
 
@@ -90,7 +90,7 @@ export function usePluginActionRunner({ pluginId, panelId }: { pluginId: string;
             return;
           }
           if (typeof cmd.rpc === "string" && cmd.rpc !== "") {
-            const outcome = await callRpc(cmd.plugin, cmd.rpc, { command: cmd.name, args: "" });
+            const outcome = await callRpc(cmd.plugin, cmd.rpc, slashRpcParams(cmd.qualified));
             if (!outcome.ok) return;
             const prompt = slashRpcPrompt(outcome.result);
             if (prompt === null) {

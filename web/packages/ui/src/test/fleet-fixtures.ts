@@ -36,6 +36,8 @@ export class FleetDaemon extends FakeUsageDaemon {
   /** Answers `fleet.host.audit` (filtered to the asked host, newest first as given). */
   audit: FleetAuditEntry[] = [];
   auditError: string | null = null;
+  /** Makes `fleet.host.add` refuse with this message, like a pairing the daemon could not start. */
+  addError: string | null = null;
   /** Makes `fleet.host.labels` refuse with this message, like the daemon's validation. */
   labelsError: string | null = null;
   /** Answers `workspace.list` (the approve dialog's write-workspace picker); their spaces and tasks are empty. */
@@ -81,6 +83,7 @@ export class FleetDaemon extends FakeUsageDaemon {
         case "fleet.host.invite":
           return { invite: "smind-host://v1#payload", expiresAt: "2026-10-31T10:10:00Z" };
         case "fleet.host.add": {
+          if (this.addError) throw new Error(this.addError);
           const host = fleetHost({ hostId: "hnew", alias: (p.alias as string) ?? "new", state: "pending", pendingApproval: false, link: "connecting", sas: "123456" });
           this.hosts = [...this.hosts, host];
           return { host };

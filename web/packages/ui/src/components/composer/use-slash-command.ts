@@ -9,6 +9,7 @@ import {
   buildSlashCommands,
   findActiveSlash,
   rankSlashCommands,
+  slashRpcParams,
   slashRpcPrompt,
   BUILTIN_SLASH_COMMANDS,
   type BuiltinSlashCommand,
@@ -81,7 +82,7 @@ export function useSlashCommand({
     const mine = ++generation.current;
     setRpcStatus({ key: command.key, state: "running" });
     try {
-      const result = await client.call<unknown>("plugin.call", { pluginId: call.plugin, rpc: call.rpc, params: { command: call.command, args: "" } });
+      const result = await client.call<unknown>("plugin.call", { pluginId: call.plugin, rpc: call.rpc, params: slashRpcParams(call.command) });
       if (mine !== generation.current) return;
       const prompt = slashRpcPrompt(result);
       if (prompt === null) {

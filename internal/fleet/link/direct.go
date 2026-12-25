@@ -20,6 +20,11 @@ import (
 
 const loginTimeout = 10 * time.Second
 
+// ErrPasswordRequired is returned when a direct link was dialled without a password and the other host answered the
+// websocket upgrade with HTTP 401: it has a password and the caller must give it. The text names the reason and
+// never carries a url, a token or any password.
+var ErrPasswordRequired = errors.New("link: this host needs a password")
+
 // DialDirect connects to a direct transport: it logs in with password (when
 // non-empty) to get a bearer token, then opens the peer's /ws with it. A
 // wss route with a fingerprint is verified against that pin instead of the
@@ -60,6 +65,10 @@ func DialDirect(ctx context.Context, t Transport, password string) (Conn, error)
 	wsURL.RawPath = ""
 	c, err := wsclient.DialURL(ctx, wsURL.String(), header, tlsCfg)
 	if err != nil {
+		var se *wsclient.StatusError
+		if password == "" && errors.As(err, &se) && se.Status == http.StatusUnauthorized {
+			return nil, fmt.Errorf("%w: %s answered HTTP 401", ErrPasswordRequired, se.Host)
+		}
 		return nil, err
 	}
 	return c, nil
