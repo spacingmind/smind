@@ -47,6 +47,7 @@ public final class OpenFile: Identifiable {
     public var isMarkup: Bool { ["svg", "md", "markdown", "html", "htm"].contains((path as NSString).pathExtension.lowercased()) }
 
     @ObservationIgnored private var mtime = ""
+    @ObservationIgnored private var opensAsText = false
     @ObservationIgnored var client: RPCClient?
 
     static let mostBytes: Int64 = 50 << 20
@@ -67,7 +68,10 @@ public final class OpenFile: Identifiable {
     }
 
     /// Reads the file, dropping what was typed.
-    public func load(asText: Bool = false) async { await read(asText: asText, keepsEdits: false) }
+    public func load(asText: Bool = false) async {
+        if asText { opensAsText = true }
+        await read(asText: opensAsText, keepsEdits: false)
+    }
 
     private func read(asText: Bool, keepsEdits: Bool) async {
         do {
@@ -109,7 +113,7 @@ public final class OpenFile: Identifiable {
         do {
             let stat: FileStat = try await daemon().call("file.stat", OfPath(taskId: taskID, path: path))
             guard stat.mtime != mtime, !isSaving else { return }
-            if isDirty { conflict = .changed } else { await read(asText: phase == .text, keepsEdits: true) }
+            if isDirty { conflict = .changed } else { await read(asText: phase == .text || opensAsText, keepsEdits: true) }
         } catch let error as RPCError {
             guard !isSaving else { return }
             if isDirty { conflict = .deleted } else { phase = .failed(error.message) }
@@ -166,6 +170,8 @@ public final class Documents: DaemonModel {
     public var unsaved: [OpenFile] { files.values.filter(\.isDirty).sorted { $0.path < $1.path } }
 
     public func close(_ path: String, in task: Int64) { files[Key(task: task, path: path)] = nil }
+
+    public func close(task: Int64) { files = files.filter { $0.key.task != task } }
 
     /// Files of the task may have changed on disk.
     public func check(task: Int64) async {

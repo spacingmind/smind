@@ -90,6 +90,8 @@ public final class Worktree: DaemonModel {
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var delay: Task<Void, Never>?
+    @ObservationIgnored private var lastDiff: (text: String, cut: Bool)?
+    @ObservationIgnored var parseDiff: @Sendable (String) -> [FileDiff] = FileDiff.parse
 
     private struct OfPath: Encodable, Sendable { var taskId: Int64; var path: String }
     private struct DiffResult: Decodable, Sendable { var diff: String; var truncated: Bool? }
@@ -120,6 +122,7 @@ public final class Worktree: DaemonModel {
     private func clear() {
         reading?.cancel()
         delay?.cancel()
+        lastDiff = nil
         (folders, changed, diffs, changes, isCut, selected) = ([:], [], [:], .loading, false, nil)
     }
 
@@ -181,18 +184,31 @@ public final class Worktree: DaemonModel {
             let files: Files = try await client.call("task.files", GitModel.OfTask(taskId: task))
             let whole = try await diff
             guard task == taskID, mine == changesReads, !Task.isCancelled else { return }
+            let now = files.files ?? []
             let cut = whole.truncated == true
-            var parsed = FileDiff.parse(whole.diff)
-            // The last file may have been cut in its middle.
-            if cut { parsed = parsed.dropLast() }
+            var diffsNow = diffs
+            var parsedText = lastDiff
+            if lastDiff?.text != whole.diff || lastDiff?.cut != cut {
+                let raw = whole.diff
+                let parse = parseDiff
+                diffsNow = await Task.detached(priority: .userInitiated) {
+                    var list = parse(raw)
+                    // The last file may have been cut in its middle.
+                    if cut { list = list.dropLast() }
+                    return Dictionary(list.map { ($0.path, $0) }) { $1 }
+                }.value
+                guard task == taskID, mine == changesReads, !Task.isCancelled else { return }
+                parsedText = (raw, cut)
+            }
             // Only what is new is set, so that a panel that looks again and again is not drawn again for nothing.
-            let now = files.files ?? [], diffsNow = Dictionary(parsed.map { ($0.path, $0) }) { $1 }
             if changed != now { changed = now }
             if isCut != cut { isCut = cut }
             if diffs != diffsNow { diffs = diffsNow }
+            lastDiff = parsedText
             if changes != .loaded { changes = .loaded }
         } catch {
             guard task == taskID, mine == changesReads, !Task.isCancelled else { return }
+            lastDiff = nil
             (changed, diffs, changes) = ([], [:], .failed(error.localizedDescription))
         }
     }
@@ -219,7 +235,9 @@ public final class Worktree: DaemonModel {
         if let diff = diffs[path] { return diff }
         guard isCut || changes == .loading, let client, let taskID else { return nil }
         let found: DiffResult = try await client.call("task.fileDiff", OfPath(taskId: taskID, path: path))
-        let diff = FileDiff.parse(found.diff).first
+        let raw = found.diff
+        let parse = parseDiff
+        let diff = await Task.detached(priority: .userInitiated) { parse(raw).first }.value
         if taskID == self.taskID, let diff { diffs[path] = diff }
         return diff
     }

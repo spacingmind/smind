@@ -98,6 +98,7 @@ struct GoalEditor: View {
     let parent: Int64?
     let source: PageSource
     @State private var draft: GoalDraft
+    @State private var budgetValid = true
 
     init(goal: Goal?, parent: Int64?, source: PageSource) {
         (self.goal, self.parent, self.source) = (goal, parent, source)
@@ -105,7 +106,7 @@ struct GoalEditor: View {
     }
 
     var body: some View {
-        ActionSheet(title: goal != nil ? "Edit goal" : parent == nil ? "New goal" : "New goal below this one", action: goal == nil ? "Create Draft" : "Save", isEnabled: draft.problem == nil) {
+        ActionSheet(title: goal != nil ? "Edit goal" : parent == nil ? "New goal" : "New goal below this one", action: goal == nil ? "Create Draft" : "Save", isEnabled: draft.problem == nil && budgetValid) {
             if let goal { try await Goals(source.client).edit(goal, draft) } else { try await Goals(source.client).create(draft, under: parent) }
             source.reload()
             return true
@@ -115,8 +116,8 @@ struct GoalEditor: View {
                 LongField(title: "How to tell that it is met", help: "A script or a number, for example.", text: $draft.criteria, height: 64)
                 Toggle("Has a deadline", isOn: Binding { draft.deadline != nil } set: { draft.deadline = $0 ? Calendar.current.date(byAdding: .month, value: 1, to: .now) : nil })
                 if let deadline = draft.deadline { DatePicker("Deadline", selection: Binding { deadline } set: { draft.deadline = $0 }, displayedComponents: .date) }
-                TextField("Budget, in dollars", value: $draft.budget, format: .number, prompt: Text("None"))
-                TextField("Weight, from 1 to 10", value: $draft.weight, format: .number, prompt: Text("1"))
+                MoneyField("Budget, in dollars", amount: $draft.budget, prompt: "None", allowingZero: true, isValid: $budgetValid)
+                TextField("Weight, from 1 to 10", value: $draft.weight, format: .number.grouping(.never), prompt: Text("1"))
                 Picker(selection: $draft.autonomy) {
                     ForEach(Goal.Autonomy.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 } label: {

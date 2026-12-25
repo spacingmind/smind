@@ -107,6 +107,19 @@ struct AttachmentTray: View {
     }
 }
 
+/// Temporary files written so Quick Look can preview sent attachments.
+enum AttachmentTemp {
+    static let folderName = "smind-attachments"
+
+    static func folder(in base: URL = FileManager.default.temporaryDirectory) -> URL {
+        base.appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    static func clean(in base: URL = FileManager.default.temporaryDirectory) {
+        try? FileManager.default.removeItem(at: folder(in: base))
+    }
+}
+
 /// The attachments of a sent prompt. A click opens one in Quick Look, which shows a file and never runs it.
 struct SentAttachments: View {
     let chat: ChatModel
@@ -138,7 +151,7 @@ struct SentAttachments: View {
         Task {
             do {
                 let data = try await chat.contents(of: item, in: run)
-                let folder = FileManager.default.temporaryDirectory.appendingPathComponent("smind-attachments/\(run.id)-\(item.id)")
+                let folder = AttachmentTemp.folder().appendingPathComponent("\(run.id)-\(item.id)")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 // The name comes from a prompt: only its last part, so it cannot point elsewhere.
                 let name = (item.label as NSString).lastPathComponent
