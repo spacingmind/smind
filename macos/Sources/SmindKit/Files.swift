@@ -90,7 +90,7 @@ public final class Worktree: DaemonModel {
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var delay: Task<Void, Never>?
-    @ObservationIgnored private var lastDiff: (text: String, cut: Bool)?
+    @ObservationIgnored private var lastDiff: String?
     @ObservationIgnored var parseDiff: @Sendable (String) -> [FileDiff] = FileDiff.parse
 
     private struct OfPath: Encodable, Sendable { var taskId: Int64; var path: String }
@@ -181,7 +181,7 @@ public final class Worktree: DaemonModel {
             guard task == taskID, !Task.isCancelled else { return }
             changed = files.files ?? []
             let cut = whole.truncated == true
-            if lastDiff?.text != whole.diff || lastDiff?.cut != cut {
+            if cut || lastDiff != whole.diff {
                 let raw = whole.diff
                 let parse = parseDiff
                 let parsed = await Task.detached(priority: .userInitiated) {
@@ -192,7 +192,7 @@ public final class Worktree: DaemonModel {
                 }.value
                 guard task == taskID, !Task.isCancelled else { return }
                 diffs = parsed
-                lastDiff = (raw, cut)
+                lastDiff = cut ? nil : raw
             }
             isCut = cut
             changes = .loaded

@@ -169,9 +169,28 @@ public final class Documents: DaemonModel {
 
     public var unsaved: [OpenFile] { files.values.filter(\.isDirty).sorted { $0.path < $1.path } }
 
+    public func unsaved(in tasks: Set<Int64>) -> [OpenFile] {
+        files.values.filter { tasks.contains($0.taskID) && $0.isDirty }.sorted { $0.path < $1.path }
+    }
+
     public func close(_ path: String, in task: Int64) { files[Key(task: task, path: path)] = nil }
 
     public func close(task: Int64) { files = files.filter { $0.key.task != task } }
+
+    public func handle(_ n: DaemonNotification) {
+        struct Archived: Decodable {
+            struct Task: Decodable { var id: Int64; enum CodingKeys: String, CodingKey { case id = "ID" } }
+            var task: Task
+        }
+        struct Deleted: Decodable { var id: Int64 }
+        switch n.topic {
+        case "task.archived":
+            if let id = try? n.decode(Archived.self).task.id { close(task: id) }
+        case "task.deleted":
+            if let id = try? n.decode(Deleted.self).id { close(task: id) }
+        default: break
+        }
+    }
 
     /// Files of the task may have changed on disk.
     public func check(task: Int64) async {

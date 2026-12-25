@@ -236,6 +236,9 @@ public struct Budget: Equatable, Sendable {
         isOver ? "Over budget" : "\(Self.dollars(spent))\(isPartial ? "+" : "") / \(Self.dollars(limit))"
     }
 
+    /// Upper bound for dollar fields so extreme input cannot overflow or trap.
+    public static let maxAmount = 1_000_000_000.0
+
     /// Reads "5", "$5.50" or "5,5". Nil when it is not an amount above zero with at most two decimals.
     public static func amount(_ text: String) -> Double? { amount(text, allowingZero: false) }
 
@@ -246,13 +249,17 @@ public struct Budget: Equatable, Sendable {
         let parts = digits.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count <= 2, parts.allSatisfy({ $0.allSatisfy { ("0"..."9").contains($0) } }),
               parts.count == 1 || parts[1].count <= 2, let value = Double(digits),
+              value.isFinite, value <= maxAmount,
               allowingZero ? value >= 0 : value > 0 else { return nil }
         return value
     }
 
     /// Formats a dollar amount for editing without locale grouping separators.
     public static func editable(_ amount: Double) -> String {
-        amount.rounded() == amount ? String(Int(amount)) : String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), amount)
+        guard amount.isFinite else { return "" }
+        let clean = amount == 0 ? 0 : amount
+        let pattern = clean.rounded() == clean ? "%.0f" : "%.2f"
+        return String(format: pattern, locale: Locale(identifier: "en_US_POSIX"), clean)
     }
 }
 

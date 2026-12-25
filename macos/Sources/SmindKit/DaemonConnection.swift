@@ -87,6 +87,7 @@ public final class DaemonConnection {
     @ObservationIgnored private let heartbeat: (pause: Duration, patience: Duration)
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var pause: Task<Void, Never>?
+    @ObservationIgnored private var pending: RPCClient?
 
     public init(
         connect: @escaping @Sendable () async throws -> RPCClient,
@@ -130,13 +131,36 @@ public final class DaemonConnection {
         loop?.cancel()
         loop = nil
         pause?.cancel()
+        pause = nil
         let old = client
+        let connecting = pending
         client = nil
-        Task { await old?.close() }
+        pending = nil
+        if let old { Task { await old.close() } }
+        if let connecting, connecting !== old { Task { await connecting.close() } }
     }
 
     /// Skips the current delay.
     public func retryNow() { pause?.cancel() }
+
+    /// Drops any live or connecting socket and dials again immediately, keeping the link's login.
+    public func reconnect() {
+        let wasRunning = loop != nil
+        loop?.cancel()
+        loop = nil
+        pause?.cancel()
+        pause = nil
+        let active = client
+        let connecting = pending
+        client = nil
+        pending = nil
+        if let active {
+            onDisconnect()
+            Task { await active.close() }
+        }
+        if let connecting, connecting !== active { Task { await connecting.close() } }
+        if wasRunning { start() }
+    }
 
     private func wait(_ delay: Duration) async {
         let sleep = sleep
@@ -151,8 +175,16 @@ public final class DaemonConnection {
         struct Topics: Encodable, Sendable { var topics: [String] }
         phase = .connecting
         let rpc: RPCClient
+        var opened: RPCClient?
         do {
-            rpc = try await connect()
+            let connected = try await connect()
+            opened = connected
+            if Task.isCancelled {
+                await connected.close()
+                return ""
+            }
+            pending = connected
+            rpc = connected
             await rpc.start()
             do { try await rpc.send("events.subscribe", Topics(topics: Self.topics)) } catch {
                 await rpc.close()
@@ -161,10 +193,16 @@ public final class DaemonConnection {
             }
             for topic in Self.newTopics { try? await rpc.send("events.subscribe", Topics(topics: [topic])) }
         } catch {
+            if let opened, pending === opened { pending = nil }
+            guard !Task.isCancelled else {
+                if let opened { await opened.close() }
+                return ""
+            }
             problem = error as? ConnectError
             if case .passwordNeeded = problem { await refused() }
             return error.localizedDescription
         }
+        if pending === rpc { pending = nil }
         if Task.isCancelled {
             await rpc.close()
             return ""
@@ -176,8 +214,10 @@ public final class DaemonConnection {
         let watch = Task { [heartbeat] in await rpc.watch(every: heartbeat.pause, patience: heartbeat.patience) }
         for await notification in rpc.notifications { onNotification(notification) }
         watch.cancel()
-        client = nil
-        onDisconnect()
+        if client === rpc {
+            client = nil
+            onDisconnect()
+        }
         return "The connection to the daemon was lost."
     }
 }
