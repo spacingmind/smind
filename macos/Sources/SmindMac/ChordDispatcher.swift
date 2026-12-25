@@ -8,8 +8,19 @@ final class ChordDispatcher {
     private var tracker = ChordTracker()
     private var monitor: Any?
     private let hub: Hub
+    /// Starts an action in the window in front: whether it did. Set by a test to see what would start.
+    private let perform: @MainActor (String) -> Bool
 
-    init(_ hub: Hub) { self.hub = hub }
+    init(_ hub: Hub, perform: (@MainActor (String) -> Bool)? = nil) {
+        self.hub = hub
+        self.perform = perform ?? { [weak hub] id in
+            guard let app = hub?.front else { return false }
+            let action = AppAction.named(id)
+            guard action.isEnabled(app) else { return false }
+            action.run(app)
+            return true
+        }
+    }
 
     func start() {
         guard monitor == nil else { return }
@@ -28,7 +39,7 @@ final class ChordDispatcher {
     }
 
     /// Whether the key is taken.
-    private func handle(_ key: Shortcut?, isRepeat: Bool) -> Bool {
+    func handle(_ key: Shortcut?, isRepeat: Bool) -> Bool {
         // Keys being recorded are the recorder's.
         if hub.shortcuts.isRecording {
             tracker.reset()
@@ -41,14 +52,12 @@ final class ChordDispatcher {
     func dispatch(_ key: Shortcut, isRepeat: Bool, at now: ContinuousClock.Instant) -> Bool {
         switch tracker.press(key, isRepeat: isRepeat, at: now, in: hub.shortcuts.bound) {
         case .none: return false
-        case .pending: return true
+        // A chord that was waiting takes the key that did not go on with it, or a menu would start what that key means alone.
+        case .pending, .cancelled: return true
         case let .fired(id, steps):
             // A menu starts what has one key.
-            guard steps > 1, let app = hub.front else { return false }
-            let action = AppAction.named(id)
-            guard action.isEnabled(app) else { return false }
-            action.run(app)
-            return true
+            guard steps > 1 else { return false }
+            return perform(id)
         }
     }
 }

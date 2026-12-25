@@ -91,7 +91,7 @@ struct ShortcutTests {
         let t0 = ContinuousClock.Instant.now
         #expect(tracker.press(Shortcut("k"), at: t0, in: bindings()) == .pending && tracker.isPending)
         // A held key repeats, and that decides nothing.
-        #expect(tracker.press(Shortcut("s", []), isRepeat: true, at: t0 + .milliseconds(100), in: bindings()) == .none && tracker.isPending)
+        #expect(tracker.press(Shortcut("s", []), isRepeat: true, at: t0 + .milliseconds(100), in: bindings()) == .pending && tracker.isPending, "taken, and decides nothing")
         #expect(tracker.press(Shortcut("d", []), at: t0 + .milliseconds(200), in: bindings()) == .fired(id: "delete", steps: 2))
         #expect(!tracker.isPending)
         #expect(tracker.press(Shortcut("s", []), at: t0 + .milliseconds(300), in: bindings()) == .none, "the second step alone starts nothing")
@@ -112,13 +112,22 @@ struct ShortcutTests {
         var tracker = ChordTracker()
         let t0 = ContinuousClock.Instant.now
         #expect(tracker.press(Shortcut("k"), at: t0, in: bindings()) == .pending)
-        #expect(tracker.press(Shortcut("x", []), at: t0 + .milliseconds(10), in: bindings()) == .none && !tracker.isPending)
+        #expect(tracker.press(Shortcut("x", []), at: t0 + .milliseconds(10), in: bindings()) == .cancelled && !tracker.isPending, "taken: no menu may start from it")
         // It is let go of, and not tried again as a first step: the "s" after it starts nothing.
         #expect(tracker.press(Shortcut("s", []), at: t0 + .milliseconds(20), in: bindings()) == .none)
         // A wrong second key that is a first step itself does not start that one either.
         #expect(tracker.press(Shortcut("k"), at: t0 + .milliseconds(30), in: bindings()) == .pending)
-        #expect(tracker.press(Shortcut("j"), at: t0 + .milliseconds(40), in: bindings()) == .none, "j starts nothing here")
+        #expect(tracker.press(Shortcut("j"), at: t0 + .milliseconds(40), in: bindings()) == .cancelled, "j starts nothing here, and no menu either")
         #expect(tracker.press(Shortcut("k", [.command, .shift]), at: t0 + .milliseconds(50), in: bindings()) == .none)
+    }
+
+    @Test func aHeldFirstKeyKeepsTheChordWaiting() {
+        var tracker = ChordTracker()
+        let t0 = ContinuousClock.Instant.now
+        #expect(tracker.press(Shortcut("k"), isRepeat: true, at: t0, in: bindings()) == .none, "nothing waits yet")
+        #expect(tracker.press(Shortcut("k"), at: t0, in: bindings()) == .pending)
+        #expect(tracker.press(Shortcut("k"), isRepeat: true, at: t0 + .milliseconds(50), in: bindings()) == .pending && tracker.isPending)
+        #expect(tracker.press(Shortcut("s", []), at: t0 + .milliseconds(100), in: bindings()) == .fired(id: "save", steps: 2))
     }
 
     @Test func twoStepTimesOut() {
