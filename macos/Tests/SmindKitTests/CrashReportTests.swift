@@ -91,6 +91,25 @@ struct CrashReportTests {
         #expect(try Self.keeper(root).collect(consent: consent).isEmpty)
     }
 
+    @Test func optingOutDuringAScanWritesNothing() throws {
+        let (consent, _) = Self.consent()
+        consent.isOn = true
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let reports = try Self.keeper(root)
+        // The user turns it off while the scan is still reading: the first answer is a yes, the next ones are asked after.
+        var asked = 0
+        let found = reports.collect(while: {
+            asked += 1
+            let yes = consent.isOn
+            if asked == 1 { consent.isOn = false }
+            return yes
+        })
+        #expect(found.isEmpty && reports.files.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: reports.folder.appendingPathComponent("last-read").path))
+        #expect(reports.collect(consent: consent).isEmpty)
+    }
+
     @Test func consentSurvivesRestart() {
         for choice in [true, false] {
             let (first, store) = Self.consent()
