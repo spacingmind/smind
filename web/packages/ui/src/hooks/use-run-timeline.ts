@@ -147,6 +147,8 @@ export interface TimelineSteerItem {
   id: string;
   text: string;
   state: string;
+  /** The daemon's id for the steer: every state change of one steer carries the same one. */
+  steerId?: string;
 }
 
 export interface TimelineUnknownItem {
@@ -321,7 +323,19 @@ export function appendTimelineEvent(items: TimelineItem[], event: RunLogEvent, r
 
   if (type === "user_steer") {
     const text = event.steerState === "queued" ? "You steered — queued instead" : "You steered";
-    return [...items, { kind: "steer", id: `steer-${items.length}`, text, state: event.steerState ?? "" }];
+    const steerId = event.steerId;
+    // The daemon records one user_steer per state change (sent, then echoed or
+    // queued) and all of them carry the same steerId. One steer is one row: a
+    // later event updates the row in place, so live and a reloaded log agree.
+    if (steerId) {
+      const index = items.findIndex((item) => item.kind === "steer" && item.steerId === steerId);
+      if (index !== -1) {
+        const next = items.slice();
+        next[index] = { ...(items[index] as TimelineSteerItem), text, state: event.steerState ?? "" };
+        return next;
+      }
+    }
+    return [...items, { kind: "steer", id: `steer-${items.length}`, text, state: event.steerState ?? "", ...(steerId ? { steerId } : {}) }];
   }
 
   return [...items, { kind: "unknown", id: `unknown-${items.length}`, eventType: type }];
