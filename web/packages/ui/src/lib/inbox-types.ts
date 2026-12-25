@@ -117,7 +117,7 @@ export const INBOX_GROUPS: { kind: InboxKind; label: string }[] = [
 export function groupInbox(items: InboxItem[]): { kind: InboxGroupKind; label: string; items: InboxItem[] }[] {
   const listed = INBOX_GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.kind === g.kind) }));
   const listedKinds = new Set<string>(INBOX_GROUPS.map((g) => g.kind));
-  const other = { kind: INBOX_OTHER, label: "Other", items: items.filter((i) => !listedKinds.has(i.kind)) };
+  const other: { kind: InboxGroupKind; label: string; items: InboxItem[] } = { kind: INBOX_OTHER, label: "Other", items: items.filter((i) => !listedKinds.has(i.kind)) };
   return [...listed, other].filter((g) => g.items.length > 0);
 }
 
