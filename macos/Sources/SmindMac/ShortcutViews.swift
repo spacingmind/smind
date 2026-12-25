@@ -106,7 +106,11 @@ private struct ShortcutRecorder: View {
             }
         }
         .onChange(of: mode) { if let mode { listen(mode) } else { stop() } }
-        .onDisappear { mode = nil }
+        .onDisappear {
+            // Not left to onChange, which a view that is gone need not run: the monitor would go on taking every key.
+            stop()
+            mode = nil
+        }
     }
 
     /// Before the menus see the keys, which would start what they start now.

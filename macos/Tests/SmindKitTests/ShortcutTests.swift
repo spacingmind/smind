@@ -130,6 +130,15 @@ struct ShortcutTests {
         #expect(tracker.press(Shortcut("s", []), at: t0 + .milliseconds(100), in: bindings()) == .fired(id: "save", steps: 2))
     }
 
+    @Test func aHeldFirstKeyDoesNotKeepTheChordPastItsPause() {
+        var tracker = ChordTracker()
+        let t0 = ContinuousClock.Instant.now
+        #expect(tracker.press(Shortcut("k"), at: t0, in: bindings()) == .pending)
+        #expect(tracker.press(Shortcut("k"), isRepeat: true, at: t0 + .milliseconds(1000), in: bindings()) == .pending)
+        #expect(tracker.press(Shortcut("k"), isRepeat: true, at: t0 + .milliseconds(1600), in: bindings()) == .none, "the pause is over")
+        #expect(!tracker.isPending)
+    }
+
     @Test func twoStepTimesOut() {
         var tracker = ChordTracker()
         let t0 = ContinuousClock.Instant.now
