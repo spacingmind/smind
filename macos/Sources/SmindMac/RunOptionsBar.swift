@@ -4,6 +4,8 @@ import SwiftUI
 /// What the next prompt runs with: model, thinking, permission mode.
 struct RunOptionsBar: View {
     let chat: ChatModel
+    /// In a narrow pane the menus show their symbol alone, which is all that fits.
+    var compact = false
     @State private var picksModel = false
 
     var body: some View {
@@ -36,6 +38,10 @@ struct RunOptionsBar: View {
         }
     }
 
+    @ViewBuilder private func chipLabel(_ text: String, systemImage: String) -> some View {
+        if compact { Image(systemName: systemImage).accessibilityLabel(text) } else { Label(text, systemImage: systemImage) }
+    }
+
     private func title(_ config: RunConfig) -> String {
         let options = chat.options
         let provider = options.provider?.label ?? config.provider
@@ -56,7 +62,7 @@ struct RunOptionsBar: View {
                     }
                 }
             } label: {
-                Label(choices.first { $0.id == config.thinkingLevel }?.label ?? config.thinkingLevel, systemImage: "brain")
+                chipLabel(choices.first { $0.id == config.thinkingLevel }?.label ?? config.thinkingLevel, systemImage: "brain")
             }
             .fixedSize()
             .help("How much the model thinks (⌃⌥E for the next choice)")
@@ -90,7 +96,7 @@ struct RunOptionsBar: View {
                     }
                 }
             } label: {
-                Label(
+                chipLabel(
                     (current?.label ?? config.permissionMode) + (config.autoAccept ? " · Auto-accept" : ""),
                     systemImage: isLoose ? "exclamationmark.shield" : "checkmark.shield"
                 )
