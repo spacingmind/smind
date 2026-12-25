@@ -95,9 +95,32 @@ public final class ProjectAdder: DaemonModel {
         return client
     }
 
-    public func open(_ path: String, title: String = "") async throws -> Workspace {
+    public struct FolderError: Error, Equatable, Sendable, LocalizedError {
+        public var errorDescription: String?
+        public init(_ message: String) { self.errorDescription = message }
+    }
+
+    /// Turns the daemon's raw `stat` / path refusal on `workspace.create` into a plain sentence.
+    public nonisolated static func openFolderError(_ message: String, host: String? = nil) -> String? {
+        let lower = message.lowercased()
+        if lower.contains("no such file or directory") || lower.contains("does not exist") || lower.contains("cannot find the file") || lower.contains("cannot find the path") {
+            let place = host.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } ?? "this Mac"
+            return "This folder does not exist on \(place)."
+        }
+        if lower.contains("is not a directory") {
+            return "This path is a file, not a folder."
+        }
+        return nil
+    }
+
+    public func open(_ path: String, title: String = "", host: String? = nil) async throws -> Workspace {
         struct Params: Encodable, Sendable { var path: String; var title: String?; var clientId: String? }
-        return try await daemon().call("workspace.create", Params(path: path, title: title.isEmpty ? nil : title, clientId: clientID()))
+        do {
+            return try await daemon().call("workspace.create", Params(path: path, title: title.isEmpty ? nil : title, clientId: clientID()))
+        } catch let error as RPCError {
+            if let friendly = Self.openFolderError(error.message, host: host) { throw FolderError(friendly) }
+            throw error
+        }
     }
 
     public func createFolder(_ name: String, in parent: String, git: Bool) async throws -> Workspace {
