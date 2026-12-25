@@ -291,6 +291,8 @@ final class AppModel {
     }
 
     var selectedTask: TaskItem? { selectedTaskID.flatMap(sidebar.task) }
+    /// What the window's title bar says: the open task, else the page of the main window.
+    var windowTitle: String { WindowTitle.text(task: selectedTask?.title, page: isMain ? page.title : nil) }
 
     private enum Keys {
         static let showsTerminal = "showsTerminal"

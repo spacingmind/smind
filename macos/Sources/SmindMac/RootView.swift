@@ -38,7 +38,7 @@ struct WindowParts: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var app = app
         content
-            .navigationTitle(app.selectedTask?.title ?? (app.isMain ? app.page.title : "sMind"))
+            .navigationTitle(app.windowTitle)
             .navigationSubtitle(app.selectedTask?.branch ?? "")
             .background(WindowReader {
                 app.window = $0
@@ -62,10 +62,14 @@ struct WorkArea: View {
 
     var body: some View {
         @Bindable var app = app
-        detail
-            .overlay(alignment: .top) { if let task = app.selectedTask { FinishedMark(task: task) } }
+        // The banner is a row of the column and not an inset: the side panel's inspector sits between this and the
+        // task's panes, and an inset set from outside of it did not move the panes, so it covered their tab strip.
+        VStack(spacing: 0) {
+            ConnectionBanner()
+            detail
+                .overlay(alignment: .top) { if let task = app.selectedTask { FinishedMark(task: task) } }
+        }
             .background { Look.themed("background", .windowBackgroundColor)?.ignoresSafeArea() }
-            .safeAreaInset(edge: .top, spacing: 0) { ConnectionBanner() }
             .toolbar {
                 if let task = app.selectedTask, task.worktreePath != nil, app.isDaemonHere {
                     ToolbarItem(placement: .primaryAction) { OpenInButton(task: task) }
