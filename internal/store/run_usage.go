@@ -203,12 +203,12 @@ func (s *Store) SummarizeRunUsage(since, until *time.Time, groupBy string) ([]Ru
 	var conds []string
 	var args []any
 	if since != nil {
-		conds = append(conds, "r.started_at >= ?")
-		args = append(args, *since)
+		conds = append(conds, sqlUTC("r.started_at")+" >= ?")
+		args = append(args, sqlTimeParam(*since))
 	}
 	if until != nil {
-		conds = append(conds, "r.started_at < ?")
-		args = append(args, *until)
+		conds = append(conds, sqlUTC("r.started_at")+" < ?")
+		args = append(args, sqlTimeParam(*until))
 	}
 	conds = append(conds, "r.purpose = 'user'")
 	where := ""
@@ -274,12 +274,12 @@ func (s *Store) SummarizeLearningUsageWindow(since, until *time.Time) (runs int,
 		WHERE r.purpose IN ('reflect', 'curate')`
 	var args []any
 	if since != nil {
-		query += ` AND r.started_at >= ?`
-		args = append(args, *since)
+		query += ` AND ` + sqlUTC("r.started_at") + ` >= ?`
+		args = append(args, sqlTimeParam(*since))
 	}
 	if until != nil {
-		query += ` AND r.started_at < ?`
-		args = append(args, *until)
+		query += ` AND ` + sqlUTC("r.started_at") + ` < ?`
+		args = append(args, sqlTimeParam(*until))
 	}
 	if err = s.db.QueryRow(query, args...).Scan(&runs, &inputTokens, &outputTokens, &costUSD); err != nil {
 		err = fmt.Errorf("summarize learning usage: %w", err)
@@ -295,12 +295,12 @@ func (s *Store) SummarizeProbeUsageWindow(since, until *time.Time) (runs int, in
 		WHERE r.purpose = 'probe'`
 	var args []any
 	if since != nil {
-		query += ` AND r.started_at >= ?`
-		args = append(args, *since)
+		query += ` AND ` + sqlUTC("r.started_at") + ` >= ?`
+		args = append(args, sqlTimeParam(*since))
 	}
 	if until != nil {
-		query += ` AND r.started_at < ?`
-		args = append(args, *until)
+		query += ` AND ` + sqlUTC("r.started_at") + ` < ?`
+		args = append(args, sqlTimeParam(*until))
 	}
 	if err = s.db.QueryRow(query, args...).Scan(&runs, &inputTokens, &outputTokens, &costUSD); err != nil {
 		err = fmt.Errorf("summarize probe usage: %w", err)

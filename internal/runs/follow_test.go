@@ -3,6 +3,7 @@ package runs
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -132,19 +133,16 @@ func TestFollow_GrantSend_NotifiesSupervisorOnFinish(t *testing.T) {
 	if !strings.Contains(e.events(t, e.parentChat.ID)[0].Prompt, "run "+runID) {
 		t.Fatalf("notice = %q, want it to name run %s", e.events(t, e.parentChat.ID)[0].Prompt, runID)
 	}
-	fs, err := e.st.ListFollowsOfFollower(e.task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var found bool
-	for _, f := range fs {
-		if f.TargetTaskID == lead.ID && f.Origin == store.FollowOriginGrant && f.DispatchRunID == runID && f.State == store.FollowSettled {
-			found = true
+	// The follow is settled after its notice is queued, so the notice alone does not say it is.
+	waitUntil(t, "the supervisor's grant follow on the lead settles", func() bool {
+		fs, err := e.st.ListFollowsOfFollower(e.task.ID)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if !found {
-		t.Fatalf("no settled grant follow of the supervisor on the lead: %+v", fs)
-	}
+		return slices.ContainsFunc(fs, func(f store.Follow) bool {
+			return f.TargetTaskID == lead.ID && f.Origin == store.FollowOriginGrant && f.DispatchRunID == runID && f.State == store.FollowSettled
+		})
+	})
 }
 
 // Peer_Handoff_ReachesLead is #1209: a peer's final report reaches its lead even
