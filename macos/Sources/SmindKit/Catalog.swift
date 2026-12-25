@@ -285,6 +285,27 @@ public final class RunOptions {
     @ObservationIgnored var onLoad: () -> Void = {}
     /// The user chose the settings here, and no turn has run with them yet.
     @ObservationIgnored private var isPicked = false
+    /// Whether each provider's binary is installed, as reported by `AgentHealth`.
+    @ObservationIgnored private var health: [String: ProviderCheck] = [:]
+
+    private func isInstalled(_ id: String) -> Bool {
+        switch health[id]?.state {
+        case .ready, .signedOut: true
+        default: false
+        }
+    }
+
+    private func isNotInstalled(_ id: String) -> Bool { health[id]?.state == .notInstalled }
+
+    /// Updates which providers are installed so an unpicked default (such as the home composer) avoids uninstalled agents.
+    public func updateHealth(_ checks: [String: ProviderCheck]) {
+        health = checks
+        guard let chatID, !isPicked, basis?.config == nil, picks[chatID] == nil else { return }
+        if let current = config, isNotInstalled(current.provider) {
+            config = nil
+            settle()
+        }
+    }
 
     /// How many chats keep settings of their own.
     static let rememberedChats = 300
@@ -384,12 +405,19 @@ public final class RunOptions {
                 return
             }
             let last: RunConfig? = memory.value("lastRunConfig")
-            if var last, let provider = provider(last.provider), provider.canRun(model: last.model) {
+            if var last, let provider = provider(last.provider), provider.canRun(model: last.model), !isNotInstalled(last.provider) {
                 if let profile = last.profileID, !profiles.contains(where: { $0.id == profile }) { last.profileID = nil }
                 config = last
             } else {
                 let usable = providers.filter { $0.canRun(model: "") }
-                config = (usable.first { $0.id == "claude-native" } ?? usable.first).map { RunConfig(provider: $0.id) }
+                let installed = usable.filter { isInstalled($0.id) }
+                if let first = installed.first {
+                    config = RunConfig(provider: first.id)
+                } else {
+                    let candidates = usable.filter { !isNotInstalled($0.id) }
+                    let pool = candidates.isEmpty ? usable : candidates
+                    config = (pool.first { $0.id == "claude-native" } ?? pool.first).map { RunConfig(provider: $0.id) }
+                }
             }
             if let model = policy?.defaultModel, !model.isEmpty { config?.model = model }
         }
@@ -512,6 +540,7 @@ public final class RunOptions {
         basis = nil
         loadedWorkspace = nil
         isPicked = false
+        health = [:]
         policy = nil
         providers = []
         profiles = []
