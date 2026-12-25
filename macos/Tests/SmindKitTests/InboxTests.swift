@@ -48,6 +48,15 @@ struct InboxTests {
         #expect(items[0].label == "Notice" && items[0].taskID == 4 && !items[0].isAnswered && items[3].isAnswered)
     }
 
+    @Test func aSeenRequestStaysOnTheBadgeUntilItIsAnswered() throws {
+        var items = try ["permission", "question", "pr"].map { try item($0) }
+        #expect(items.map(\.isOpen) == [true, true, true])
+        for index in items.indices { items[index].state = "seen" }
+        #expect(items.map(\.isOpen) == [true, true, false])
+        for index in items.indices { items[index].state = "snoozed" }
+        #expect(items.map(\.isOpen) == [false, false, false])
+    }
+
     @Test func aDecisionShowsItsQuestion() throws {
         let decision = try item("goal_decision", #","subKind":"budget","question":"More money?","options":[{"id":"yes","label":"Yes"}],"budgetUsd":5"#)
         #expect(decision.text == "More money?" && decision.label == "Budget" && decision.options?.first?.id == "yes")

@@ -46,6 +46,9 @@ public struct InboxItem: Decodable, Identifiable, Equatable, Sendable {
     public var id: String { key }
     public var taskID: Int64? { links.taskId ?? taskId }
     public var isNew: Bool { state == "new" }
+    /// Counts on the badge. A request that was seen still holds an agent up, so it counts until it is answered, as the
+    /// daemon has it.
+    public var isOpen: Bool { isNew || state == "seen" && ["permission", "question"].contains(kind) }
     public var isUrgent: Bool { attention == "high" }
     /// It is answered, and putting it away would hide a question that something waits on. The daemon refuses that too.
     public var isAnswered: Bool { ["permission", "question", "goal_decision"].contains(kind) }
@@ -134,7 +137,7 @@ public final class Inbox: DaemonModel {
     public private(set) var reviewRound = 0
     @ObservationIgnored private var fresh: Set<Int64> = []
     public var groups: [InboxGroup] { InboxGroup.all(items) }
-    public var unseen: Int { items.count(where: \.isNew) }
+    public var unseen: Int { items.count(where: \.isOpen) }
 
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var loading: Task<Void, Never>?
