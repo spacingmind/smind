@@ -224,9 +224,9 @@ public struct ChordTracker: Sendable {
 
     /// `now` is the clock's, passed in to be set by a test.
     public mutating func press(_ key: Shortcut, isRepeat: Bool = false, at now: ContinuousClock.Instant, in bindings: [Binding]) -> Outcome {
-        // A key held down is the step that was just taken, not another one.
-        if isRepeat { return step > 0 ? .pending : .none }
         if step > 0, now - lastStep >= Self.timeout { reset() }
+        // A key held down is the step that was just taken, not another one. Holding it does not keep the chord waiting past its pause.
+        if isRepeat { return step > 0 ? .pending : .none }
         if step == 0 { return begin(key, now, bindings) }
         var next: [String] = []
         for id in candidates {
