@@ -36,12 +36,12 @@ func (s *Store) ListCompletedRuns(f CompletedRunsFilter) ([]Run, bool, error) {
 	conds := []string{"status != 'running'", "purpose = 'user'"}
 	var args []any
 	if f.Since != nil {
-		conds = append(conds, "started_at >= ?")
-		args = append(args, f.Since.UTC())
+		conds = append(conds, sqlUTC("started_at")+" >= ?")
+		args = append(args, sqlTimeParam(*f.Since))
 	}
 	if f.Until != nil {
-		conds = append(conds, "started_at < ?")
-		args = append(args, f.Until.UTC())
+		conds = append(conds, sqlUTC("started_at")+" < ?")
+		args = append(args, sqlTimeParam(*f.Until))
 	}
 	if f.ProfileID != nil {
 		if *f.ProfileID == 0 {
