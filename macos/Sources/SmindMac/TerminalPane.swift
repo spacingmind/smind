@@ -38,7 +38,9 @@ struct TerminalPane: View {
 
     @ViewBuilder private var status: some View {
         switch shell.phase {
-        case .live, .idle: EmptyView()
+        case .live: EmptyView()
+        // Nothing reaches the shell until the daemon is there again.
+        case .idle: if app.connection.phase != .connected { Text("Not connected to the daemon. Typing is not sent.").padding(10).background(.regularMaterial, in: .rect(cornerRadius: 8)) }
         case .opening: ProgressView()
         case .ended: notice("The shell has ended.", action: "Start a New Shell") { app.restart(shell) }
         case .failed(let reason): notice(reason, action: "Try Again") { shell.retry() }

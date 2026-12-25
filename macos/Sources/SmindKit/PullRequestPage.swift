@@ -157,6 +157,15 @@ public final class PullRequestPage: DaemonModel {
     public private(set) var taskID: Int64?
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var polling: Task<Void, Never>?
+    /// Loads that were started and that came back, so that an older answer never replaces a newer one.
+    @ObservationIgnored private var started = 0
+    @ObservationIgnored private var applied = 0
+    @ObservationIgnored private var inFlight = 0
+
+    /// The pages of all windows, which share the daemon's connection, and that connection has one focus: closing the page of
+    /// one window must not take it from another that still shows one.
+    private struct Showing { weak var page: PullRequestPage?; var task: Int64 }
+    private static var showing: [ObjectIdentifier: Showing] = [:]
 
     public init() {}
 
@@ -165,7 +174,11 @@ public final class PullRequestPage: DaemonModel {
         guard taskID != self.taskID else { return }
         self.taskID = taskID
         polling?.cancel()
-        if taskID == nil, let client { Task { try? await client.send("task.prDetailsFocus", TaskFocus()) } }
+        Self.showing[ObjectIdentifier(self)] = taskID.map { Showing(page: self, task: $0) }
+        if taskID == nil, let client {
+            let other = Self.showing.values.first { $0.page?.client === client }
+            Task { try? await client.send("task.prDetailsFocus", TaskFocus(taskId: other?.task)) }
+        }
         guard let taskID else { return }
         if details?.taskId != taskID { (details, watch, logs, error) = (nil, nil, [:], nil) }
         poll()
@@ -187,18 +200,26 @@ public final class PullRequestPage: DaemonModel {
         struct Params: Encodable, Sendable { var taskId: Int64; var refresh: Bool? }
         struct Watches: Decodable, Sendable { var watches: [PRWatch]? }
         guard let client, let task = taskID else { return }
+        started += 1
+        let serial = started
+        inFlight += 1
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            inFlight -= 1
+            isLoading = inFlight > 0
+        }
         do {
             if isFirst { try await client.send("task.prDetailsFocus", TaskFocus(taskId: task)) }
             let new: PRDetails = try await client.call("task.prDetails", Params(taskId: task, refresh: refreshing ? true : nil))
-            guard task == taskID else { return }
+            // A load that started later has already answered.
+            guard task == taskID, serial > applied else { return }
+            applied = serial
             (details, error) = (new, nil)
             let watches: Watches? = try? await client.call("pr.watches", GitModel.OfTask(taskId: task))
-            if task == taskID { watch = watches?.watches?.last { $0.prNumber == new.number } }
+            if task == taskID, serial == applied { watch = watches?.watches?.last { $0.prNumber == new.number } }
         } catch is CancellationError {
         } catch {
-            if task == taskID { self.error = error.localizedDescription }
+            if task == taskID, serial > applied { self.error = error.localizedDescription }
         }
     }
 
@@ -236,5 +257,8 @@ public final class PullRequestPage: DaemonModel {
         polling?.cancel()
     }
 
-    public func forgetDaemon() { (details, watch, logs, error, taskID) = (nil, nil, [:], nil, nil) }
+    public func forgetDaemon() {
+        (details, watch, logs, error, taskID) = (nil, nil, [:], nil, nil)
+        Self.showing[ObjectIdentifier(self)] = nil
+    }
 }

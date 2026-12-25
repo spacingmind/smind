@@ -42,6 +42,48 @@ struct ConnectionListTests {
         list.remove(far.id)
         #expect(open().all.map(\.name) == ["This Mac", "Box"] && open().selected.id == "127.0.0.1:6000")
     }
+
+    @Test func logWordsKeepAddressesAndSSHOutputOut() {
+        let cases: [ConnectError] = [
+            .notRunning("10.0.0.5:4648"),
+            .notReachable("box.example.com:4648"),
+            .tokenRefused,
+            .passwordNeeded("Wrong password."),
+            .daemonTooOld,
+            .approvalNeeded("dev-secret-id"),
+            .unexpected("ssh: Permission denied (publickey) on homelab"),
+        ]
+        for error in cases {
+            let word = error.logWord
+            #expect(!word.isEmpty)
+            for forbidden in ["10.0.0.5", "box.example.com", "4648", "dev-secret-id", "ssh", "Permission denied", "homelab"] {
+                #expect(!word.contains(forbidden))
+            }
+        }
+    }
+
+    @Test func aRemoteURLDaemonWithoutAPasswordSaysSoInsteadOfAskingForOne() async throws {
+        let remote = SavedConnection(name: "Far", endpoint: try Endpoint(address: "http://192.0.2.1:4648"))
+        let open = DaemonLink(
+            remote,
+            helper: nil,
+            tokens: TokenSource(),
+            sshProgram: "/usr/bin/ssh",
+            probe: { _ in DaemonProbe(isDaemon: true, version: "1.0.0", needsPassword: false) },
+            socket: { _, _, _ in FakeTransport() }
+        )
+        await #expect(throws: ConnectError.unexpected(DaemonProbe.noPasswordMessage)) { _ = try await open.connect() }
+
+        let locked = DaemonLink(
+            remote,
+            helper: nil,
+            tokens: TokenSource(),
+            sshProgram: "/usr/bin/ssh",
+            probe: { _ in DaemonProbe(isDaemon: true, version: "1.0.0", needsPassword: true) },
+            socket: { _, _, _ in FakeTransport() }
+        )
+        await #expect(throws: ConnectError.passwordNeeded(nil)) { _ = try await locked.connect() }
+    }
 }
 
 /// The helper is played by a shell script, or is the real one where it has been built.

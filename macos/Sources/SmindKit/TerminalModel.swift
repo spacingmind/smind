@@ -39,6 +39,9 @@ public final class TerminalModel {
     @ObservationIgnored private var input: AsyncStream<String>.Continuation?
     @ObservationIgnored private var resizing: Task<Void, Never>?
     @ObservationIgnored private var size: (cols: Int, rows: Int)?
+    /// Typed while the shell is being opened: it goes in once the shell is there.
+    @ObservationIgnored private var held = ""
+    static let mostHeld = 64 << 10
 
     private struct ByTask: Encodable, Sendable { var taskId: Int64 }
     private struct ByTerminal: Encodable, Sendable { var terminalId: String }
@@ -64,8 +67,15 @@ public final class TerminalModel {
 
     public func retry() { reattach() }
 
-    /// Keyboard and paste input, in order.
-    public func type(_ text: String) { input?.yield(text) }
+    /// Keyboard and paste input, in order. While the shell opens, it waits for it; in any other state there is nowhere to
+    /// send it, and the pane says why.
+    public func type(_ text: String) {
+        if let input {
+            input.yield(text)
+        } else if phase == .opening, held.utf8.count + text.utf8.count <= Self.mostHeld {
+            held += text
+        }
+    }
 
     /// The emulator's size changed. Only the size a drag ends on is sent, since each one makes the shell redraw.
     public func resize(cols: Int, rows: Int) {
@@ -86,6 +96,7 @@ public final class TerminalModel {
         session = nil
         input?.finish()
         input = nil
+        held = ""
         phase = .idle
     }
 
@@ -109,6 +120,7 @@ public final class TerminalModel {
         try Task.checkCancellation()
         guard all.contains(where: { $0.id == id && $0.status == "running" }) else {
             phase = .ended
+            held = ""
             return
         }
         if let size {
@@ -117,6 +129,10 @@ public final class TerminalModel {
         }
         let (keys, keyboard) = AsyncStream<String>.makeStream()
         input = keyboard
+        if !held.isEmpty {
+            keyboard.yield(held)
+            held = ""
+        }
         let shell = id
         let writer = Task {
             for await text in keys { try? await client.send("terminal.write", Write(terminalId: shell, data: text)) }

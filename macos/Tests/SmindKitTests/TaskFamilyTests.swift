@@ -70,4 +70,56 @@ struct TaskFamilyTests {
         #expect(try node(#","stalled":true,"stalledSince":"\#(since)","run":{"state":"idle"}"#).trouble(at: now) == "No run for 20 min")
         #expect(try node(#","run":{"state":"done","disposition":"needs-continue"}"#).state == "Stopped at a limit")
     }
+
+    @Test @MainActor func loadChunksLargeTreesWithinRunListCap() async throws {
+        final class Recorded: @unchecked Sendable {
+            let lock = NSLock()
+            var chunkSizes: [Int] = []
+        }
+        let recorded = Recorded()
+        let transport = FakeTransport()
+        let client = RPCClient(transport: transport)
+        let nodesJSON = (1...505).map { id in
+            #"{"id":\#(id),"title":"t\#(id)","depth":\#(id == 1 ? 0 : 1),"run":{"state":"idle"},"counts":{},"usage":{"own":{},"subtree":{}}}"#
+        }.joined(separator: ",")
+        let server = Task {
+            await transport.serve { sent in
+                switch sent.method {
+                case "task.tree":
+                    return #"{"nodes":[\#(nodesJSON)]}"#
+                case "run.list":
+                    let ids = (sent.params?["taskIds"]?.arrayValue ?? []).compactMap { value -> Int64? in
+                        if case .number(let n) = value { Int64(n) } else { nil }
+                    }
+                    recorded.lock.withLock { recorded.chunkSizes.append(ids.count) }
+                    guard ids.count <= TaskFamily.runListChunk else { return nil }
+                    let matching = [Int64(1), Int64(505)].filter(ids.contains).map { id in
+                        #"{"ID":"r\#(id)","TaskID":\#(id),"ChatID":1,"Provider":"fake","Prompt":"hi","Status":"done","StartedAt":"2026-12-25T00:00:00Z"}"#
+                    }.joined(separator: ",")
+                    return "[\(matching)]"
+                case "task.get", "tree.overview":
+                    return "{}"
+                case "validation.list":
+                    return "[]"
+                default:
+                    return nil
+                }
+            }
+        }
+        defer {
+            server.cancel()
+            Task { await client.close() }
+        }
+        await client.start()
+        let family = TaskFamily()
+        family.connected(client)
+        family.open(taskID: 1)
+        let deadline = ContinuousClock.now + .seconds(20)
+        while family.tree == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(family.tree?.nodes.count == 505)
+        #expect(recorded.lock.withLock { recorded.chunkSizes } == [500, 5])
+        #expect(family.runs[1]?.id == "r1" && family.runs[505]?.id == "r505")
+    }
 }

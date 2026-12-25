@@ -315,15 +315,23 @@ final class Hub {
     /// The daemon's files are this Mac's files.
     var isDaemonHere: Bool { connections.selected.isLocal }
 
+    @ObservationIgnored private var lastLogLine: String?
+
+    private func log(_ line: String) {
+        guard line != lastLogLine else { return }
+        lastLogLine = line
+        AppLog.write(line)
+    }
+
     private func phaseChanged() {
         switch connection.phase {
         case .connecting: return
         case .connected:
-            AppLog.write("connected (\(connections.selected.kind.word))")
+            log("connected (\(connections.selected.kind.word))")
             hasChosenDaemon = true
             if isDaemonHere { Task { await localDaemon.refresh() } }
-        case .waiting(let reason):
-            AppLog.write("not connected: \(reason)")
+        case .waiting:
+            log("not connected (\(connections.selected.kind.word): \(connection.problem?.logWord ?? "lost"))")
             guard isDaemonHere else { return }
             Task {
                 if !hasChosenDaemon {
@@ -367,15 +375,16 @@ final class Hub {
 
     /// Leaves one daemon for another. Everything that is tied to the old one's ids goes. False when the user stays.
     @discardableResult
-    func connect(to new: SavedConnection, session: String? = nil) -> Bool {
+    func connect(to new: SavedConnection, session: String? = nil, confirmed: Bool = false) -> Bool {
         // Edits belong to files of the daemon that is left.
-        if new.id != connections.selectedID, !mayQuit("Switch without Saving") { return false }
+        if !confirmed, new.id != connections.selectedID, !mayQuit("Switch without Saving") { return false }
         connections.add(new)
         if new.id != connections.selectedID {
             connections.select(new.id)
             leaveDaemon()
         }
         connection.stop()
+        lastLogLine = nil
         for model in models { model.disconnected() }
         let old = link
         Task { await old.close() }

@@ -192,7 +192,7 @@ struct FindBar: View {
 
     var body: some View {
         let chat = app.chat
-        let hits = ChatFind(query, in: chat.runs).hits
+        let hits = chat.hits(for: query)
         HStack(spacing: 8) {
             TextField("Find in chat", text: $query)
                 .textFieldStyle(.roundedBorder)
@@ -217,7 +217,7 @@ struct FindBar: View {
         .onAppear { isFocused = true }
         .onChange(of: query) {
             // The newest hit is nearest to what is on screen.
-            let hits = ChatFind(query, in: chat.runs).hits
+            let hits = chat.hits(for: query)
             current = max(0, hits.count - 1)
             show(hits)
         }

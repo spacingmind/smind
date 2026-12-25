@@ -105,7 +105,8 @@ struct ComposerView: View {
     }
 
     private func send(_ delivery: ChatModel.Delivery = .queue) {
-        guard canSend else { return }
+        // A send that cannot start says why, so Return never does nothing without a sign.
+        guard !app.chat.draft(app.chat.draftKey).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         Task { await app.chat.sendDraft(delivery) }
     }
 }
@@ -128,7 +129,7 @@ private struct QueuedRow: View {
                 Label("\(files.count)", systemImage: "paperclip").help(files.map(\.label).joined(separator: ", "))
             }
             // Its files are with the daemon already and cannot come back.
-            if !item.isChildUpdate, item.attachments?.isEmpty != false {
+            if chat.canEdit(item) {
                 Button("Edit", systemImage: "pencil") { Task { await chat.edit(item) } }
                     .labelStyle(.iconOnly)
                     .help("Take it back into the message field")

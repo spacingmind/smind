@@ -41,6 +41,21 @@ struct DaemonVersionTests {
         #expect(fallback.path.hasPrefix(own) && ContinuousClock.now - started < .seconds(30))
         #expect(await LoginPath.resolve(["PATH": "/usr/bin", "HOME": folder.path]).path.hasPrefix(own))
     }
+
+    @Test func configuredPortMatchesDaemonConfig() throws {
+        #expect(ManagedDaemon.configuredPort(yaml: "") == Endpoint.default.port)
+        #expect(ManagedDaemon.configuredPort(yaml: "server:\n  port: 5000\n") == 5000)
+        #expect(ManagedDaemon.configuredPort(yaml: "server:\n  port: 4648\n  listen: 0.0.0.0:5001\n") == 5001)
+        #expect(ManagedDaemon.configuredPort(yaml: "server:\n  listen: \"[::1]:5002\" # ipv6\n") == 5002)
+        #expect(ManagedDaemon.configuredPort(yaml: "server:\n  tailscale:\n    port: 9999\n  port: 5003\nother:\n  port: 8888\n") == 5003)
+        #expect(ManagedDaemon.configuredPort(yaml: "server:\n  port: 5000\n", environment: ["SMIND_LISTEN": "127.0.0.1:6000"]) == 6000)
+
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try "server:\n  listen: ':5123'\n".write(to: home.appendingPathComponent("config.yaml"), atomically: true, encoding: .utf8)
+        #expect(ManagedDaemon.configuredPort(environment: ["SMIND_HOME": home.path]) == 5123)
+    }
 }
 
 /// Each test has its own folder, port and database.

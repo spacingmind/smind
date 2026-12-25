@@ -197,6 +197,10 @@ public final class ChatModel {
     }
     public private(set) var error: String?
     public internal(set) var isSending = false
+    /// What the find bar last searched, so that a redraw does not search again.
+    @ObservationIgnored private var found: (query: String, stamp: Int, hits: [ChatFind.Hit])?
+    @ObservationIgnored private(set) var findScans = 0
+    static let sendingNow = "Another message is still being sent. Try again when it has gone."
 
     /// What the composer writes to. Each chat keeps its own unsent text, so it never ends up in front of another agent.
     public enum DraftKey: Hashable, Sendable {
@@ -343,8 +347,12 @@ public final class ChatModel {
     /// the draft is as it was.
     public func startFromHome(_ create: (NewTask) async throws -> TaskItem) async -> TaskItem? {
         let prompt = draft(.home), files = attachments(.home)
-        guard taskID == nil, let workspace = homeWorkspace, let config = options.config, !isSending,
+        guard taskID == nil, let workspace = homeWorkspace, let config = options.config,
               !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard !isSending else {
+            error = Self.sendingNow
+            return nil
+        }
         isSending = true
         defer { isSending = false }
         do {
@@ -513,6 +521,25 @@ public final class ChatModel {
 
     public func dismissError() { error = nil }
 
+    /// Where the query is in the loaded turns. The text is searched once for each change of the query or of what is
+    /// written; asking again for the same gives the same answer.
+    public func hits(for query: String) -> [ChatFind.Hit] {
+        var hasher = Hasher()
+        hasher.combine(runs.count)
+        for run in runs {
+            hasher.combine(run.id)
+            hasher.combine(run.prompt.utf8.count)
+            hasher.combine(run.items.count)
+            for item in run.items { hasher.combine(item.kind.searchable?.utf8.count) }
+        }
+        let stamp = hasher.finalize()
+        if let found, found.query == query, found.stamp == stamp { return found.hits }
+        findScans += 1
+        let hits = ChatFind(query, in: runs).hits
+        found = (query, stamp, hits)
+        return hits
+    }
+
     // MARK: - Actions
 
     /// What happens to a prompt while a turn is running.
@@ -534,7 +561,11 @@ public final class ChatModel {
         _ prompt: String, _ delivery: Delivery = .queue, attachments: [DraftAttachment] = []
     ) async -> Bool {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isSending else { return false }
+        guard !text.isEmpty else { return false }
+        guard !isSending else {
+            error = Self.sendingNow
+            return false
+        }
         guard client != nil, let chatID else {
             error = "Not connected to the daemon."
             return false
@@ -547,8 +578,10 @@ public final class ChatModel {
         let picked = draftKey.flatMap { drafts.mentions[$0] } ?? []
         let refs = attachmentLimits?.takesFileRefs == true ? Mention.paths(in: text, picked: picked) : []
         let named = prompt == draft(draftKey) ? references(draftKey).compactMap { AttachmentUpload(reusing: $0, of: "") } : []
-        let uploads = attachments.map(AttachmentUpload.init)
-            + (named + refs.map(AttachmentUpload.init(mention:))).prefix(max(0, (attachmentLimits?.maxCount ?? 0) - attachments.count))
+        let room = max(0, (attachmentLimits?.maxCount ?? 0) - attachments.count)
+        let wanted = named + refs.map(AttachmentUpload.init(mention:))
+        let uploads = attachments.map(AttachmentUpload.init) + wanted.prefix(room)
+        let dropped = wanted.count - min(room, wanted.count)
         isSending = true
         defer { isSending = false }
         do {
@@ -556,6 +589,10 @@ public final class ChatModel {
                 config, prompt: text, chatID: chatID, delivery, switches: options.switchesProvider, isCustom: options.isCustom, uploads: uploads
             )
             error = nil
+            // The prompt went; the files it named beyond the limit did not, and the user should know.
+            if dropped > 0 {
+                error = "\(dropped) of the referenced files, pull requests or issues were not attached: a message takes up to \(attachmentLimits?.maxCount ?? 0) attachments."
+            }
             options.used(config, in: chatID)
             if self.chatID == chatID { load() }
             return true
@@ -603,23 +640,47 @@ public final class ChatModel {
     @discardableResult
     public func cancel(_ item: QueueItem) async -> Bool {
         struct Params: Encodable, Sendable { var itemId: Int64 }
-        guard let client else { return false }
+        guard let client else {
+            error = "Not connected to the daemon."
+            return false
+        }
         do {
             try await client.send("chat.queueCancel", Params(itemId: item.id))
             queued.removeAll { $0.id == item.id }
             return true
         } catch {
+            self.error = "The queued message could not be taken back: \(error.localizedDescription) It may have started already."
             load()
             return false
         }
     }
 
-    /// Puts a queued prompt back into the composer, after anything already there.
+    /// Whether a queued prompt can come back into the composer: its pictures and files are with the daemon and cannot.
+    public func canEdit(_ item: QueueItem) -> Bool {
+        !item.isChildUpdate && item.attachments?.contains(where: \.hasBytes) != true
+    }
+
+    /// Puts a queued prompt back into the composer, after anything already there, with the files and pull requests it named.
     public func edit(_ item: QueueItem) async {
         let key = draftKey
-        if item.status == "cancelled" { dismiss(item) } else if !(await cancel(item)) { return }
+        if item.status == "cancelled" {
+            dismiss(item)
+            if !canEdit(item) { error = "The text is back in the composer. Its pictures and files could not come back." }
+        } else {
+            // Taking it out of the queue would lose them.
+            guard canEdit(item) else {
+                error = "This message carries pictures or files that cannot come back into the composer."
+                return
+            }
+            guard await cancel(item) else { return }
+        }
         let old = draft(key)
         setDraft(old.isEmpty ? item.prompt : old + "\n" + item.prompt, for: key)
+        if let key, let named = item.attachments?.filter({ !$0.hasBytes }), !named.isEmpty {
+            let before = references(key)
+            name(named, with: item.prompt, in: key)
+            drafts.references[key] = before + references(key).filter { new in !before.contains { $0.id == new.id } }
+        }
     }
 
     private var dismissedKey: String { "dismissedQueue:\(chatID ?? 0)" }

@@ -94,6 +94,21 @@ public struct SavedConnection: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+extension ConnectError {
+    /// Short reason for the log: names no address, host, device or ssh output.
+    public var logWord: String {
+        switch self {
+        case .notRunning: "not running"
+        case .notReachable: "not reachable"
+        case .tokenRefused: "token refused"
+        case .passwordNeeded: "password needed"
+        case .daemonTooOld: "daemon too old"
+        case .approvalNeeded: "approval needed"
+        case .unexpected: "failed"
+        }
+    }
+}
+
 /// The saved connections, and the one in use.
 @MainActor
 @Observable
@@ -170,6 +185,8 @@ public struct AddressEntry: Equatable, Sendable {
 
 /// What answers at an address, asked before it is saved.
 public struct DaemonProbe: Equatable, Sendable {
+    public static let noPasswordMessage = "This daemon has no password. It only answers programs on its own machine: set a password there, or connect over SSH."
+
     public var isDaemon: Bool
     public var version: String?
     public var needsPassword: Bool
@@ -202,7 +219,7 @@ public struct DaemonProbe: Equatable, Sendable {
             return token
         case 401: throw ConnectError.passwordNeeded("Wrong password.")
         case 429: throw ConnectError.passwordNeeded("Too many tries. Wait \(reply?.retryAfterSeconds.map { "\($0) seconds" } ?? "a moment").")
-        case 403: throw ConnectError.unexpected("This daemon has no password. It only answers programs on its own machine: set a password there, or connect over SSH.")
+        case 403: throw ConnectError.unexpected(Self.noPasswordMessage)
         case let status: throw ConnectError.unexpected("The daemon answered with status \(status ?? 0).")
         }
     }
@@ -218,8 +235,10 @@ public actor DaemonLink {
     private var password: String?
     private var tunnel: SSHTunnel?
     private let sshProgram: String
+    private let probe: Probe
     private let socket: Socket
 
+    typealias Probe = @Sendable (Endpoint) async throws -> DaemonProbe
     /// Opens a socket with a token. The flag says that the token came from a password.
     typealias Socket = @Sendable (Endpoint, String, Bool) async throws -> any WireTransport
 
@@ -229,8 +248,17 @@ public actor DaemonLink {
         }
     }
 
-    init(_ connection: SavedConnection, helper: RelayHelper?, session: String? = nil, tokens: TokenSource, sshProgram: String, socket: @escaping Socket) {
+    init(
+        _ connection: SavedConnection,
+        helper: RelayHelper?,
+        session: String? = nil,
+        tokens: TokenSource,
+        sshProgram: String,
+        probe: @escaping Probe = { try await DaemonProbe.ask($0) },
+        socket: @escaping Socket
+    ) {
         self.socket = socket
+        self.probe = probe
         self.connection = connection
         self.helper = helper
         self.tokens = tokens
@@ -260,6 +288,9 @@ public actor DaemonLink {
         let endpoint = try await endpoint()
         let token: String
         if let session { token = session } else if case .url = connection.kind, !endpoint.isLoopback {
+            let found = try await probe(endpoint)
+            guard found.isDaemon else { throw ConnectError.unexpected("Something answers at \(endpoint.label), but it is not sMind.") }
+            guard found.needsPassword else { throw ConnectError.unexpected(DaemonProbe.noPasswordMessage) }
             throw ConnectError.passwordNeeded(nil)
         } else {
             token = try await tokens.token(for: endpoint, readsFile: connection.isLocal)
