@@ -92,6 +92,19 @@ struct WorkbenchTests {
         #expect(layout.root.depth <= TaskLayout.mostSplits)
     }
 
+    @Test func splittingBesideAPaneIgnoresEmptyChildSplits() throws {
+        struct CorruptLayout: Encodable {
+            var root: LayoutNode
+            var focused = 0
+            var nextID = 3
+        }
+        let empty = LayoutNode.split(Split(id: 2, isStacked: true, children: [], sizes: []))
+        let root = LayoutNode.split(Split(id: 1, isStacked: false, children: [empty, .pane(Pane(id: 0))], sizes: [0.5, 0.5]))
+        var layout = try JSONDecoder().decode(TaskLayout.self, from: JSONEncoder().encode(CorruptLayout(root: root)))
+        #expect(layout.open(PaneTab(.file, "a"), beside: 0, at: .right))
+        #expect(layout.panes.count == 2)
+    }
+
     @Test func placesInFilesAreRead() {
         func place(_ text: String) -> String? { FilePlace(text, in: "/w/t").map { "\($0.path)@\($0.line ?? 0)" } }
         #expect(["src/a.go:12:3", "./b.swift", "/w/t/c.ts:4", "(d.py:7):", "file:///w/t/e.md"].map(place) == ["src/a.go@12", "b.swift@0", "c.ts@4", "d.py@7", "e.md@0"])

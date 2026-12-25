@@ -166,7 +166,7 @@ public struct TaskLayout: Codable, Equatable, Sendable {
             guard pane.id == id else { return node }
             return .split(Split(id: splitID, isStacked: isStacked, children: isFirst ? [.pane(new), node] : [node, .pane(new)], sizes: isStacked ? isFirst ? [0.35, 0.65] : [0.65, 0.35] : [0.5, 0.5]))
         case .split(var split):
-            if split.isStacked == isStacked, let index = split.children.firstIndex(where: { $0 == .pane($0.panes[0]) && $0.id == id }) {
+            if split.isStacked == isStacked, let index = split.children.firstIndex(where: { if case .pane(let pane) = $0 { pane.id == id } else { false } }), split.sizes.indices.contains(index) {
                 // Takes half of its neighbour's room and joins the row.
                 split.sizes[index] /= 2
                 split.children.insert(.pane(new), at: isFirst ? index : index + 1)
