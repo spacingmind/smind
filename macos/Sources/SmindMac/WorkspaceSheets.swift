@@ -56,6 +56,7 @@ struct DeleteSpaceSheet: View {
             isDestructive: true, isEnabled: archived != nil
         ) {
             let gone = Set(app.sidebar.tasks(in: space).map(\.id))
+            guard app.hub.mayLeave(gone, "Delete without Saving") else { return false }
             try await app.sidebar.delete(space)
             app.hub.leave(gone)
             return true
@@ -86,6 +87,7 @@ struct DeleteWorkspaceSheet: View {
     var body: some View {
         ActionSheet(title: "Remove “\(workspace.title)” from sMind?", action: "Remove", isDestructive: true) {
             let gone = Set(app.sidebar.order.filter { $0.workspaceID == workspace.id }.map(\.id))
+            guard app.hub.mayLeave(gone, "Remove without Saving") else { return false }
             try await app.sidebar.delete(workspace)
             app.hub.leave(gone)
             return true

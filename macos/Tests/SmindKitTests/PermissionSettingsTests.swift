@@ -11,6 +11,12 @@ struct PermissionSettingsTests {
         """.utf8))
     }
 
+    @Test func repeatedScopeIDsDoNotTrap() throws {
+        var saved = try permissions(configured: false)
+        saved.scopes.append(saved.scopes[0])
+        #expect(PermissionAnswers(saved).toSave(over: saved).scopes == ["read": "ask", "run": "deny"])
+    }
+
     @Test func anotherModeChangesOnlyWhatNobodyAnswered() throws {
         let saved = try permissions(configured: true)
         var answers = PermissionAnswers(saved)

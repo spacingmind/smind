@@ -126,8 +126,8 @@ private struct PaneView: View {
                     .overlay { if isTargeted { dropMark } }
                     // A tab dropped near an edge gets a pane of its own there.
                     .dropDestination(for: DraggedTab.self) { items, place in
-                        guard let id = items.first?.id else { return false }
-                        return drop(id, at: edge(of: place, in: room.size))
+                        guard let item = items.first, item.belongs(to: app.workbench.taskID) else { return false }
+                        return drop(item.id, at: edge(of: place, in: room.size))
                     } isTargeted: { isTargeted = $0 }
             }
         }
@@ -198,9 +198,12 @@ extension UTType {
 
 struct DraggedTab: Codable, Transferable {
     var id: String
+    var taskID: Int64?
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .smindTab)
     }
+
+    func belongs(to task: Int64?) -> Bool { task != nil && taskID == task }
 }
 
 private struct TabStrip: View {
@@ -224,8 +227,8 @@ private struct TabStrip: View {
             }
             // Behind the last tab counts as the end of the strip.
             .dropDestination(for: DraggedTab.self) { items, _ in
-                guard let id = items.first?.id else { return false }
-                app.workbench.edit { $0.move(id, to: pane.id) }
+                guard let item = items.first, item.belongs(to: app.workbench.taskID) else { return false }
+                app.workbench.edit { $0.move(item.id, to: pane.id) }
                 return true
             }
             Menu {
@@ -311,10 +314,10 @@ private struct TabButton: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { app.workbench.edit { $0.activate(tab.id) } }
-        .draggable(DraggedTab(id: tab.id))
+        .draggable(DraggedTab(id: tab.id, taskID: app.workbench.taskID))
         .dropDestination(for: DraggedTab.self) { items, _ in
-            guard let id = items.first?.id else { return false }
-            app.workbench.edit { $0.move(id, to: pane.id, before: tab.id) }
+            guard let item = items.first, item.belongs(to: app.workbench.taskID) else { return false }
+            app.workbench.edit { $0.move(item.id, to: pane.id, before: tab.id) }
             return true
         }
         .contextMenu { menu }
@@ -337,11 +340,11 @@ private struct TabButton: View {
 
     @ViewBuilder private var menu: some View {
         Button("Close") { app.closeTab(tab) }
-        Button("Close Others") { for other in pane.tabs where other.id != tab.id { app.closeTab(other) } }
+        Button("Close Others") { app.closeTabs(pane.tabs.filter { $0.id != tab.id }) }
             .disabled(pane.tabs.count < 2)
         let index = pane.tabs.firstIndex(of: tab) ?? 0
-        Button("Close to the Left") { for other in pane.tabs.prefix(index) { app.closeTab(other) } }.disabled(index == 0)
-        Button("Close to the Right") { for other in pane.tabs.dropFirst(index + 1) { app.closeTab(other) } }.disabled(index == pane.tabs.count - 1)
+        Button("Close to the Left") { app.closeTabs(Array(pane.tabs.prefix(index))) }.disabled(index == 0)
+        Button("Close to the Right") { app.closeTabs(Array(pane.tabs.dropFirst(index + 1))) }.disabled(index == pane.tabs.count - 1)
         if let chat = app.chat.chats.first(where: { $0.id == tab.chatID }) {
             Divider()
             Button("Rename…") { app.chatSheet = .rename(chat) }

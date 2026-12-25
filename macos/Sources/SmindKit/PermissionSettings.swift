@@ -76,7 +76,10 @@ public struct PermissionAnswers: Codable, Equatable, Sendable {
     /// The first time, everything that the page showed. Later only what is different.
     func toSave(over saved: ProjectPermissions) -> PermissionAnswers {
         var next = self
-        next.scopes = Dictionary(uniqueKeysWithValues: saved.scopes.map { ($0.id, value(of: $0)) }.filter { pair in !saved.configured || saved.scopes.first { $0.id == pair.0 }?.value != pair.1 })
+        next.scopes = Dictionary(
+            saved.scopes.map { ($0.id, value(of: $0)) }.filter { pair in !saved.configured || saved.scopes.first { $0.id == pair.0 }?.value != pair.1 },
+            uniquingKeysWith: { _, last in last }
+        )
         return next
     }
 }
