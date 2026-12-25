@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -318,4 +319,35 @@ func TestFleetReverseNoticeSentOnReconnect(t *testing.T) {
 		v := b.hostView(t, aID)
 		return v != nil && v.OutboundEnabled
 	})
+}
+
+// A host with a password, added without one (issue 1737): the real daemon refuses the upgrade with HTTP 401 and the
+// error that reaches the caller names the reason, not "bad handshake", and carries no password. With the password
+// the same invite pairs.
+func TestFleetAddWithoutPasswordNamesTheReasonE2E(t *testing.T) {
+	a := newE2EDaemon(t, "a", "pw-alpha-0123456")
+	b := newE2EDaemon(t, "b", "pw-bravo-0123456")
+	var inv wsapi.FleetInviteResult
+	b.call(t, "fleet.host.invite", wsapi.FleetInviteParams{Addresses: []string{b.wsURL}}, &inv)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err := a.admin.Call(ctx, "fleet.host.add", wsapi.FleetAddParams{Invite: inv.Invite, Alias: "bee", AllowCleartext: true}, nil)
+	if err == nil {
+		t.Fatal("adding a host that has a password, without it, must fail")
+	}
+	if !strings.Contains(err.Error(), "needs a password") || strings.Contains(err.Error(), "bad handshake") {
+		t.Fatalf("error %q should say the host needs a password", err)
+	}
+	for _, secret := range []string{"pw-alpha-0123456", "pw-bravo-0123456"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("error %q leaks a password", err)
+		}
+	}
+
+	var added wsapi.FleetAddResult
+	a.call(t, "fleet.host.add", wsapi.FleetAddParams{Invite: inv.Invite, Alias: "bee", Password: "pw-bravo-0123456", AllowCleartext: true}, &added)
+	if added.State != "pending" || added.HostID != b.key.HostID() {
+		t.Fatalf("add with the password = %+v", added)
+	}
 }
