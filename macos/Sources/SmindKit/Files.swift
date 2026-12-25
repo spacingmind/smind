@@ -169,13 +169,18 @@ public final class Worktree: DaemonModel {
         if task == taskID, !Task.isCancelled { folders[path] = folder }
     }
 
+    /// Counts the reads of the changes, so that one that was overtaken by a newer one does not set what it read.
+    @ObservationIgnored private var changesReads = 0
+
     private func readChanges(_ client: RPCClient, _ task: Int64) async {
         struct Files: Decodable, Sendable { var files: [ChangedFile]? }
+        changesReads += 1
+        let mine = changesReads
         do {
             async let diff: DiffResult = client.call("task.diff", GitModel.OfTask(taskId: task))
             let files: Files = try await client.call("task.files", GitModel.OfTask(taskId: task))
             let whole = try await diff
-            guard task == taskID, !Task.isCancelled else { return }
+            guard task == taskID, mine == changesReads, !Task.isCancelled else { return }
             let cut = whole.truncated == true
             var parsed = FileDiff.parse(whole.diff)
             // The last file may have been cut in its middle.
@@ -187,7 +192,7 @@ public final class Worktree: DaemonModel {
             if diffs != diffsNow { diffs = diffsNow }
             if changes != .loaded { changes = .loaded }
         } catch {
-            guard task == taskID, !Task.isCancelled else { return }
+            guard task == taskID, mine == changesReads, !Task.isCancelled else { return }
             (changed, diffs, changes) = ([], [:], .failed(error.localizedDescription))
         }
     }
