@@ -350,6 +350,10 @@ struct ViewTests {
         return nil
     }
 
+    private func all<V: NSView>(_ type: V.Type, in view: NSView) -> [V] {
+        view.subviews.reduce(into: (view as? V).map { [$0] } ?? []) { $0 += all(type, in: $1) }
+    }
+
     private func wait<T>(for what: Comment, _ find: () -> T?) async throws -> T {
         for _ in 0..<100 {
             if let found = find() { return found }
@@ -493,7 +497,6 @@ struct ViewTests {
     @Test func theProjectBannerDoesNotCoverTheTabStrip() async throws {
         let app = makeApp(tasks: 1...1)
         app.selectedTaskID = 1
-        app.hub.newProject = Workspace(id: 1, title: "one", path: "/one")
         app.workbench.edit { $0.open(.chat(1)) }
         defer {
             app.hub.newProject = nil
@@ -502,22 +505,12 @@ struct ViewTests {
         let content = NSHostingView(rootView: WorkArea().frame(width: 900, height: 600).environment(app))
         let window = show(content, size: NSSize(width: 900, height: 600))
         defer { window.close() }
-        func buttons(in view: NSView) -> [NSButton] {
-            var found: [NSButton] = []
-            if let button = view as? NSButton { found.append(button) }
-            for child in view.subviews { found += buttons(in: child) }
-            return found
-        }
-        func place(_ view: NSView) -> NSRect { view.convert(view.bounds, to: nil) }
-        // Without a daemon the banner may be the one about the connection. Either sits in the same place.
-        let bannerTitles: Set<String> = ["Not Now", "Set Up…", "Retry Now", "Start Daemon", "Install Daemon…", "Update Daemon…", "Use This Mac", "Dismiss", "Show Report"]
-        let notNow = try await wait(for: "the banner shows") { buttons(in: content).first { bannerTitles.contains($0.title) } }
-        try await settle()
-        print("Buttons under the banner:", buttons(in: content).map(\.title))
-        // The window's coordinates start at the bottom. Whatever else has a button is below the banner's.
-        let others = buttons(in: content).filter { !bannerTitles.contains($0.title) && !$0.isHidden }
-        let top = try #require(others.max { place($0).midY < place($1).midY }, "the panes have buttons")
-        #expect(place(top).midY < place(notNow).minY, "the strip is below the banner, not behind it")
+        // SwiftUI's own buttons say nothing of their text to AppKit, so this goes by the place of the tab strip: it is
+        // the highest list that scrolls. The window's coordinates start at the bottom.
+        func stripTop() -> CGFloat? { all(NSScrollView.self, in: content).map { $0.convert($0.bounds, to: nil).maxY }.max() }
+        let before = try await wait(for: "the panes show") { stripTop() }
+        app.hub.newProject = Workspace(id: 1, title: "one", path: "/one")
+        _ = try await wait(for: "the strip moves below the banner") { stripTop().flatMap { $0 <= before - 20 ? $0 : nil } }
     }
 
     /// A task window has no navigation stack, and its title bar said "Untitled" instead of the task.
@@ -549,32 +542,20 @@ struct ViewTests {
             window.close()
         }
         window.makeKeyAndOrderFront(nil)
+        // The fields of the sheet on screen, the highest first.
+        func fields() -> [NSTextField] {
+            guard let root = window.attachedSheet?.contentView else { return [] }
+            return all(NSTextField.self, in: root).filter(\.isEditable).sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+        }
+        func isAddProject() -> Bool { fields().contains { $0.placeholderString == "Folder" } }
         app.sheet = .addProject
-        _ = try await wait(for: "Add Project shows") { window.attachedSheet }
+        _ = try await wait(for: "Add Project shows") { isAddProject() ? true : nil }
         app.sheet = .newTask(workspaceID: 1)
-        func buttons(in view: NSView) -> [NSButton] {
-            var found: [NSButton] = []
-            if let button = view as? NSButton { found.append(button) }
-            for child in view.subviews { found += buttons(in: child) }
-            return found
-        }
-        func fields(in view: NSView) -> [NSTextField] {
-            var found: [NSTextField] = []
-            if let field = view as? NSTextField, field.isEditable { found.append(field) }
-            for child in view.subviews { found += fields(in: child) }
-            return found
-        }
-        let editing: () -> NSTextField? = {
-            guard let sheet = window.attachedSheet, let root = sheet.contentView, buttons(in: root).contains(where: { $0.title == "Create Task" }), let editor = sheet.firstResponder as? NSTextView, editor.isFieldEditor else { return nil }
-            // The title is the first field of the sheet.
-            return fields(in: root).first.flatMap { editor.delegate === $0 ? $0 : nil }
-        }
-        _ = try await wait(for: "the New Task sheet shows") { window.attachedSheet?.contentView.flatMap { buttons(in: $0).contains(where: { $0.title == "Create Task" }) ? true : nil } }
-        do {
-            _ = try await wait(for: "the cursor is in the Title field", editing)
-        } catch {
-            print("First responder of the sheet:", String(describing: window.attachedSheet?.firstResponder), "key:", window.attachedSheet?.isKeyWindow ?? false)
-            throw error
+        _ = try await wait(for: "the New Task sheet shows") { !fields().isEmpty && !isAddProject() ? true : nil }
+        // A field that is typed in holds the window's editor. The title is the highest field of the sheet.
+        _ = try await wait(for: "the cursor is in the Title field") {
+            guard let title = fields().first, let editor = window.attachedSheet?.firstResponder as? NSTextView, editor.isDescendant(of: title) else { return nil }
+            return true
         }
     }
 
