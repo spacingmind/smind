@@ -204,7 +204,7 @@ public struct GoalDetail: Decodable, Equatable, Sendable {
         return (planItems ?? []).filter { $0.page != nil || $0.taskId.map { !known.contains($0) } == true }
     }
 
-    static func dollars(_ amount: Double) -> String { amount.formatted(.currency(code: "USD").locale(Locale(identifier: "en_US"))) }
+    public static func dollars(_ amount: Double) -> String { amount.formatted(.currency(code: "USD").locale(Locale(identifier: "en_US"))) }
     public static func spent(_ amount: Double, _ percent: Double?) -> String { dollars(amount) + " spent" + (percent.map { ", \(Int($0.rounded()))% of the budget" } ?? "") }
     public static func budget(_ amount: Double?) -> String { amount.map { "Budget \(dollars($0))" } ?? "No budget" }
 }
