@@ -94,6 +94,21 @@ public struct SavedConnection: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+extension ConnectError {
+    /// Short reason for the log: names no address, host, device or ssh output.
+    public var logWord: String {
+        switch self {
+        case .notRunning: "not running"
+        case .notReachable: "not reachable"
+        case .tokenRefused: "token refused"
+        case .passwordNeeded: "password needed"
+        case .daemonTooOld: "daemon too old"
+        case .approvalNeeded: "approval needed"
+        case .unexpected: "failed"
+        }
+    }
+}
+
 /// The saved connections, and the one in use.
 @MainActor
 @Observable

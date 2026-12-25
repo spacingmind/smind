@@ -42,6 +42,25 @@ struct ConnectionListTests {
         list.remove(far.id)
         #expect(open().all.map(\.name) == ["This Mac", "Box"] && open().selected.id == "127.0.0.1:6000")
     }
+
+    @Test func logWordsKeepAddressesAndSSHOutputOut() {
+        let cases: [ConnectError] = [
+            .notRunning("10.0.0.5:4648"),
+            .notReachable("box.example.com:4648"),
+            .tokenRefused,
+            .passwordNeeded("Wrong password."),
+            .daemonTooOld,
+            .approvalNeeded("dev-secret-id"),
+            .unexpected("ssh: Permission denied (publickey) on homelab"),
+        ]
+        for error in cases {
+            let word = error.logWord
+            #expect(!word.isEmpty)
+            for forbidden in ["10.0.0.5", "box.example.com", "4648", "dev-secret-id", "ssh", "Permission denied", "homelab"] {
+                #expect(!word.contains(forbidden))
+            }
+        }
+    }
 }
 
 /// The helper is played by a shell script, or is the real one where it has been built.
