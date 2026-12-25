@@ -12,7 +12,7 @@ struct SmindMacApp: App {
         Window("sMind Native", id: "main") {
             RootView()
                 .environment(app)
-                .frame(minWidth: 760, minHeight: 480)
+                .frame(minWidth: CGFloat(WindowLimits.width), minHeight: CGFloat(WindowLimits.contentHeight))
                 .task {
                     delegate.hub = app.hub
                     app.hub.startOnce()

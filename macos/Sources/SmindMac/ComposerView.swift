@@ -47,33 +47,11 @@ struct ComposerView: View {
                     controller: field, chat: chat, key: key, text: chat.draft(key),
                     placeholder: chat.liveRun == nil ? "Message the agent" : "Queue a message", submit: { send() }
                 )
-                HStack(spacing: 8) {
-                    if chat.attachmentLimits != nil { AttachButton(chat: chat) }
-                    RunOptionsBar(chat: chat)
-                    Spacer(minLength: 0)
-                    if let run = chat.liveRun {
-                        if canSend {
-                            if chat.canSteer {
-                                Button("Steer") { send(.steer) }
-                                    .help("Add this to the running turn")
-                            }
-                            Button("Send Now") { send(.interrupt) }
-                                .keyboardShortcut(.return, modifiers: .command)
-                                .help("Stop the running turn and send this (⌘Return)")
-                        }
-                        Button { Task { await chat.stop(run) } } label: {
-                            Image(systemName: "stop.circle.fill").imageScale(.large)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Stop the current turn")
-                        .accessibilityLabel("Stop")
-                    }
-                    Button { send() } label: { Image(systemName: "arrow.up.circle.fill").imageScale(.large) }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(canSend ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                        .disabled(!canSend)
-                        .help(chat.liveRun == nil ? "Send" : "Send when the running turn ends")
-                        .accessibilityLabel("Send")
+                // In a narrow pane the menus keep their symbols and lose their words, so that the row never needs more room
+                // than the pane has.
+                ViewThatFits(in: .horizontal) {
+                    controls(chat, compact: false)
+                    controls(chat, compact: true)
                 }
             }
             .padding(.horizontal, 12)
@@ -87,6 +65,37 @@ struct ComposerView: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
         .onChange(of: key) { field.focus() }
+    }
+
+    private func controls(_ chat: ChatModel, compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            if chat.attachmentLimits != nil { AttachButton(chat: chat) }
+            RunOptionsBar(chat: chat, compact: compact)
+            Spacer(minLength: 0)
+            if let run = chat.liveRun {
+                if canSend {
+                    if chat.canSteer {
+                        Button("Steer") { send(.steer) }
+                            .help("Add this to the running turn")
+                    }
+                    Button("Send Now") { send(.interrupt) }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .help("Stop the running turn and send this (⌘Return)")
+                }
+                Button { Task { await chat.stop(run) } } label: {
+                    Image(systemName: "stop.circle.fill").imageScale(.large)
+                }
+                .buttonStyle(.plain)
+                .help("Stop the current turn")
+                .accessibilityLabel("Stop")
+            }
+            Button { send() } label: { Image(systemName: "arrow.up.circle.fill").imageScale(.large) }
+                .buttonStyle(.plain)
+                .foregroundStyle(canSend ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                .disabled(!canSend)
+                .help(chat.liveRun == nil ? "Send" : "Send when the running turn ends")
+                .accessibilityLabel("Send")
+        }
     }
 
     private var canSend: Bool {

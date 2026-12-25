@@ -13,7 +13,8 @@ final class TaskWindowController: NSWindowController, NSWindowDelegate {
     init(_ app: AppModel, slot: Int) {
         (self.app, self.slot) = (app, slot)
         let content = NSHostingController(rootView: TaskWindowView().environment(app))
-        content.sceneBridgingOptions = [.toolbars, .title]
+        // The title is set below. Through the scene it was "Untitled" in this window, which has no navigation stack.
+        content.sceneBridgingOptions = [.toolbars]
         let window = NSWindow(contentViewController: content)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.toolbarStyle = .unified
@@ -29,6 +30,17 @@ final class TaskWindowController: NSWindowController, NSWindowDelegate {
             window.setFrameOrigin(NSPoint(x: window.frame.origin.x + CGFloat(slot * 26), y: window.frame.origin.y - CGFloat(slot * 26)))
         }
         window.setFrameAutosaveName(name)
+        followTitle()
+    }
+
+    /// Names the window after its task, and again when the task is renamed or moves to another branch.
+    private func followTitle() {
+        withObservationTracking {
+            window?.title = app.windowTitle
+            window?.subtitle = app.selectedTask?.branch ?? ""
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followTitle() }
+        }
     }
 
     @available(*, unavailable)

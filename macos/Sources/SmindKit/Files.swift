@@ -169,23 +169,48 @@ public final class Worktree: DaemonModel {
         if task == taskID, !Task.isCancelled { folders[path] = folder }
     }
 
+    /// Counts the reads of the changes, so that one that was overtaken by a newer one does not set what it read.
+    @ObservationIgnored private var changesReads = 0
+
     private func readChanges(_ client: RPCClient, _ task: Int64) async {
         struct Files: Decodable, Sendable { var files: [ChangedFile]? }
+        changesReads += 1
+        let mine = changesReads
         do {
             async let diff: DiffResult = client.call("task.diff", GitModel.OfTask(taskId: task))
             let files: Files = try await client.call("task.files", GitModel.OfTask(taskId: task))
             let whole = try await diff
-            guard task == taskID, !Task.isCancelled else { return }
-            changed = files.files ?? []
-            isCut = whole.truncated == true
+            guard task == taskID, mine == changesReads, !Task.isCancelled else { return }
+            let cut = whole.truncated == true
             var parsed = FileDiff.parse(whole.diff)
             // The last file may have been cut in its middle.
-            if isCut { parsed = parsed.dropLast() }
-            diffs = Dictionary(parsed.map { ($0.path, $0) }) { $1 }
-            changes = .loaded
+            if cut { parsed = parsed.dropLast() }
+            // Only what is new is set, so that a panel that looks again and again is not drawn again for nothing.
+            let now = files.files ?? [], diffsNow = Dictionary(parsed.map { ($0.path, $0) }) { $1 }
+            if changed != now { changed = now }
+            if isCut != cut { isCut = cut }
+            if diffs != diffsNow { diffs = diffsNow }
+            if changes != .loaded { changes = .loaded }
         } catch {
-            guard task == taskID, !Task.isCancelled else { return }
+            guard task == taskID, mine == changesReads, !Task.isCancelled else { return }
             (changed, diffs, changes) = ([], [:], .failed(error.localizedDescription))
+        }
+    }
+
+    /// How often a panel on screen looks at the changes again.
+    public static let followEvery: Duration = .seconds(3)
+
+    /// Keeps the changes up to date until the task that runs it is cancelled, for a panel that shows them. Edits made
+    /// in a terminal or an editor outside of the agent come with no news of their own, and the daemon spaces out what
+    /// it tells of git.
+    public func follow(every interval: Duration = Worktree.followEvery) async {
+        while !Task.isCancelled {
+            if let client, let taskID {
+                let before = (changed, diffs)
+                await readChanges(client, taskID)
+                if (changed, diffs) != before { version += 1 }
+            }
+            try? await Task.sleep(for: interval)
         }
     }
 
