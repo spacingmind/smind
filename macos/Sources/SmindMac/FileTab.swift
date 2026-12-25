@@ -245,8 +245,9 @@ struct CodeEditor: NSViewRepresentable {
         context.coordinator.wear(theme)
         context.coordinator.show(file.text)
         if let line = file.line {
-            file.line = nil
             context.coordinator.go(to: line)
+            // Not now: this runs while SwiftUI updates its views.
+            Task { if file.line == line { file.line = nil } }
         }
     }
 
