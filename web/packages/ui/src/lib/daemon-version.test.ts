@@ -43,8 +43,8 @@ describe("updateCommands", () => {
   it("offers the installer one-liners for a daemon older than smind update", () => {
     for (const v of ["0.11.1", "0.10.0", "0.9.9"]) {
       expect(updateCommands(v).map((c) => c.command)).toEqual([
-        "curl -fsSL https://spacingmind.com/install.sh | sh",
-        "irm https://spacingmind.com/install.ps1 | iex",
+        "curl -fsSL https://www.spacingmind.com/install.sh | sh",
+        "irm https://www.spacingmind.com/install.ps1 | iex",
       ]);
     }
   });

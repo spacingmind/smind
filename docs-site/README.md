@@ -1,6 +1,6 @@
 # docs-site
 
-The VitePress site at <https://spacingmind.com/docs/>. It reads `../public-docs/`; theme, SEO metadata, crawler Markdown and hosting config live here. See [docs/docs-site.md](../docs/docs-site.md) for routing and cutover ownership.
+The VitePress site at <https://www.spacingmind.com/docs/>. It reads `../public-docs/`; theme, SEO metadata, crawler Markdown and hosting config live here. See [docs/docs-site.md](../docs/docs-site.md) for routing and cutover ownership.
 
 ```sh
 cd docs-site
@@ -15,9 +15,9 @@ The post-build script moves the generated output into `dist/docs/` after the Vit
 
 ## Hosting and local verification
 
-`wrangler.docs.jsonc` configures static-assets-only `smind-docs` on the zone route `spacingmind.com/docs*`. `auto-trailing-slash` serves the generated `index.html` inside the docs subtree at `/docs/` and redirects `/docs` there (query retained). Clean page URLs such as `/docs/getting-started` map to `.html` files. The nested `404.html` handles missing docs pages.
+`wrangler.docs.jsonc` configures static-assets-only `smind-docs` on the zone route `www.spacingmind.com/docs*`. `auto-trailing-slash` serves the generated `index.html` inside the docs subtree at `/docs/` and redirects `/docs` there (query retained). Clean page URLs such as `/docs/getting-started` map to `.html` files. The nested `404.html` handles missing docs pages.
 
-`wrangler.redirect.jsonc` configures a separate redirect Worker for the legacy Custom Domain. Its source appends the incoming pathname and query to the fixed destination `https://spacingmind.com/docs`, using 301 responses. Its tests cover the root, nested and encoded paths, repeated query keys and paths beginning with `//`.
+`wrangler.redirect.jsonc` configures a separate redirect Worker for the legacy Custom Domain (`docs.spacingmind.com`) and apex docs route (`spacingmind.com/docs*`). Its source redirects to `https://www.spacingmind.com/docs`, using 301 responses. Its tests cover the root, nested and encoded paths, repeated query keys and paths beginning with `//`.
 
 Local checks require no Cloudflare mutation:
 

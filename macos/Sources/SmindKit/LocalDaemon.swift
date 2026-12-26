@@ -90,7 +90,7 @@ public struct ProviderCheck: Equatable, Sendable {
             : says("not signed in", "no account configured") ? .signedOut : .failed(detail)
     }
 
-    public static let guide = URL(string: "https://spacingmind.com/docs/providers")!
+    public static let guide = URL(string: "https://www.spacingmind.com/docs/providers")!
 }
 
 /// Which agents can start a run. Asked once per connection, since each answer takes the daemon a moment.

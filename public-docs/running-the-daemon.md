@@ -33,7 +33,7 @@ again is safe.
 You can also install it with the installer script:
 
 ```sh
-curl -fsSL https://spacingmind.com/install.sh | sh -s -- --service
+curl -fsSL https://www.spacingmind.com/install.sh | sh -s -- --service
 ```
 
 On a headless Linux machine, a user unit stops when you log out unless lingering

@@ -61,12 +61,12 @@ export default defineConfig({
     // Same links as the product site's header; Docs is this site.
     siteTitle: 'sMind',
     // Same origin as /docs/: target="_self" bypasses VitePress's SPA router so clicking the logo navigates to the landing Worker.
-    logoLink: { link: 'https://spacingmind.com', target: '_self' },
+    logoLink: { link: 'https://www.spacingmind.com', target: '_self' },
     nav: [
       { text: 'Docs', link: '/', activeMatch: '^/' },
       { text: 'Changelog', link: `${REPO_URL}/releases` },
-      { text: 'Blog', link: 'https://spacingmind.com/blog' },
-      { text: 'Services', link: 'https://spacingmind.com/services' },
+      { text: 'Blog', link: 'https://www.spacingmind.com/blog' },
+      { text: 'Services', link: 'https://www.spacingmind.com/services' },
     ],
     sidebar: sidebarGroups(pages).map((g) => ({
       text: g.title,

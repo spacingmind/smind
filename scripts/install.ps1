@@ -375,7 +375,7 @@ function Invoke-SmindInstaller {
     try {
         # Platform only exists on PowerShell 6+; Windows PowerShell 5.1 is always Windows.
         if ($PSVersionTable['Platform'] -and $PSVersionTable['Platform'] -ne 'Win32NT') {
-            throw 'this script is for Windows; on Linux and macOS run: curl -fsSL https://spacingmind.com/install.sh | sh'
+            throw 'this script is for Windows; on Linux and macOS run: curl -fsSL https://www.spacingmind.com/install.sh | sh'
         }
         Install-Smind -Version $env:SMIND_VERSION -InstallDir $env:SMIND_INSTALL_DIR -Service:$Service
     } catch {
