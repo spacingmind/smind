@@ -20,10 +20,10 @@ const INVALID_TEXT = "This is not a valid pairing link.";
 const GENERIC_TEXT = "Could not pair. Check the link and try again.";
 
 export const OFFER_COMMAND = "smind relay offer --web";
-export const INSTALL_COMMAND = "curl -fsSL https://spacingmind.com/install.sh | sh";
-export const HOME_URL = "https://spacingmind.com";
-export const GETTING_STARTED_URL = "https://spacingmind.com/docs/getting-started";
-export const RELAY_DOCS_URL = "https://spacingmind.com/docs/mobile-and-relay";
+export const INSTALL_COMMAND = "curl -fsSL https://www.spacingmind.com/install.sh | sh";
+export const HOME_URL = "https://www.spacingmind.com";
+export const GETTING_STARTED_URL = "https://www.spacingmind.com/docs/getting-started";
+export const RELAY_DOCS_URL = "https://www.spacingmind.com/docs/mobile-and-relay";
 
 const LINK_CLASS =
   "inline-flex items-center gap-1 rounded-sm text-foreground underline underline-offset-4 outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring/50";

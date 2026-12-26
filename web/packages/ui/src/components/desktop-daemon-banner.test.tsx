@@ -344,7 +344,7 @@ describe("ADR-0031 P10 — the older-daemon notice for daemons the app does not 
     mockPlatform({ current: TUNNEL, connectionVersion: older("0.11.1") });
     await mount();
     await waitFor(() => expect(screen.getByTestId("desktop-daemon-banner")).toBeInTheDocument());
-    expect(commandTexts()).toEqual(["curl -fsSL https://spacingmind.com/install.sh | sh", "irm https://spacingmind.com/install.ps1 | iex"]);
+    expect(commandTexts()).toEqual(["curl -fsSL https://www.spacingmind.com/install.sh | sh", "irm https://www.spacingmind.com/install.ps1 | iex"]);
     expect(screen.getAllByTestId("desktop-daemon-banner-copy")).toHaveLength(2);
   });
 
@@ -359,7 +359,7 @@ describe("ADR-0031 P10 — the older-daemon notice for daemons the app does not 
     fireEvent.click(psCopy);
     await flush();
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(writeText).toHaveBeenCalledWith("irm https://spacingmind.com/install.ps1 | iex");
+    expect(writeText).toHaveBeenCalledWith("irm https://www.spacingmind.com/install.ps1 | iex");
     expect(psCopy).toHaveAttribute("aria-label", "Copied");
     expect(shCopy).toHaveAttribute("aria-label", "Copy");
     // The button confirms in place: nothing else grabbed focus.
@@ -400,7 +400,7 @@ describe("ADR-0031 P10 — the older-daemon notice for daemons the app does not 
     const banner = screen.getByTestId("desktop-daemon-banner");
     expect(banner).toHaveTextContent("Daemon version unknown");
     expect(banner).not.toHaveTextContent(/up to date/i);
-    expect(commandTexts()).toEqual(["curl -fsSL https://spacingmind.com/install.sh | sh", "irm https://spacingmind.com/install.ps1 | iex"]);
+    expect(commandTexts()).toEqual(["curl -fsSL https://www.spacingmind.com/install.sh | sh", "irm https://www.spacingmind.com/install.ps1 | iex"]);
   });
 
   it("treats a daemon that never answers daemon.info as predating it", async () => {

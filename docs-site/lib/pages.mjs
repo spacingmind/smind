@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const BASE_PATH = '/docs/'
-export const SITE_URL = 'https://spacingmind.com/docs'
+export const SITE_URL = 'https://www.spacingmind.com/docs'
 export const SITE_NAME = 'sMind'
 export const SITE_SUMMARY =
   'sMind is an AI Agent Orchestration Platform: one Go binary with a web app, desktop app, command line and mobile access.'

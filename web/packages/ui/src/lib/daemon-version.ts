@@ -62,8 +62,8 @@ export function updateCommands(daemonVersion: string | null): UpdateCommand[] {
   const vsFirst = daemonVersion === null ? "unknown" : compareVersions(UPDATE_COMMAND_MIN_VERSION, daemonVersion);
   if (vsFirst === "same" || vsFirst === "newer") return [{ label: null, command: "smind update" }];
   return [
-    { label: "Linux / macOS", command: "curl -fsSL https://spacingmind.com/install.sh | sh" },
-    { label: "Windows (PowerShell)", command: "irm https://spacingmind.com/install.ps1 | iex" },
+    { label: "Linux / macOS", command: "curl -fsSL https://www.spacingmind.com/install.sh | sh" },
+    { label: "Windows (PowerShell)", command: "irm https://www.spacingmind.com/install.ps1 | iex" },
   ];
 }
 

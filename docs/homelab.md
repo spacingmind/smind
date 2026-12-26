@@ -30,7 +30,7 @@ is the supervisor.
 ```sh
 smind service install        # systemd user unit (Linux) or LaunchAgent (macOS); enables it and starts the daemon
 # or in one step with the installer:
-curl -fsSL https://spacingmind.com/install.sh | sh -s -- --service       # Linux, macOS
+curl -fsSL https://www.spacingmind.com/install.sh | sh -s -- --service       # Linux, macOS
 $env:SMIND_SERVICE = 1; irm https://raw.githubusercontent.com/spacingmind/smind/master/scripts/install.ps1 | iex   # Windows (PowerShell)
 ```
 
@@ -62,7 +62,7 @@ only runs while you are logged in unless *lingering* is on, so for a headless ho
 **Linux: `--system`.** `sudo smind service install --system` writes `/etc/systemd/system/smind.service` with
 `User=<you>`, taken from `SUDO_USER`; the daemon never runs as root, and the command refuses plain root without
 `SUDO_USER`. sudo replaces your `PATH`, so pass it explicitly: `sudo smind service install --system --path "$PATH"`.
-With the installer: `curl -fsSL https://spacingmind.com/install.sh | sudo sh -s -- --service --system` (this captures
+With the installer: `curl -fsSL https://www.spacingmind.com/install.sh | sudo sh -s -- --service --system` (this captures
 sudo's `PATH`, so agent CLIs in your home do not resolve; install prints a warning, and the fix is the `--path "$PATH"`
 form above run from your own shell).
 

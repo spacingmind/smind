@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://spacingmind.com">Website</a> |
-  <a href="https://spacingmind.com/docs">Docs</a> |
+  <a href="https://www.spacingmind.com">Website</a> |
+  <a href="https://www.spacingmind.com/docs">Docs</a> |
   <a href="https://app.spacingmind.com/">Web app</a> |
   <a href="#install">Install</a> |
   <a href="#what-you-can-do">Features</a>
@@ -46,7 +46,7 @@ desktop app, the command line or a phone.
 
 | Platform | Command or download | More |
 | --- | --- | --- |
-| macOS, Linux | `curl -fsSL https://spacingmind.com/install.sh \| sh` | [Pin a version, install as a service](public-docs/getting-started.md) |
+| macOS, Linux | `curl -fsSL https://www.spacingmind.com/install.sh \| sh` | [Pin a version, install as a service](public-docs/getting-started.md) |
 | Windows | `irm https://raw.githubusercontent.com/spacingmind/smind/master/scripts/install.ps1 \| iex` | Needs Git for Windows; [details](public-docs/getting-started.md) |
 | Desktop app | [Releases](https://github.com/spacingmind/smind/releases): macOS `.dmg` per architecture, Windows `-setup.exe` or `.msi` | macOS build is not notarized yet; [details](public-docs/getting-started.md) |
 | Docker | `ghcr.io/spacingmind/smind` (amd64, arm64) | [Run the daemon in Docker](public-docs/running-the-daemon.md) |

@@ -11,7 +11,7 @@ import AiChatBubble from './AiChatBubble.vue'
 import logoLight from './assets/smind-logo-light.png'
 import logoDark from './assets/smind-logo.png'
 
-const SITE = 'https://spacingmind.com'
+const SITE = 'https://www.spacingmind.com'
 const REPO = 'https://github.com/spacingmind/smind'
 
 type Link = { text: string; href: string }

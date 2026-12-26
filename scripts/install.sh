@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs the smind daemon/CLI from a GitHub Release.
 #
-#   curl -fsSL https://spacingmind.com/install.sh | sh
-#   curl -fsSL https://spacingmind.com/install.sh | sh -s -- --version 0.11.1
+#   curl -fsSL https://www.spacingmind.com/install.sh | sh
+#   curl -fsSL https://www.spacingmind.com/install.sh | sh -s -- --version 0.11.1
 #
 # Options:
 #   --version <v>      release to install, e.g. 0.11.1 (default: latest)
@@ -56,7 +56,7 @@ Options:
                   LaunchAgent on macOS)
   --system        with --service on Linux: install a system-wide unit that
                   runs as the invoking user (needs sudo; never runs as root):
-                    curl -fsSL https://spacingmind.com/install.sh | sudo sh -s -- --service --system
+                    curl -fsSL https://www.spacingmind.com/install.sh | sudo sh -s -- --service --system
   --desktop       macOS only: install the sMind desktop app (sMind.app) instead
                   of the CLI. The app is not notarized; downloading it with
                   this script avoids the Gatekeeper quarantine prompt. Refuses

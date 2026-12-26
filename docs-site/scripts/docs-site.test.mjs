@@ -50,7 +50,7 @@ test('llms.txt lists every page', () => {
   const txt = buildLlmsTxt(pages)
   for (const p of pages) {
     assert.ok(txt.includes(`.md): ${p.fm.description}`), `${p.file}: description missing from llms.txt`)
-    assert.ok(txt.includes(`(https://spacingmind.com/docs${p.slug === 'index' ? '/index' : '/' + p.slug}.md)`), `${p.file}: link missing from llms.txt`)
+    assert.ok(txt.includes(`(https://www.spacingmind.com/docs${p.slug === 'index' ? '/index' : '/' + p.slug}.md)`), `${p.file}: link missing from llms.txt`)
   }
 })
 
@@ -105,7 +105,7 @@ test('og card', () => {
   assert.equal(png.readUInt32BE(20), OG_IMAGE_HEIGHT, 'PNG IHDR height')
   assert.equal(OG_IMAGE_WIDTH, 1200)
   assert.equal(OG_IMAGE_HEIGHT, 630)
-  assert.ok(OG_IMAGE_URL.startsWith('https://spacingmind.com/docs/'), OG_IMAGE_URL)
+  assert.ok(OG_IMAGE_URL.startsWith('https://www.spacingmind.com/docs/'), OG_IMAGE_URL)
   assert.ok(OG_IMAGE_URL.endsWith('/og-card.png'), OG_IMAGE_URL)
   for (const p of pages) {
     const graph = jsonLd(p)
@@ -190,7 +190,7 @@ test('Worker config: static assets only, the live Worker settings', () => {
   assert.equal(cfg.workers_dev, false)
   assert.equal(cfg.preview_urls, false)
   assert.equal(cfg.main, undefined, 'no Worker script')
-  assert.deepEqual(cfg.routes, [{ pattern: 'spacingmind.com/docs*', zone_name: 'spacingmind.com' }])
+  assert.deepEqual(cfg.routes, [{ pattern: 'www.spacingmind.com/docs*', zone_name: 'spacingmind.com' }])
   assert.equal(cfg.assets.directory, './.vitepress/dist')
   assert.equal(cfg.assets.html_handling, 'auto-trailing-slash')
   assert.equal(cfg.assets.not_found_handling, '404-page')
@@ -266,7 +266,7 @@ test('base_path_every_internal_link_under_docs', () => {
   assert.equal(BASE_PATH, '/docs/')
   const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site/.vitepress/config.mts'), 'utf8')
   assert.match(config, /base: BASE_PATH/)
-  assert.deepEqual(internalLinkProblems('<a href="/docs/guide">Guide</a><img src="/docs/assets/x.png"><a href="https://spacingmind.com/blog">Blog</a>'), [])
+  assert.deepEqual(internalLinkProblems('<a href="/docs/guide">Guide</a><img src="/docs/assets/x.png"><a href="https://www.spacingmind.com/blog">Blog</a>'), [])
   for (const bad of ['/guide', '/assets/x.js', '../escape', '/docs/../escape', '/docs-other/x', '&#47;escape']) {
     assert.ok(internalLinkProblems(`<a href="${bad}">x</a>`).length, bad)
   }
@@ -275,13 +275,13 @@ test('base_path_every_internal_link_under_docs', () => {
 })
 
 test('canonical_and_sitemap_use_main_domain', () => {
-  assert.equal(SITE_URL, 'https://spacingmind.com/docs')
+  assert.equal(SITE_URL, 'https://www.spacingmind.com/docs')
   for (const p of pages) {
-    const expected = `https://spacingmind.com/docs/${p.slug === 'index' ? '' : p.slug}`
+    const expected = `https://www.spacingmind.com/docs/${p.slug === 'index' ? '' : p.slug}`
     assert.equal(pageUrl(p.slug), expected)
     for (const graph of jsonLd(p).filter((g) => ['TechArticle', 'SoftwareApplication'].includes(g['@type']))) assert.equal(graph.url, expected)
     const crumbs = jsonLd(p).find((g) => g['@type'] === 'BreadcrumbList')
-    for (const c of crumbs.itemListElement) assert.ok(c.item.startsWith('https://spacingmind.com/docs/'))
+    for (const c of crumbs.itemListElement) assert.ok(c.item.startsWith('https://www.spacingmind.com/docs/'))
   }
   const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site/.vitepress/config.mts'), 'utf8')
   assert.match(config, /sitemap: \{ hostname: SITE_URL \+ '\/' \}/)
@@ -323,14 +323,14 @@ test('ai search source uses cloudflare origin and no external search script', ()
 })
 
 test('markdown_alternates_under_docs', () => {
-  for (const p of pages) assert.equal(markdownUrl(p.slug), `https://spacingmind.com/docs/${p.slug}.md`)
+  for (const p of pages) assert.equal(markdownUrl(p.slug), `https://www.spacingmind.com/docs/${p.slug}.md`)
   const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site/.vitepress/config.mts'), 'utf8')
   assert.match(config, /rel: 'alternate', type: 'text\/markdown', href: markdownUrl\(p.slug\)/)
 })
 
 test('same-origin landing links set target _self to bypass VitePress SPA router', () => {
   const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site', '.vitepress', 'config.mts'), 'utf8')
-  assert.match(config, /logoLink:\s*\{\s*link:\s*'https:\/\/spacingmind\.com',\s*target:\s*'_self'\s*\}/)
+  assert.match(config, /logoLink:\s*\{\s*link:\s*'https:\/\/www\.spacingmind\.com',\s*target:\s*'_self'\s*\}/)
   const theme = fs.readFileSync(path.join(REPO_ROOT, 'docs-site', '.vitepress', 'theme', 'index.ts'), 'utf8')
   assert.match(theme, /href:\s*SITE,\s*target:\s*'_self',\s*class:\s*'lp-logo'/)
   assert.match(theme, /href:\s*`\$\{SITE\}\/download`,\s*target:\s*'_self'/)

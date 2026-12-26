@@ -15,7 +15,7 @@ starts the daemon, and runs a first task.
 On Linux or macOS:
 
 ```sh
-curl -fsSL https://spacingmind.com/install.sh | sh
+curl -fsSL https://www.spacingmind.com/install.sh | sh
 ```
 
 The script downloads the latest release for your OS and architecture, checks
@@ -33,7 +33,7 @@ Options and environment variables:
 | `--system` | With `--service` on Linux, install a system unit. Run the script with `sudo`. |
 
 ```sh
-curl -fsSL https://spacingmind.com/install.sh | sh -s -- --version 0.11.1
+curl -fsSL https://www.spacingmind.com/install.sh | sh -s -- --version 0.11.1
 ```
 
 Run the script again to update. You can also update an installed binary with
@@ -85,7 +85,7 @@ Or install with the script. It downloads with `curl`, which sets no quarantine
 flag:
 
 ```sh
-curl -fsSL https://spacingmind.com/install.sh | sh -s -- --desktop
+curl -fsSL https://www.spacingmind.com/install.sh | sh -s -- --desktop
 ```
 
 The script puts `sMind.app` in `/Applications`, or in `~/Applications` if that

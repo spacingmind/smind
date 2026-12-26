@@ -44,15 +44,15 @@ for (const p of readPages()) {
   need(html.includes('"@context":"https://schema.org","@type":"SoftwareApplication"') === (w === 'index'), `${w}: SoftwareApplication only on home`)
   need(/<main[\s\S]*<p/.test(html) && html.length > 12000, `${w}: body missing (SSR error?)`)
   need(
-    /<a class="title"[^>]*href="https:\/\/spacingmind\.com"[^>]*target="_self"/.test(html),
+    /<a class="title"[^>]*href="https:\/\/www\.spacingmind\.com"[^>]*target="_self"/.test(html),
     `${w}: header logo must use target="_self" so VitePress router does not trap same-origin home navigation`,
   )
   need(
-    /href="https:\/\/spacingmind\.com"[^>]*target="_self"[^>]*class="lp-logo"|class="lp-logo"[^>]*href="https:\/\/spacingmind\.com"[^>]*target="_self"/.test(html),
+    /href="https:\/\/www\.spacingmind\.com"[^>]*target="_self"[^>]*class="lp-logo"|class="lp-logo"[^>]*href="https:\/\/www\.spacingmind\.com"[^>]*target="_self"/.test(html),
     `${w}: footer logo must use target="_self"`,
   )
   need(
-    /href="https:\/\/spacingmind\.com\/download"[^>]*target="_self"/.test(html),
+    /href="https:\/\/www\.spacingmind\.com\/download"[^>]*target="_self"/.test(html),
     `${w}: download button must use target="_self"`,
   )
   need(!html.includes('&lt;!--'), `${w}: HTML comment shown as text`)
