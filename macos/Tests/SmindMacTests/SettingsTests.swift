@@ -109,20 +109,22 @@ struct SettingsTests {
     }
 
     /// Reading a model that is not there, or a page in a place that it cannot be in, stops the app here.
+    @Test func everyPageDrawsWithoutADaemon() async throws { try await drawEveryPage(in: AppModel(), "without a daemon") }
+
+    /// Apart from the one above: all pages twice came close to the time that one test has on the Intel runner.
     @Test func everyPageDraws() async throws {
         let app = AppModel()
-        let page = app.hub.settingsPage
+        app.hub.changes.connected(await ScriptedDaemon.client { method, _ in answers[method] })
+        try await drawEveryPage(in: app, "with a daemon")
+    }
+
+    private func drawEveryPage(in app: AppModel, _ how: String) async throws {
+        let old = app.hub.settingsPage
+        defer { app.hub.settingsPage = old }
         for page in SettingsPage.allCases {
             app.hub.settingsPage = page
-            try await draw("\(page) without a daemon", SettingsView(), in: app)
+            try await draw("\(page) \(how)", SettingsView(), in: app)
         }
-        let client = await ScriptedDaemon.client { method, _ in answers[method] }
-        app.hub.changes.connected(client)
-        for page in SettingsPage.allCases {
-            app.hub.settingsPage = page
-            try await draw("\(page)", SettingsView(), in: app)
-        }
-        app.hub.settingsPage = page
     }
 
     @Test func everyProfileSheetDraws() async throws {

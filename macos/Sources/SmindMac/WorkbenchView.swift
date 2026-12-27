@@ -131,7 +131,7 @@ private struct PaneView: View {
                     } isTargeted: { isTargeted = $0 }
             }
         }
-        .simultaneousGesture(TapGesture().onEnded { if app.workbench.layout.focused != pane.id { app.workbench.edit { $0.focus(pane.id) } } })
+        .simultaneousGesture(TapGesture().onEnded { app.clicked(pane: pane.id) })
     }
 
     @ViewBuilder private var content: some View {
@@ -140,7 +140,7 @@ private struct PaneView: View {
             Group {
                 switch tab.kind {
                 case .chat: ChatView()
-                case .terminal: TerminalPane(shell: app.shells.shell(tab.value, in: task.id), task: task)
+                case .terminal: TerminalPane(shell: app.shells.shell(tab.value, in: task.id), task: task, pane: pane.id)
                 case .file: FileTabHost(path: tab.value, task: task)
                 case .diff: DiffTab(path: tab.value, task: task)
                 case .plugin: if let place = PluginPanelID(tab.value) { PluginPanelView(place: place, taskID: task.id) }
@@ -228,19 +228,27 @@ private struct TabStrip: View {
     let pane: Pane
     let task: TaskItem
 
+    /// Names give way before tabs leave the strip: the first one, the chat, was the first to go.
+    static func widestName(of count: Int, in room: CGFloat) -> CGFloat {
+        min(180, max(48, room / CGFloat(max(count, 1)) - 64))
+    }
+
     var body: some View {
         HStack(spacing: 4) {
-            ScrollViewReader { reader in
-                ScrollView(.horizontal) {
-                    HStack(spacing: 2) {
-                        ForEach(pane.tabs) { tab in
-                            TabButton(tab: tab, pane: pane).id(tab.id)
+            GeometryReader { room in
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 2) {
+                            ForEach(pane.tabs) { tab in
+                                TabButton(tab: tab, pane: pane, widest: Self.widestName(of: pane.tabs.count, in: room.size.width)).id(tab.id)
+                            }
                         }
+                        .padding(.horizontal, 6)
+                        .frame(height: room.size.height)
                     }
-                    .padding(.horizontal, 6)
+                    .scrollIndicators(.never)
+                    .onChange(of: pane.active) { if let id = pane.active { withAnimation(Look.isStill ? nil : .default) { reader.scrollTo(id) } } }
                 }
-                .scrollIndicators(.never)
-                .onChange(of: pane.active) { if let id = pane.active { withAnimation(Look.isStill ? nil : .default) { reader.scrollTo(id) } } }
             }
             // Behind the last tab counts as the end of the strip.
             .dropDestination(for: DraggedTab.self) { items, _ in
@@ -294,6 +302,7 @@ private struct TabButton: View {
     @Environment(AppModel.self) private var app
     let tab: PaneTab
     let pane: Pane
+    let widest: CGFloat
     @State private var isHovered = false
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var renames = false
@@ -307,7 +316,7 @@ private struct TabButton: View {
             if tab.kind == .file, app.documents.opened(tab.value, in: app.workbench.taskID ?? 0)?.isDirty == true {
                 Circle().fill(.secondary).frame(width: 6, height: 6).accessibilityLabel("Edited")
             }
-            Text(app.name(of: tab)).lineLimit(1).frame(maxWidth: 180, alignment: .leading).fixedSize()
+            Text(app.name(of: tab)).lineLimit(1).frame(maxWidth: widest, alignment: .leading).fixedSize()
             Button("Close \(app.name(of: tab))", systemImage: "xmark") { app.closeTab(tab) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -319,18 +328,18 @@ private struct TabButton: View {
         .frame(height: 24)
         .background(isActive ? AnyShapeStyle(isFocused ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.quaternary)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 6))
         .contentShape(.rect)
-        .onTapGesture { app.workbench.edit { $0.activate(tab.id) } }
+        .onTapGesture { app.activate(tab) }
         // With Full Keyboard Access, tabs are stops like buttons.
         .focusable(interactions: .activate)
         .onKeyPress(keys: [.return, .space]) { _ in
-            app.workbench.edit { $0.activate(tab.id) }
+            app.activate(tab)
             return .handled
         }
         .onHover { isHovered = $0 }
         .help(tab.kind == .file || tab.kind == .diff ? tab.value : app.name(of: tab))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { app.workbench.edit { $0.activate(tab.id) } }
+        .accessibilityAction { app.activate(tab) }
         .draggable(DraggedTab(id: tab.id, taskID: app.workbench.taskID))
         .dropDestination(for: DraggedTab.self) { items, _ in
             guard let item = items.first, item.belongs(to: app.workbench.taskID) else { return false }

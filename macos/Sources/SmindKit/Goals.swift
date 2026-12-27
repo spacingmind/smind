@@ -25,12 +25,13 @@ public struct Goal: Decodable, Identifiable, Equatable, Sendable {
     public var connections: [String]?
     public var state: String
 
+    public var isDraft: Bool { state == "draft" }
     /// Nothing more happens to it.
     public var isOver: Bool { ["met", "missed", "stopped"].contains(state) }
     /// The states that the user can move it to, with the word for each.
     public var moves: [(state: String, title: String)] {
         switch state {
-        case "draft": [("active", "Start"), ("stopped", "Stop…")]
+        case "draft": [("active", "Start"), ("stopped", "Discard…")]
         case "active": [("paused", "Pause"), ("stopped", "Stop…")]
         case "paused": [("active", "Resume"), ("stopped", "Stop…")]
         default: []

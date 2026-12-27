@@ -14,6 +14,8 @@ struct ChatView: View {
             if let compaction = chat.compaction { CompactionBanner(compaction: compaction) }
             if app.findsInChat { FindBar(query: $query) }
             transcript.environment(\.font, .content(.body)).environment(\.soughtText, app.findsInChat ? query.trimmingCharacters(in: .whitespacesAndNewlines) : "")
+            // Without it, the chips of the message field seemed to lie on the last lines of the chat.
+            Divider()
             ComposerView()
         }
         .dropDestination(for: URL.self) { urls, _ in chat.attach(urls) } isTargeted: { isDropTarget = $0 }

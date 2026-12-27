@@ -274,6 +274,55 @@ final class AppModel {
     /// An empty path stands for all of the task's changes.
     func openDiff(_ path: String) { open(PaneTab(.diff, path), at: nil) }
 
+    /// The diff that shows because its file was selected. The next file selected takes its tab.
+    @ObservationIgnored private var previewedDiff: (task: Int64, path: String)?
+
+    func previewDiff(_ path: String) {
+        guard let task = selectedTaskID else { return }
+        let tab = PaneTab(.diff, path)
+        workbench.edit { layout in
+            guard !layout.tabs.contains(tab) else { return layout.activate(tab.id) }
+            if let old = previewedDiff, old.task == task, layout.tabs.contains(PaneTab(.diff, old.path)) {
+                layout.replace(PaneTab(.diff, old.path).id, with: tab)
+                layout.activate(tab.id)
+            } else {
+                layout.open(tab)
+            }
+            previewedDiff = (task, path)
+        }
+    }
+
+    func keepDiff(_ path: String) {
+        openDiff(path)
+        if previewedDiff?.path == path { previewedDiff = nil }
+    }
+
+    // MARK: - Where typing goes
+
+    func activate(_ tab: PaneTab) {
+        workbench.edit { $0.activate(tab.id) }
+        giveKeys()
+    }
+
+    /// A click in a pane that no text field or terminal took for itself.
+    func clicked(pane: Int) {
+        let isOther = workbench.layout.focused != pane
+        if isOther { workbench.edit { $0.focus(pane) } }
+        // What is typed after a click elsewhere must not still go to a shell.
+        if workbench.layout.focusedPane.activeTab?.kind == .terminal || (isOther && window?.firstResponder is SmindTerminalView) { giveKeys() }
+    }
+
+    /// Typing follows the user's click, also when what is on screen does not change by it.
+    private func giveKeys() {
+        guard let task = selectedTaskID, let tab = workbench.layout.focusedPane.activeTab else { return }
+        switch tab.kind {
+        // One that is only being opened takes the keys once it is on screen.
+        case .terminal: shells.shell(tab.value, in: task).screen?.takeKeys()
+        case .chat: promptField.focus()
+        case .file, .diff, .plugin: if window?.firstResponder is SmindTerminalView { window?.makeFirstResponder(nil) }
+        }
+    }
+
     func show(_ page: SidePanel.Page) { (sidePage, showsSidePanel) = (page, true) }
 
     func revealInTree(_ path: String) {

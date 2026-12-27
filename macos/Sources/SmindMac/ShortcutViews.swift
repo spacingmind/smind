@@ -68,7 +68,7 @@ struct ShortcutList: View {
                         .help("Back to \(action.standard?.description ?? "no shortcut")")
                 }
                 ShortcutRecorder(
-                    chord: table[action.id], table: table,
+                    chord: table[action.id], fixed: action.fixedKeys, table: table,
                     mode: Binding(get: { recorded?.id == action.id ? recorded?.mode : nil }, set: { recorded = $0.map { Recording(id: action.id, mode: $0) } })
                 ) { new in
                     problem = new.flatMap(table.problem)
@@ -81,15 +81,23 @@ struct ShortcutList: View {
                 }
                 .accessibilityLabel("Shortcut for \(action.title)")
             } else {
-                Text(table[action.id]?.description ?? "None").foregroundStyle(table[action.id] == nil ? .tertiary : .primary)
+                let keys = table[action.id]?.description ?? action.fixedKeys
+                Text(keys ?? "None").foregroundStyle(keys == nil ? .tertiary : .primary)
             }
         }
     }
 }
 
+private extension ShortcutTable.Action {
+    /// macOS itself opens the settings with these keys.
+    var fixedKeys: String? { id == "settings.open" ? "⌘," : nil }
+}
+
 /// Buttons that take the next keys pressed.
 private struct ShortcutRecorder: View {
     let chord: Chord?
+    /// What starts it while it has no other keys.
+    let fixed: String?
     let table: ShortcutTable
     @Binding var mode: ShortcutCapture.Mode?
     let record: @MainActor (Chord?) -> Void
@@ -98,7 +106,7 @@ private struct ShortcutRecorder: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Button(capture?.prompt ?? chord?.description ?? "None") { mode = mode == nil ? .single : nil }
+            Button(capture?.prompt ?? chord?.description ?? fixed ?? "None") { mode = mode == nil ? .single : nil }
                 .frame(minWidth: 90, alignment: .trailing)
             if mode == nil {
                 Button("Record Chord…", systemImage: "ellipsis.rectangle") { mode = .chord }
