@@ -17,6 +17,10 @@ type toolSetView struct {
 	Enabled bool     `json:"enabled"`
 	Restart bool     `json:"restart"`
 	Tools   []string `json:"tools"`
+	// Loosens sets lift a protection: a client shows Confirm before it turns
+	// one on.
+	Loosens bool   `json:"loosens"`
+	Confirm string `json:"confirm"`
 }
 
 // handleToolsList is tools.list: the optional tool sets and whether each is on.
@@ -28,7 +32,8 @@ func handleToolsList() handlerFunc {
 		for _, s := range toolsets.All() {
 			ck, _ := config.LookupConfigKey(s.Key)
 			out = append(out, toolSetView{ID: s.ID, Title: s.Title, Summary: s.Summary, Key: s.Key,
-				Enabled: toolsets.On(s.ID), Restart: ck.Restart, Tools: append([]string{}, s.Tools...)})
+				Enabled: toolsets.On(s.ID), Restart: ck.Restart, Tools: append([]string{}, s.Tools...),
+				Loosens: s.Loosens, Confirm: ck.Confirm})
 		}
 		return map[string]any{"sets": out}, nil
 	}

@@ -13,6 +13,9 @@ export interface ToolSet {
   enabled: boolean;
   restart: boolean;
   tools: string[];
+  /** The set lifts a protection: turning it on asks first, with `confirm`. An older daemon sends neither. */
+  loosens?: boolean;
+  confirm?: string;
 }
 
 export interface ToolsListResult {

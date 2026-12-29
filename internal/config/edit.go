@@ -60,6 +60,9 @@ var knownKeys = map[string]keyInfo{
 	"tools.knowledge":     {kindBool, "optional tool set (see smind tools): agents search the workspace's indexed docs; default false"},
 	"tools.treeChannel":   {kindBool, "optional tool set (see smind tools): agents of one task tree share a message channel; default false"},
 	"tools.seatRules":     {kindBool, "optional tool set (see smind tools): profiles limit which agents a seat may start and require a brief; default false"},
+	"tools.fullAuto":      {kindBool, "lifts a protection (see smind tools): agents may use modes that approve tool calls without asking you; default false"},
+	"tools.anyWorkspace":  {kindBool, "lifts a protection (see smind tools): agents may create tasks in your other workspaces and read all archived history; default false"},
+	"tools.autoContinue":  {kindBool, "lifts a protection (see smind tools): agents may continue a task that a restart interrupted mid-change; default false"},
 	"auth.enabled":        {kindBool, "turn on optional multi-user roles (read-only, operator, admin, service-account; restart to apply); default false"},
 }
 

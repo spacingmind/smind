@@ -47,13 +47,13 @@ For delivered, include candidate {commit, base, changedPaths} and verification {
 
 There is **no tool to approve or deny** a permission request, by design. If `task_wait` returns `pendingPermission`, or `task_permissions { runId }` lists something, stop and tell the human what is being asked (tool, summary) and which run. The human answers in the smind UI or with `smind task approve` / `smind task deny`. Never try to route around this.
 
-You also cannot choose an auto-approving mode yourself: `task_send` rejects `bypassPermissions`, `autoAccept` and similar. If the work needs one, use a profile the human wrote (`profile_list`, then `profileId`).
+You also cannot choose an auto-approving mode yourself: `task_send` rejects `bypassPermissions`, `autoAccept` and similar. If the work needs one, use a profile the human wrote (`profile_list`, then `profileId`). The exception is the `full-auto` set (`tools_list`): while the human has it on, you may pick such a mode.
 
 ## Choosing how to launch
 
 `model_suggest { kind: "quick" | "default" | "deep" }` ranks the models you can use for that kind of job, by fit and remaining quota. Any provider and model works; a profile is only a preset. If the human wrote profiles, read their `notes` and pass the `profileId` that fits. Otherwise pick a provider from `provider_list` and one of its modes that does not `autoApproves`. A profile is launch configuration only: do not assume it stays in force later.
 
-Change a running task's settings with `task_set_mode { runId, modeId }` (same rule: no auto-approving modes) and, for ACP providers (GLM, Kimi), `task_options { runId }` then `task_set_option { runId, configId, value }` for thinking level.
+Change a running task's settings with `task_set_mode { runId, modeId }` (same rule for auto-approving modes) and, for ACP providers (GLM, Kimi), `task_options { runId }` then `task_set_option { runId, configId, value }` for thinking level.
 
 ## Parallel work
 

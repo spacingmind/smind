@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { SettingsScreen } from "@/components/settings/settings-screen";
@@ -115,6 +115,41 @@ describe("ToolsSection", () => {
 
     await waitFor(() => expect(d.setsCalls()).toEqual([["config.set", { key: "tools.goals", value: "true" }]]));
     await waitFor(() => expect(screen.getByTestId("tool-set-goals-switch")).toHaveAttribute("aria-checked", "true"));
+  });
+
+  it("asks before it turns on a set that lifts a protection", async () => {
+    const confirm = "While this is on, an agent can approve its own tool calls.";
+    const fullAuto: ToolSet = {
+      id: "full-auto",
+      title: "Full auto",
+      summary: "Agents may use modes that approve tool calls without asking you.",
+      key: "tools.fullAuto",
+      enabled: false,
+      restart: false,
+      tools: [],
+      loosens: true,
+      confirm,
+    };
+    // A set that lifts nothing switches at once, also when the daemon sends its sentence.
+    const goals: ToolSet = { ...SAMPLE_SETS[0]!, loosens: false, confirm: "While this is on, agents get the goal tools." };
+    const d = daemonWith({ sets: [goals, fullAuto] });
+    renderWithDaemon(<ToolsSection client={d.daemon.client as never} />, d.daemon);
+
+    fireEvent.click(await screen.findByTestId("tool-set-goals-switch"));
+    await waitFor(() => expect(d.setsCalls()).toHaveLength(1));
+
+    fireEvent.click(screen.getByTestId("tool-set-full-auto-switch"));
+    const dialog = await screen.findByTestId("tool-set-full-auto-dialog");
+    expect(dialog).toHaveTextContent(confirm);
+    expect(d.setsCalls()).toHaveLength(1);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
+    await waitFor(() => expect(d.setsCalls().at(-1)).toEqual(["config.set", { key: "tools.fullAuto", value: "true" }]));
+
+    // Turning it off restores the protection, so it does not ask.
+    await waitFor(() => expect(screen.getByTestId("tool-set-full-auto-switch")).toHaveAttribute("aria-checked", "true"));
+    fireEvent.click(screen.getByTestId("tool-set-full-auto-switch"));
+    await waitFor(() => expect(d.setsCalls().at(-1)).toEqual(["config.set", { key: "tools.fullAuto", value: "false" }]));
   });
 
   it("shows an update message when the daemon does not implement tools.list", async () => {

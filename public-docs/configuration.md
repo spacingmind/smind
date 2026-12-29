@@ -342,6 +342,9 @@ restart. See [Optional tools](tools.md).
 | `tools.knowledge` | `false` | `knowledge` |
 | `tools.treeChannel` | `false` | `tree-channel` |
 | `tools.seatRules` | `false` | `seat-rules` |
+| `tools.fullAuto` | `false` | `full-auto` (lifts a protection) |
+| `tools.anyWorkspace` | `false` | `any-workspace` (lifts a protection) |
+| `tools.autoContinue` | `false` | `auto-continue` (lifts a protection) |
 
 ### learning
 

@@ -28,7 +28,8 @@ func TestMCPTools_TaskNewWithPromptStartsRun(t *testing.T) {
 }
 
 // TestMCPTools_TaskNewStartFailureNamesTheTask: a refused start (here an
-// unknown provider) leaves the task and names it.
+// unknown provider) leaves the task and names it, and the task can still start on
+// another provider.
 func TestMCPTools_TaskNewStartFailureNamesTheTask(t *testing.T) {
 	env := newMCPSession(t)
 	client := dialTestClient(t, env.srvURL)
@@ -60,6 +61,9 @@ func TestMCPTools_TaskNewStartFailureNamesTheTask(t *testing.T) {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("error text = %q, want it to contain %q", msg, want)
 		}
+	}
+	if isErr := callMCPTool(t, env.cs, "task_send", map[string]any{"taskId": tasks[0].ID, "provider": "glm", "prompt": "hi"}, &taskSendOutput{}); isErr {
+		t.Fatal("task_send with a known provider was refused after the mistyped one")
 	}
 }
 

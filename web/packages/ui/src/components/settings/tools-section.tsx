@@ -71,6 +71,7 @@ export function ToolsSection(_props: SettingsSectionContext) {
                 configKey={set.key}
                 allowDaemonKey
                 fallback={{ enabled: set.enabled, restart: set.restart }}
+                confirm={set.loosens ? set.confirm : undefined}
                 label={set.title}
                 description={
                   <>

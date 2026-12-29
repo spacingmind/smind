@@ -205,8 +205,11 @@ func (a *seatAdmission) archivedTask(task int64) bool {
 // run.logs of an archived task's runs, and the persisted history behind
 // them) inside the caller's own task subtree, for every run-scoped caller.
 // Live reads are untouched. A request that does not decode is left to its
-// handler.
+// handler. The any-workspace set lifts the limit.
 func (a *seatAdmission) admitArchivedRead(rc *requestContext, method string, raw json.RawMessage) error {
+	if a.reg.ToolOn(toolsets.AnyWorkspace) {
+		return nil
+	}
 	switch method {
 	case "task.list":
 		var p struct {

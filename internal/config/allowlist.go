@@ -86,6 +86,12 @@ var configKeys = []ConfigKey{
 		Confirm: "While this is on, agents of one task tree share a message channel."},
 	{Key: "tools.seatRules", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
 		Confirm: "While this is on, profiles limit which agents a seat may start and require a brief."},
+	{Key: "tools.fullAuto", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, an agent can start or switch a run to a mode that approves its own tool calls, so commands and file changes happen without anyone asking you."},
+	{Key: "tools.anyWorkspace", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, an agent can create tasks in all your workspaces and read the archived history of every task, so what is private to one project can reach another."},
+	{Key: "tools.autoContinue", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, work goes on by itself after a restart stopped it halfway, so a half-done change can be repeated or built on before you have looked at it."},
 
 	// Read-only: config.get only; a human edits the file or uses the CLI.
 	{Key: "auth.enabled", Kind: kindBool, Default: "false", Restart: true, Reload: "restart"},

@@ -6,6 +6,8 @@
 // Off means two things: the set's MCP tools are not offered to agents, and none
 // of its automatic behaviour runs. A person's explicit command still works, and
 // stored data is kept.
+//
+// A set that Loosens adds nothing: it lifts a protection that otherwise holds.
 package toolsets
 
 import (
@@ -28,6 +30,10 @@ const (
 	Knowledge   = "knowledge"
 	TreeChannel = "tree-channel"
 	SeatRules   = "seat-rules"
+
+	FullAuto     = "full-auto"
+	AnyWorkspace = "any-workspace"
+	AutoContinue = "auto-continue"
 )
 
 // Set is one optional tool set.
@@ -39,27 +45,33 @@ type Set struct {
 	Key string
 	// Tools are the MCP tools the set adds to an agent's catalogue.
 	Tools []string
+	// Loosens says the set lifts a protection: `enable all` leaves it out, and it
+	// is off where no switch is wired.
+	Loosens bool
 }
 
 var handoffTools = []string{"handoff_submit", "handoff_review"}
 
 var sets = []Set{
 	{Validation, "Validation", "A second agent checks a finished change against a written contract.", "tools.validation",
-		append([]string{"validation_contract_submit", "validation_request", "validation_get"}, handoffTools...)},
-	{BuilderGate, "Builder gate", "Runs the workspace's check command before a finished change is accepted.", "tools.builderGate", handoffTools},
-	{AutoEnqueue, "Auto-enqueue", "Puts a validated pull request with green checks in the merge queue.", "tools.autoEnqueue", nil},
-	{Handoffs, "Handoffs", "Agents report results in a fixed format that the parent accepts or rejects.", "tools.handoffs", handoffTools},
-	{Goals, "Goals", "Agents plan and work toward goals you write, with a daily digest.", "tools.goals", []string{"goal_read", "goal_plan_submit"}},
-	{Workflows, "Workflows", "Agents can start your saved multi-step workflows.", "tools.workflows", append([]string{"workflow_start"}, handoffTools...)},
+		append([]string{"validation_contract_submit", "validation_request", "validation_get"}, handoffTools...), false},
+	{BuilderGate, "Builder gate", "Runs the workspace's check command before a finished change is accepted.", "tools.builderGate", handoffTools, false},
+	{AutoEnqueue, "Auto-enqueue", "Puts a validated pull request with green checks in the merge queue.", "tools.autoEnqueue", nil, false},
+	{Handoffs, "Handoffs", "Agents report results in a fixed format that the parent accepts or rejects.", "tools.handoffs", handoffTools, false},
+	{Goals, "Goals", "Agents plan and work toward goals you write, with a daily digest.", "tools.goals", []string{"goal_read", "goal_plan_submit"}, false},
+	{Workflows, "Workflows", "Agents can start your saved multi-step workflows.", "tools.workflows", append([]string{"workflow_start"}, handoffTools...), false},
 	{Supervision, "Supervision", "Run health, line stop and Inbox tools, capacity nudges and host-load notices.", "tools.supervision",
-		[]string{"run_health", "line_stop_pull", "line_stop_status", "inbox_list", "inbox_count"}},
-	{Memory, "Agent memory", "Agents keep notes that later chats start with.", "tools.memory", []string{"memory_search", "memory_write"}},
-	{Knowledge, "Knowledge search", "Agents search the workspace's indexed docs.", "tools.knowledge", []string{"knowledge_search"}},
-	{TreeChannel, "Tree channel", "A shared message channel for the agents of one task tree.", "tools.treeChannel", []string{"tree_post", "tree_read"}},
-	{SeatRules, "Seat rules", "Profiles limit which agents a seat may start and require a structured brief.", "tools.seatRules", nil},
-	{"learning", "Learning", "Collects evidence from runs and proposes skills.", "learning.enabled", nil},
-	{"automations", "Automations", "Starts runs on a schedule or on a signal.", "automations.enabled", nil},
-	{"steward", "Steward reviews", "A review seat gives a second opinion on finished work.", "steward.enabled", nil},
+		[]string{"run_health", "line_stop_pull", "line_stop_status", "inbox_list", "inbox_count"}, false},
+	{Memory, "Agent memory", "Agents keep notes that later chats start with.", "tools.memory", []string{"memory_search", "memory_write"}, false},
+	{Knowledge, "Knowledge search", "Agents search the workspace's indexed docs.", "tools.knowledge", []string{"knowledge_search"}, false},
+	{TreeChannel, "Tree channel", "A shared message channel for the agents of one task tree.", "tools.treeChannel", []string{"tree_post", "tree_read"}, false},
+	{SeatRules, "Seat rules", "Profiles limit which agents a seat may start and require a structured brief.", "tools.seatRules", nil, false},
+	{"learning", "Learning", "Collects evidence from runs and proposes skills.", "learning.enabled", nil, false},
+	{"automations", "Automations", "Starts runs on a schedule or on a signal.", "automations.enabled", nil, false},
+	{"steward", "Steward reviews", "A review seat gives a second opinion on finished work.", "steward.enabled", nil, false},
+	{FullAuto, "Full auto", "Agents may use modes that approve tool calls without asking you.", "tools.fullAuto", nil, true},
+	{AnyWorkspace, "Any workspace", "Agents may create tasks in your other workspaces and read archived history outside their own tasks.", "tools.anyWorkspace", nil, true},
+	{AutoContinue, "Auto-continue", "Agents may continue a task that a restart interrupted mid-change, without waiting for you.", "tools.autoContinue", nil, true},
 }
 
 // All returns every set in display order.

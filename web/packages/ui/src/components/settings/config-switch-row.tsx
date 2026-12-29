@@ -53,12 +53,14 @@ type ConfigSwitchRowProps = {
   /** The page already says what a restart changes (Hosts has its own state line): no restart line or link here. */
   noRestartNotes?: boolean;
 } & (
-  | { configKey: WritableConfigKey; allowDaemonKey?: false; fallback?: never }
+  | { configKey: WritableConfigKey; allowDaemonKey?: false; fallback?: never; confirm?: never }
   | {
       /** Daemon-advertised key (e.g. from `tools.list`): still gated by `config.get`'s `writable` verdict. */
       configKey: string;
       allowDaemonKey: true;
       fallback?: { enabled: boolean; restart: boolean };
+      /** The daemon's sentence to ask with before turning the key on; without one the switch acts at once. */
+      confirm?: string;
     }
 );
 
@@ -73,6 +75,7 @@ export function ConfigSwitchRow(props: ConfigSwitchRowProps) {
       flush={props.flush}
       noRestartNotes={props.noRestartNotes}
       fallback={props.fallback}
+      confirm={props.confirm}
     />
   );
 }
@@ -85,6 +88,7 @@ function Row({
   flush,
   noRestartNotes,
   fallback,
+  confirm,
 }: {
   configKey: string;
   label: string;
@@ -93,6 +97,7 @@ function Row({
   flush?: boolean;
   noRestartNotes?: boolean;
   fallback?: { enabled: boolean; restart: boolean };
+  confirm?: string;
 }) {
   const px = flush ? "px-0" : undefined;
   const { view: queriedView, isPending, error } = useConfigKey(configKey);
@@ -141,7 +146,7 @@ function Row({
   const on = view.value === "true";
   const busy = set.isPending;
   const envLocked = view.source === "env" && Boolean(view.env);
-  const confirmDescription = isPause ? RESUME_CONFIRM : isWritableConfigKey(configKey) ? CONFIG_CONFIRM[configKey] : null;
+  const confirmDescription = isPause ? RESUME_CONFIRM : isWritableConfigKey(configKey) ? CONFIG_CONFIRM[configKey] : (confirm ?? null);
   // A change in the "risky" direction asks first when the daemon has a confirm sentence: on, or resume. The brake (off, pause) goes straight through.
   const needsConfirm = (next: boolean) => Boolean(confirmDescription) && (isPause ? !next : next);
 

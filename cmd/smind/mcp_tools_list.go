@@ -18,6 +18,7 @@ type toolSetRow struct {
 	Enabled bool     `json:"enabled"`
 	Restart bool     `json:"restart"`
 	Tools   []string `json:"tools"`
+	Loosens bool     `json:"loosens"`
 }
 
 type toolSetsReply struct {

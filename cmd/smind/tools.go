@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -14,11 +15,12 @@ import (
 
 const cmdToolsUsage = `usage:
   smind tools [ls] [--json]        list the optional tool sets and which are on
-  smind tools enable <id>...       turn sets on ("all" for every set)
+  smind tools enable <id>...       turn sets on ("all" for every set that lifts no protection)
   smind tools disable <id>...      turn sets off ("all" for every set)
 
 Every set is off until you turn it on. Agents get a set's tools from their next
-run; learning needs a daemon restart. Inside an agent run enable and disable are
+run; learning needs a daemon restart. Some sets lift a protection, as the list
+says: name those to turn them on. Inside an agent run enable and disable are
 refused.`
 
 // cmdTools implements `smind tools`: the one place to see and switch the
@@ -62,7 +64,7 @@ func toolsLs(args []string, stdout, stderr io.Writer) int {
 	for _, s := range toolsets.All() {
 		ck, _ := config.LookupConfigKey(s.Key)
 		rows.Sets = append(rows.Sets, toolSetRow{ID: s.ID, Title: s.Title, Summary: s.Summary, Key: s.Key,
-			Enabled: toolsets.On(s.ID), Restart: ck.Restart, Tools: append([]string{}, s.Tools...)})
+			Enabled: toolsets.On(s.ID), Restart: ck.Restart, Tools: append([]string{}, s.Tools...), Loosens: s.Loosens})
 	}
 	if asJSON {
 		enc := json.NewEncoder(stdout)
@@ -80,7 +82,11 @@ func toolsLs(args []string, stdout, stderr io.Writer) int {
 		if s.Enabled {
 			state = "on"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\n", s.ID, state, s.Summary)
+		summary := s.Summary
+		if s.Loosens {
+			summary += " Lifts a protection."
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\n", s.ID, state, summary)
 	}
 	_ = w.Flush()
 	fmt.Fprintln(stdout, "\nTurn one on with: smind tools enable <id>")
@@ -93,9 +99,16 @@ func toolsSet(verb string, ids []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	var picked []toolsets.Set
+	var left []string // sets "all" does not turn on
 	for _, id := range ids {
 		if id == "all" {
-			picked = toolsets.All()
+			picked = slices.DeleteFunc(toolsets.All(), func(s toolsets.Set) bool {
+				skip := verb == "enable" && s.Loosens && !slices.Contains(ids, s.ID)
+				if skip {
+					left = append(left, s.ID)
+				}
+				return skip
+			})
 			break
 		}
 		s, ok := toolsets.Lookup(id)
@@ -119,6 +132,9 @@ func toolsSet(verb string, ids []string, stdout, stderr io.Writer) int {
 			note = " (after the daemon restarts)"
 		}
 		fmt.Fprintf(stdout, "%s: %s%s\n", s.ID, state, note)
+	}
+	if len(left) > 0 {
+		fmt.Fprintf(stdout, "Not turned on, because each lifts a protection: %s. Name one to turn it on.\n", strings.Join(left, ", "))
 	}
 	return 0
 }

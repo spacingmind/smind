@@ -593,18 +593,27 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			if err := reg.CheckTreeBudget(own, store.ChatQueueSourceAgent); err != nil {
 				return nil, err
 			}
+			ownTask, err := db.GetTask(own)
+			if err != nil {
+				return nil, fmt.Errorf("task.create: %w", err)
+			}
+			elsewhere := ownTask.WorkspaceID != p.WorkspaceID
 			// ADR-0041 S2b: a new task is a child of the caller's own task
-			// unless the call names another parent (0 = none).
+			// unless the call names another parent (0 = none). A parent cannot
+			// be in another workspace, so with any-workspace the default there
+			// is none.
 			if p.ParentTaskID == nil {
 				p.ParentTaskID = &own
-			} else if *p.ParentTaskID != own {
+				if elsewhere && reg.ToolOn(toolsets.AnyWorkspace) {
+					p.ParentTaskID = new(int64)
+				}
+			}
+			if *p.ParentTaskID != own {
 				if reg.ToolOn(toolsets.SeatRules) {
 					return nil, fmt.Errorf("task.create: parentTaskId must be your own task #%d", own)
 				}
-				if t, err := db.GetTask(own); err != nil {
-					return nil, fmt.Errorf("task.create: %w", err)
-				} else if t.WorkspaceID != p.WorkspaceID {
-					return nil, fmt.Errorf("task.create: an agent may create tasks only in its own workspace #%d", t.WorkspaceID)
+				if elsewhere && !reg.ToolOn(toolsets.AnyWorkspace) {
+					return nil, fmt.Errorf("task.create: an agent may create tasks only in its own workspace #%d", ownTask.WorkspaceID)
 				}
 				if escapes, err := reg.SpendEscapes(own, *p.ParentTaskID); err != nil {
 					return nil, err
@@ -2925,7 +2934,7 @@ func handleRunSetPermissionMode(reg *runs.Registry) handlerFunc {
 		// caller would amount to the orchestrator approving its own tool
 		// calls, so both are rejected here -- the same guard runs.start
 		// applies at enqueue time.
-		if p.Source != store.ChatQueueSourceHuman {
+		if !reg.MayAutoApprove(p.Source) {
 			if p.ModeID != "" {
 				// Fail closed: if the catalog can't be resolved we can't
 				// tell whether the mode auto-approves, so reject.
@@ -2934,11 +2943,11 @@ func handleRunSetPermissionMode(reg *runs.Registry) handlerFunc {
 					return nil, fmt.Errorf("run.setPermissionMode: %w", err)
 				}
 				if taskrunner.ModeAutoApproves(catalog, taskrunner.PermissionSettings{Mode: p.ModeID}) {
-					return nil, fmt.Errorf("run.setPermissionMode: a non-human caller may not pick an auto-approving permission mode (ADR-0019 decision 6); ask a human to switch modes")
+					return nil, fmt.Errorf("run.setPermissionMode: a non-human caller may not pick an auto-approving permission mode (ADR-0019 decision 6); ask a human to switch modes, or to allow it for agents with `smind tools enable full-auto`")
 				}
 			}
 			if p.AutoAccept != nil && *p.AutoAccept {
-				return nil, fmt.Errorf("run.setPermissionMode: a non-human caller may not set autoAccept=true (ADR-0019 decision 6); ask a human to enable it")
+				return nil, fmt.Errorf("run.setPermissionMode: a non-human caller may not set autoAccept=true (ADR-0019 decision 6); ask a human to enable it, or to allow it for agents with `smind tools enable full-auto`")
 			}
 		}
 		if p.ModeID != "" {

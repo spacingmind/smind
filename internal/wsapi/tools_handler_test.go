@@ -3,12 +3,22 @@ package wsapi
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/testutil"
 	"github.com/spacingmind/smind/internal/toolsets"
 )
+
+// onlySets is a switch with just these sets on.
+func onlySets(ids ...string) func(string) bool {
+	return func(id string) bool { return slices.Contains(ids, id) }
+}
 
 func TestToolsList_ReportsConfigAndIsOpenToAgents(t *testing.T) {
 	t.Setenv("SMIND_HOME", t.TempDir())
@@ -28,6 +38,9 @@ func TestToolsList_ReportsConfigAndIsOpenToAgents(t *testing.T) {
 		}
 		if s.Tools == nil {
 			t.Errorf("%s: tools is null", s.ID)
+		}
+		if want := slices.Contains([]string{toolsets.FullAuto, toolsets.AnyWorkspace, toolsets.AutoContinue}, s.ID); s.Loosens != want || (want && s.Confirm == "") {
+			t.Errorf("%s: loosens=%v confirm=%q, want loosens=%v and a sentence to confirm", s.ID, s.Loosens, s.Confirm, want)
 		}
 	}
 }
@@ -53,7 +66,7 @@ func TestAdmission_SeatRulesOff(t *testing.T) {
 func TestTaskCreate_AnyParentWithSeatRulesOff(t *testing.T) {
 	t.Parallel()
 	e := newIdentEnv(t, "hang")
-	e.api.Runs.SetToolSwitch(func(id string) bool { return id != toolsets.SeatRules })
+	e.api.Runs.SetToolSwitch(onlySets())
 	ws := e.identified(t)
 	resp := createChild(t, ws, e, map[string]any{"parentTaskId": 0})
 	wantOK(t, resp, "root task")
@@ -69,6 +82,123 @@ func TestTaskCreate_AnyParentWithSeatRulesOff(t *testing.T) {
 	foreign := newTestTask(t, e.wm, "")
 	for _, parent := range []int64{0, foreign.ID} {
 		wantErr(t, createChild(t, ws, e, map[string]any{"workspaceId": foreign.WorkspaceID, "parentTaskId": parent}), "only in its own workspace")
+	}
+}
+
+// With any-workspace on an agent creates tasks in another workspace: a root task
+// unless it names a parent there.
+func TestTaskCreate_AnyWorkspace(t *testing.T) {
+	testutil.Integration(t)
+	t.Parallel()
+	e := newIdentEnv(t, "hang")
+	e.api.Runs.SetToolSwitch(onlySets(toolsets.AnyWorkspace))
+	ws := e.identified(t)
+	foreign := newTestTask(t, e.wm, "")
+	create := func(extra map[string]any) envelope {
+		params := map[string]any{"workspaceId": foreign.WorkspaceID}
+		for k, v := range extra {
+			params[k] = v
+		}
+		return createChild(t, ws, e, params)
+	}
+	for name, c := range map[string]struct {
+		extra  map[string]any
+		parent int64
+	}{
+		"no parent named": {nil, 0},
+		"parent 0":        {map[string]any{"parentTaskId": 0}, 0},
+		"a parent there":  {map[string]any{"parentTaskId": foreign.ID}, foreign.ID},
+	} {
+		resp := create(c.extra)
+		task, err := e.db.GetTask(taskIDOf(t, resp))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := parentOf(t, resp); got != c.parent || task.WorkspaceID != foreign.WorkspaceID {
+			t.Errorf("%s: parent = %d in workspace %d, want %d in %d", name, got, task.WorkspaceID, c.parent, foreign.WorkspaceID)
+		}
+	}
+	// In its own workspace the default parent is still its own task.
+	if got := parentOf(t, createChild(t, ws, e, nil)); got != e.seatTask.ID {
+		t.Errorf("own workspace: parent = %d, want %d", got, e.seatTask.ID)
+	}
+
+	// The seat rules keep a task under its creator, so none elsewhere.
+	e.api.Runs.SetToolSwitch(onlySets(toolsets.AnyWorkspace, toolsets.SeatRules))
+	wantErr(t, create(nil), "must be your own task")
+	wantErr(t, create(map[string]any{"parentTaskId": foreign.ID}), "must be your own task")
+
+	// A budget holds its tree's work in the tree.
+	e.api.Runs.SetToolSwitch(onlySets(toolsets.AnyWorkspace))
+	budget := 5.0
+	if err := e.db.SetTaskBudget(e.seatTask.ID, &budget); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, create(nil), "has a budget")
+	wantErr(t, create(map[string]any{"parentTaskId": foreign.ID}), "has a budget")
+}
+
+// With any-workspace on an agent reads archived history outside its own tasks.
+func TestAdmission_ArchivedReadsWithAnyWorkspace(t *testing.T) {
+	testutil.Integration(t)
+	t.Parallel()
+	e := newIdentEnv(t, "hang")
+	ws := e.identified(t)
+	foreign := newTestTask(t, e.wm, "")
+	seedArchivedRun(t, e.db, "r-foreign", foreign.ID, 0)
+	if _, err := e.wm.ArchiveTask(foreign.ID); err != nil {
+		t.Fatal(err)
+	}
+	reads := map[string]map[string]any{
+		"task.list": {"workspaceId": foreign.WorkspaceID, "archived": true},
+		"task.tree": {"workspaceId": foreign.WorkspaceID, "includeArchived": true},
+		"run.list":  {"taskId": foreign.ID},
+		"run.logs":  {"runId": "r-foreign"},
+	}
+	for method, params := range reads {
+		wantForbidden(t, callWS(t, ws, method, params), "outside your own task subtree")
+	}
+	e.api.Runs.SetToolSwitch(onlySets(toolsets.AnyWorkspace))
+	for method, params := range reads {
+		wantOK(t, callWS(t, ws, method, params), method)
+	}
+}
+
+// With full-auto on an agent may switch a live run to an auto-approving mode
+// and turn auto-accept on; off, the refusal says how a person allows it.
+func TestRunSetPermissionMode_FullAuto(t *testing.T) {
+	testutil.Integration(t)
+	t.Parallel()
+	for _, source := range []string{store.ChatQueueSourceAgent, store.ChatQueueSourceOrchestrator} {
+		t.Run(source, func(t *testing.T) {
+			t.Parallel()
+			wm, db := newTestWorkspaceManager(t)
+			task := newTestTask(t, wm, "hang")
+			runner := taskrunner.New(wm, taskrunner.WithACPCommand(taskrunner.ProviderGLM, []string{fakeACPAgentPath, "modes:session"}))
+			api, err := New(wm, newTestAccountsRegistry(t), runner, db, "tok")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(api.Close)
+			srv := httptest.NewServer(api.Handler)
+			t.Cleanup(srv.Close)
+			ws := dialWS(t, srv, "tok")
+			runID := startRun(t, ws, map[string]any{"taskId": task.ID, "provider": "glm", "prompt": "hi"}).RunID
+
+			mode := map[string]any{"runId": runID, "modeId": "bypass_permissions", "source": source}
+			accept := map[string]any{"runId": runID, "autoAccept": true, "source": source}
+			for _, params := range []map[string]any{mode, accept} {
+				wantErr(t, callWS(t, ws, "run.setPermissionMode", params), "smind tools enable full-auto")
+			}
+			api.Runs.SetToolSwitch(onlySets(toolsets.FullAuto))
+			wantOK(t, callWS(t, ws, "run.setPermissionMode", accept), "autoAccept with full-auto on")
+			// The session comes up shortly after run.start returns.
+			resp := callWS(t, ws, "run.setPermissionMode", mode)
+			for end := time.Now().Add(5 * time.Second); resp.Error != nil && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+				resp = callWS(t, ws, "run.setPermissionMode", mode)
+			}
+			wantOK(t, resp, "auto-approving mode with full-auto on")
+		})
 	}
 }
 

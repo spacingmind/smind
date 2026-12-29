@@ -247,7 +247,7 @@ func waitExitCode(row runSummaryRow) int {
 
 // interruptedMayHaveChanged is the sentence both task_wait entry points use
 // for an interrupted run that may have changed things.
-const interruptedMayHaveChanged = "It may have changed things (it ran commands or used the browser): ask the human to review the task and continue it: a send from an agent to this task is refused until a human has started a new run."
+const interruptedMayHaveChanged = "It may have changed things (it ran commands or used the browser): ask the human to review the task and continue it: a send from an agent to this task is refused until a human has started a new run, unless the auto-continue tool set is on."
 
 // interruptedWaitLine is the CLI's report for an interrupted run (the daemon
 // restarted while it ran): the stop reason plus, for sideEffects "some", the

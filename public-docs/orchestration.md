@@ -293,7 +293,8 @@ Its tools include:
 **There are deliberately no approval tools.** An agent can read a pending
 permission request and show it to you. It cannot approve, deny or answer it,
 and it cannot pick an auto-approving mode. Those need a human or a
-human-authored profile.
+human-authored profile. You can let agents pick such a mode with
+`smind tools enable full-auto` (see [Optional tools](tools.md)).
 
 ### Read a connected host
 

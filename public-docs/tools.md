@@ -35,6 +35,30 @@ The same switches are in **Settings > Tools**.
 | `automations` | Starts runs on a schedule or on a signal. |
 | `steward` | A review seat gives a second opinion on finished work. |
 
+## Sets that lift a protection
+
+Three more sets add no workflow. Each one lets agents do something sMind
+otherwise refuses:
+
+| Set | What it allows | The risk |
+| --- | --- | --- |
+| `full-auto` | Agents may use modes that approve tool calls without asking you. | Commands and file changes happen without anyone asking you. |
+| `any-workspace` | Agents may create tasks in your other workspaces and read archived history outside their own tasks. | What is private to one project can reach another. |
+| `auto-continue` | Agents may continue a task that a restart interrupted mid-change, without waiting for you. | A half-done change can be repeated or built on before you have looked at it. |
+
+`smind tools enable all` leaves these off. Turn one on by its name:
+
+```sh
+smind tools enable full-auto
+```
+
+**Settings > Tools** asks you to confirm first. `full-auto` is for your agents
+only: plugins and paired hosts still cannot pick such a mode, and automations
+have their own setting (`automations.allowUnattendedModes`).
+
+`auto-continue` lifts the wait for everything that can start work on such a task:
+prompts already in its queue, plugins and paired hosts too.
+
 ## What off means
 
 - Agents do not see the set's tools, and their guide does not mention them.
@@ -50,11 +74,14 @@ and permission mode, and does not limit what the agent may start.
 
 ## What is not an option
 
-Some protections always apply: only a person answers permission requests and
-changes settings, a budget you set on a task holds for all the work its agents
-start, secrets are kept out of transcripts, and a task with
+Some protections always apply, whatever is on: only a person answers permission
+requests and changes settings, a budget you set on a task holds for all the work
+its agents start, secrets are kept out of transcripts, and a task with
 uncommitted work cannot be archived by an agent. An agent can list the tool
 sets, but only you can turn one on.
+
+With `full-auto` on, a run in an auto-approving mode rarely asks. A request that
+does come up still waits for you.
 
 ## Upgrading
 

@@ -42,6 +42,59 @@ func TestTools_EnableDisableAndList(t *testing.T) {
 	}
 }
 
+// "all" never lifts a protection: those sets are turned on by name, and the
+// list says which they are.
+func TestTools_EnableAllLeavesProtections(t *testing.T) {
+	t.Setenv("SMIND_HOME", t.TempDir())
+	run := func(args ...string) string {
+		var out, errb bytes.Buffer
+		if code := runTools(args, &out, &errb); code != 0 {
+			t.Fatalf("smind tools %v = %d %q", args, code, errb.String())
+		}
+		return out.String()
+	}
+	// state returns the ids that are on, and those that lift a protection.
+	state := func() (on, loosens []string) {
+		var r toolSetsReply
+		if err := json.Unmarshal([]byte(run("ls", "--json")), &r); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range r.Sets {
+			if s.Enabled {
+				on = append(on, s.ID)
+			}
+			if s.Loosens {
+				loosens = append(loosens, s.ID)
+			}
+		}
+		return on, loosens
+	}
+	guards := []string{"full-auto", "any-workspace", "auto-continue"}
+
+	if out := run("enable", "all"); !strings.Contains(out, "Not turned on, because each lifts a protection: full-auto, any-workspace, auto-continue.") {
+		t.Errorf("enable all = %q, want it to say what it left off", out)
+	}
+	on, loosens := state()
+	if !slices.Equal(loosens, guards) {
+		t.Errorf("loosens = %v, want %v", loosens, guards)
+	}
+	if len(on) != len(toolsets.All())-len(guards) || slices.ContainsFunc(on, func(id string) bool { return slices.Contains(guards, id) }) {
+		t.Errorf("on after enable all = %v, want every set but %v", on, guards)
+	}
+
+	run("enable", "all", "full-auto")
+	if on, _ := state(); !slices.Contains(on, "full-auto") || slices.Contains(on, "any-workspace") {
+		t.Errorf("on after enable all full-auto = %v, want full-auto and not any-workspace", on)
+	}
+	if out := run("ls"); strings.Count(out, "Lifts a protection.") != len(guards) {
+		t.Errorf("ls = %q, want %d sets marked as lifting a protection", out, len(guards))
+	}
+	run("disable", "all")
+	if on, _ := state(); len(on) != 0 {
+		t.Errorf("on after disable all = %v, want none", on)
+	}
+}
+
 // The default catalogue is small: no tool of an optional set, and the guide
 // does not name one.
 func TestMCPServer_OptionalToolsHiddenByDefault(t *testing.T) {
@@ -62,5 +115,10 @@ func TestMCPServer_OptionalToolsHiddenByDefault(t *testing.T) {
 	}
 	if !strings.Contains(guide, "tools_list") {
 		t.Error("the default guide does not point at tools_list")
+	}
+	for _, text := range []string{"Full auto is on", "Auto-continue is on"} {
+		if strings.Contains(guide, text) || !strings.Contains(mcpInstructions, text) {
+			t.Errorf("%q must be in the guide only while its set is on", text)
+		}
 	}
 }

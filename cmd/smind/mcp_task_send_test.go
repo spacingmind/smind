@@ -64,7 +64,7 @@ func TestMCPTools_TaskSendRejectsAutoApprovingMode(t *testing.T) {
 		"taskId": taskID, "provider": "claude-native", "prompt": "hi",
 		"permissionMode": "bypassPermissions",
 	})
-	if !strings.Contains(msg, "bypassPermissions") || !strings.Contains(msg, "auto-approves") {
+	if !strings.Contains(msg, "bypassPermissions") || !strings.Contains(msg, "auto-approving") || !strings.Contains(msg, "smind tools enable full-auto") {
 		t.Fatalf("bypass rejection = %q, want it to name the mode and the rule", msg)
 	}
 
@@ -374,7 +374,7 @@ func TestMCPTools_TaskSendModelDoesNotUnlockAutoApproving(t *testing.T) {
 		"taskId": taskID, "provider": "claude-native", "prompt": "hi",
 		"model": "claude-opus-5-5", "permissionMode": "bypassPermissions",
 	})
-	if !strings.Contains(msg, "auto-approves") {
+	if !strings.Contains(msg, "auto-approving") {
 		t.Fatalf("rejection = %q, want the auto-approve guard", msg)
 	}
 	taskSendErr(t, env, map[string]any{

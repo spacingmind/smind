@@ -31,6 +31,8 @@ var optionalInstructions = []struct {
 	{[]string{toolsets.Goals}, "Goals: goal_read reads the Human's goals; the Human writes them. goal_plan_submit sends a plan (items: title, scope, effect, size S|M|L; max 10, 30 points) for your task's goal."},
 	{[]string{toolsets.Workflows}, "Workflows: workflow_start starts a workflow of your workspace that allows agents (agentStart); never from inside a workflow run."},
 	{[]string{toolsets.Validation}, "Validation (when required): validation_contract_submit stores contract before coding; validation_request once on final PR head after CI green; validation_get reads verdict. No tool writes/edits/waives verdicts; mergeReady is label for human."},
+	{[]string{toolsets.FullAuto}, "Full auto is on: you may pick autoApproves modes and autoAccept yourself, without a profile."},
+	{[]string{toolsets.AutoContinue}, "Auto-continue is on: an interrupted run with sideEffects \"some\" needs no human; check what it changed, then task_send."},
 }
 
 // mcpInstructionsFor is the guide for the tool sets that are on.

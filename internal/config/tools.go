@@ -14,4 +14,9 @@ type ToolsConfig struct {
 	Knowledge   bool `yaml:"knowledge"`
 	TreeChannel bool `yaml:"treeChannel"`
 	SeatRules   bool `yaml:"seatRules"`
+
+	// These three lift a protection.
+	FullAuto     bool `yaml:"fullAuto"`
+	AnyWorkspace bool `yaml:"anyWorkspace"`
+	AutoContinue bool `yaml:"autoContinue"`
 }
