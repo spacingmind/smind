@@ -277,6 +277,7 @@ terminal.create
 terminal.list
 terminal.resize
 terminal.write
+tools.list
 tree.overview
 tree.post
 tree.read
