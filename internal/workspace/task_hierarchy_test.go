@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -62,12 +63,13 @@ func TestManager_CreateTask_WithParent(t *testing.T) {
 }
 
 // TestManager_CreateTask_DepthLimit pins the O2 depth guard: a root task's
-// grandchild (depth 2) is allowed under the default maxDepth (2), but its
+// grandchild (depth 2) is allowed with maxDepth 2, but its
 // great-grandchild (depth 3) is rejected with the model-readable message
 // the plan specifies, before any worktree is created for it.
 func TestManager_CreateTask_DepthLimit(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)
+	m.SetMaxDepth(2)
 	repo := newTestRepo(t)
 	ws, err := m.CreateWorkspace(repo, "W", "hard", nil)
 	if err != nil {
@@ -84,7 +86,7 @@ func TestManager_CreateTask_DepthLimit(t *testing.T) {
 	}
 	grandchild, err := m.CreateTask(ws.ID, nil, "grandchild", WithParentTask(child.ID))
 	if err != nil {
-		t.Fatalf("CreateTask(grandchild) at depth 2 error = %v, want success (default maxDepth is 2)", err)
+		t.Fatalf("CreateTask(grandchild) at depth 2 error = %v, want success (maxDepth is 2)", err)
 	}
 
 	_, err = m.CreateTask(ws.ID, nil, "great-grandchild", WithParentTask(grandchild.ID))
@@ -170,5 +172,25 @@ func TestManager_ListTasks_WithParentFilter(t *testing.T) {
 	}
 	if _, err := m.ListTasks(wsB.ID, WithParentFilter(root.ID)); !errors.Is(err, store.ErrParentTaskMismatch) {
 		t.Fatalf("ListTasks(cross-workspace parent) error = %v, want ErrParentTaskMismatch", err)
+	}
+}
+
+// TestManager_CreateTask_NoDepthLimitByDefault: maxDepth 0, the default,
+// puts no cap on the hierarchy.
+func TestManager_CreateTask_NoDepthLimitByDefault(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	ws, err := m.CreateWorkspace(newTestRepo(t), "W", "hard", nil)
+	if err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	parent, err := m.CreateTask(ws.ID, nil, "root")
+	if err != nil {
+		t.Fatalf("CreateTask(root) error = %v", err)
+	}
+	for depth := 1; depth <= 4; depth++ {
+		if parent, err = m.CreateTask(ws.ID, nil, fmt.Sprintf("d%d", depth), WithParentTask(parent.ID)); err != nil {
+			t.Fatalf("CreateTask at depth %d error = %v", depth, err)
+		}
 	}
 }

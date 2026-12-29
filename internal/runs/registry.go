@@ -319,8 +319,8 @@ type Registry struct {
 	wakeMu    sync.Mutex
 	wakeTimer *time.Timer
 
-	// maxConcurrentRunsPerTree overrides defaultMaxConcurrentRunsPerTree
-	// when > 0 (see SetMaxConcurrentRunsPerTree). Guarded by mu.
+	// maxConcurrentRunsPerTree is the per-tree running-run cap, 0 = no limit
+	// (see SetMaxConcurrentRunsPerTree). Guarded by mu.
 	maxConcurrentRunsPerTree int
 	// goalShareRunSlots and goalShareDailyUSD (#1590) are the run slots
 	// and daily spend active goals share; 0 turns that share off. Guarded
@@ -1416,8 +1416,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 				return
 			}
 		}
-		if running := reg.runningInTreeLocked(treeRoot); running >= reg.maxConcurrentRunsPerTreeLocked() {
-			treeFull = &TreeBusyError{RootTaskID: treeRoot, Limit: reg.maxConcurrentRunsPerTreeLocked(), Running: running}
+		if treeFull = reg.treeFullLocked(treeRoot); treeFull != nil {
 			return
 		}
 		// #1068 (ADR-0027 R5): the caller-profile cap on running runs in

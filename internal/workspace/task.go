@@ -419,7 +419,7 @@ func (m *Manager) discardTask(ws store.Workspace, t store.Task, createdBranch st
 
 // validateParentDepth checks that parentID names an existing task in
 // workspaceID and that a new child under it would not exceed
-// m.maxTaskDepth, returning a model/human-readable error otherwise. It
+// m.maxTaskDepth (0 = no limit), returning a model/human-readable error otherwise. It
 // duplicates store.CreateTask's own existence/workspace checks (rather
 // than reusing them) so the rejection happens before CreateTask
 // materializes a worktree for a task that's about to be refused.
@@ -435,6 +435,9 @@ func (m *Manager) validateParentDepth(workspaceID, parentID int64) error {
 		return fmt.Errorf("create task: parent task %d: %w", parentID, store.ErrParentTaskMismatch)
 	}
 
+	if m.maxTaskDepth <= 0 {
+		return nil
+	}
 	parentDepth, err := m.store.TaskDepth(parentID)
 	if err != nil {
 		return fmt.Errorf("create task: %w", err)

@@ -567,8 +567,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		// is not a concurrent run, but delivering it immediately would be;
 		// a busy chat's enqueue below is unaffected because we never reach
 		// here with busyRunID set).
-		if running := reg.runningInTreeLocked(treeRoot); running >= reg.maxConcurrentRunsPerTreeLocked() {
-			treeFull = &TreeBusyError{RootTaskID: treeRoot, Limit: reg.maxConcurrentRunsPerTreeLocked(), Running: running}
+		if treeFull = reg.treeFullLocked(treeRoot); treeFull != nil {
 			return
 		}
 		// #1068 (ADR-0027 R5): the caller-profile cap on running runs in

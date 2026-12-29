@@ -138,7 +138,7 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 	switch key {
 	case "orchestration.maxConcurrentRunsPerTree":
 		n, err := strconv.Atoi(newVal)
-		if err != nil || n < 1 {
+		if err != nil || n < 0 {
 			return fmt.Errorf("invalid value %q", newVal)
 		}
 		if a.Runs != nil {

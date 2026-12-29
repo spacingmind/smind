@@ -3,9 +3,11 @@ package wsapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -65,7 +67,17 @@ func TestConfigReload_EnvOverride_ReportedOverrideControlled(t *testing.T) {
 
 func TestConfigReload_HandlerError_RollsBack(t *testing.T) {
 	e := newProcEnv(t)
-	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("orchestration:\n  maxDepth: -5\n"), 0o600)
+	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("orchestration:\n  maxDepth: 5\n"), 0o600)
+	e.api.ConfigReloadHandlers = map[string]func(*API, string, string, string, config.Config) error{
+		"orchestration.maxDepth": func(a *API, _, _, newVal string, _ config.Config) error {
+			n, _ := strconv.Atoi(newVal)
+			a.wm.SetMaxDepth(n)
+			if n == 5 {
+				return errors.New("boom")
+			}
+			return nil
+		},
+	}
 	raw, _ := json.Marshal(nil)
 	res, err := e.api.hs["config.reload"](context.Background(), localRC(), raw)
 	if err != nil {

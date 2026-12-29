@@ -7,7 +7,7 @@ package main
 // here fails the build's test run.
 const mcpInstructions = `You orchestrate sMind tasks (agent workspaces with git worktrees). Tools are the interface; this is the behavior guide.
 
-Loop: workspace_list -> task_new -> task_send (returns {runId}) -> task_wait.
+Loop: workspace_list -> task_new with prompt (starts the run) -> task_wait; task_send follows up.
 task_wait state: waiting_permission = HUMAN must approve/deny (you cannot). NOT completion: call task_wait again with ignorePermissionIds for surfaced request ids. waiting_question = HUMAN answers via smind task answer/UI (you cannot); task_wait again with ignorePermissionIds. timed_out = still running, re-issue task_wait. done/error/stopped/interrupted = ended. done with disposition "needs-continue" or stopNote means NOT finished (send "continue"). interrupted means daemon restarted: sideEffects "some" => may have changed things, tell human and do not continue (task_send refused until human starts a new run); "none" => continue with task_send.
 Use task_status for non-blocking snapshot; task_logs for transcript; task_permissions for pending permission requests (read-only). task_stop stops a run. line_stop_pull/line_stop_status.
 task_tree shows nested hierarchy (workspaceId or taskId). task_wait childrenOf waits for direct children's runs. task_wait runIds waits for first of several.

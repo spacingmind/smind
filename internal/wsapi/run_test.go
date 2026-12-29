@@ -3,6 +3,7 @@ package wsapi
 import (
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -1183,10 +1184,17 @@ func TestRunStart_TreeBusyErrorIsReturnedToWSClient(t *testing.T) {
 	wm, db := newTestWorkspaceManager(t)
 	task := newTestTask(t, wm, "hang")
 	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
+	api, err := New(wm, newTestAccountsRegistry(t), runner, db, "tok")
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	t.Cleanup(api.Close)
+	api.Runs.SetMaxConcurrentRunsPerTree(4) // the guard is opt-in
+	srv := httptest.NewServer(api.Handler)
+	t.Cleanup(srv.Close)
 	ws := dialWS(t, srv, "tok")
 
-	// Fill the tree's default limit of 4 (each on its own chat so the
+	// Fill the tree's limit of 4 (each on its own chat so the
 	// per-chat guard never fires first).
 	for i := 0; i < 4; i++ {
 		chat, err := wm.CreateChat(task.ID, "chat")
