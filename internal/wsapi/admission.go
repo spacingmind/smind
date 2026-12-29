@@ -49,6 +49,7 @@ import (
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // subtreeHopLimit bounds the parent_task_id walk in isInSubtree (same bound
@@ -76,8 +77,17 @@ func managed(p store.AgentProfile) bool {
 // callerSeat loads the profile the caller's run was launched with. ok is
 // false (and no rule applies) for a caller whose run has no profile, whose
 // profile no longer exists, or whose profile is not managed. A store error
-// fails closed.
+// fails closed. While the seat-rules tool set is off nobody is a managed seat.
 func (a *seatAdmission) callerSeat(rc *requestContext) (p store.AgentProfile, ok bool, err error) {
+	if !a.reg.ToolOn(toolsets.SeatRules) {
+		return store.AgentProfile{}, false, nil
+	}
+	return a.managedProfile(rc)
+}
+
+// managedProfile is callerSeat without the seat-rules switch: the caller's
+// managed profile, whether or not its rules apply now.
+func (a *seatAdmission) managedProfile(rc *requestContext) (p store.AgentProfile, ok bool, err error) {
 	st, err := a.reg.State(rc.ident.runID)
 	if err != nil {
 		return store.AgentProfile{}, false, forbidden("your run has ended")

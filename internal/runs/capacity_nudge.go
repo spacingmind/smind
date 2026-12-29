@@ -18,6 +18,7 @@ import (
 	"github.com/spacingmind/smind/internal/goal"
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // Capacity nudge defaults (#1422).
@@ -153,7 +154,7 @@ func (n *CapacityNudger) Run(ctx context.Context, interval time.Duration) {
 // Evaluate runs one capacity-nudge pass across all workspaces and returns the
 // number of nudges enqueued.
 func (n *CapacityNudger) Evaluate(ctx context.Context) int {
-	if n == nil || n.reg == nil || n.reg.closing.Load() {
+	if n == nil || n.reg == nil || n.reg.closing.Load() || !n.reg.ToolOn(toolsets.Supervision) {
 		return 0
 	}
 	n.reg.notifyMu.Lock()

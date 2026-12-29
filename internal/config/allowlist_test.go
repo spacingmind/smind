@@ -108,7 +108,7 @@ func Test_config_effective_source(t *testing.T) {
 	useHome(t, "")
 	for key, want := range map[string]string{
 		"automations.enabled": "false",
-		"learning.enabled":    "true",
+		"learning.enabled":    "false",
 		"relay.maxDevices":    "16",
 		"server.port":         "4648",
 	} {

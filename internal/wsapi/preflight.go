@@ -15,6 +15,7 @@ import (
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // Preflight check statuses.
@@ -205,7 +206,7 @@ func preflightCheckChildProfile(deps *preflightDeps, rc *requestContext, target 
 		getProfile = deps.db.GetAgentProfile
 	}
 	seat, ok := dispatchCallerSeat(rc, deps.reg, getProfile)
-	if !ok || !managed(seat) {
+	if !ok || !managed(seat) || !deps.reg.ToolOn(toolsets.SeatRules) {
 		return preflightCheck{}, false
 	}
 	if seat.ChildPolicy == "none" {

@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // loopguard.go -- the two repeat guards of #1282, both default off:
@@ -150,7 +151,7 @@ func (reg *Registry) SetMaxParentChildExchanges(n int) {
 func (reg *Registry) ChargeExchange(from, to int64) (refund func(), err error) {
 	noop := func() {}
 	limit := reg.maxExchanges.Load()
-	if limit <= 0 || from == 0 || to == 0 || from == to {
+	if limit <= 0 || !reg.ToolOn(toolsets.SeatRules) || from == 0 || to == 0 || from == to {
 		return noop, nil
 	}
 	parentOf := func(id int64) int64 {

@@ -507,7 +507,7 @@ func (h *inboxHost) allowRead(method string, rc *requestContext) error {
 	if h.admit == nil {
 		return forbidden(method + " is not available to agents")
 	}
-	seat, ok, err := h.admit.callerSeat(rc)
+	seat, ok, err := h.admit.managedProfile(rc)
 	if err != nil {
 		return err
 	}

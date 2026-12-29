@@ -325,7 +325,7 @@ See [Plugins](plugins.md).
 
 ### learning
 
-Learning is on by default. Set `learning.enabled: false` to stop collection and
+Learning is off by default. Set `learning.enabled: true` (or run `smind tools enable learning`) to start collection and
 delivery everywhere. Defaults for the other keys are tuned already; change
 them only if you know you need to.
 

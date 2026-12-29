@@ -23,6 +23,7 @@ import (
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/goal"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -233,6 +234,9 @@ func (a *API) StartGoalPlans(interval time.Duration) {
 				return
 			case <-tick.C:
 			case <-p.kick:
+			}
+			if !a.Runs.ToolOn(toolsets.Goals) {
+				continue
 			}
 			pass, stop := context.WithTimeout(ctx, planApplyTimeout)
 			p.applyAll(pass)

@@ -45,6 +45,7 @@ type Config struct {
 	Tracing       TracingConfig       `yaml:"tracing"`
 	Instance      InstanceConfig      `yaml:"instance"`
 	Knowledge     KnowledgeConfig     `yaml:"knowledge"`
+	Tools         ToolsConfig         `yaml:"tools"`
 }
 
 // KnowledgeConfig configures per-workspace knowledge indexing and optional

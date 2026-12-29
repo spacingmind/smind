@@ -160,6 +160,8 @@ type Registry struct {
 	loopCfg atomic.Pointer[loopConfig]
 	// memoryCfg is orchestration.memory (#1293); nil = the defaults.
 	memoryCfg atomic.Pointer[MemorySettings]
+	// toolSwitch answers which optional tool sets are on; nil = all of them.
+	toolSwitch atomic.Pointer[func(string) bool]
 	// maxExchanges caps agent sends between one parent and child task (#1282); 0 = off.
 	maxExchanges atomic.Int64
 	exchanges    exchangeCounter

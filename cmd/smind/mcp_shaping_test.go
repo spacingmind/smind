@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/spacingmind/smind/internal/toolsets"
 	"context"
 	"encoding/json"
 	"strings"
@@ -95,7 +96,22 @@ func TestMCPCatalog_InstructionsCarryHostOnce(t *testing.T) {
 	// fields per item) and its instructions line, about 1100 bytes, raised
 	// with #1577 (the Human approved the issue on 2026-12-16); the rest is
 	// margin.
-	if total > 63100 {
-		t.Fatalf("tools/list+instructions = %d bytes, want <= 63100", total)
+	// 63100 -> 64200: for read-only tools_list and its instructions line. This
+	// is the size with every optional tool set on; the default is far smaller
+	// (next check).
+	if total > 64200 {
+		t.Fatalf("tools/list+instructions = %d bytes, want <= 64200", total)
+	}
+	// What an agent gets by default: no optional tool set.
+	off := func(string) bool { return false }
+	small := len(mcpInstructionsFor(off))
+	for _, tool := range res.Tools {
+		if toolsets.ToolVisible(tool.Name, off) {
+			one, _ := json.Marshal(tool)
+			small += len(one) + 1
+		}
+	}
+	if small > 47000 {
+		t.Fatalf("default tools/list+instructions = %d bytes, want <= 47000", small)
 	}
 }

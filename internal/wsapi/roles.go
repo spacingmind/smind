@@ -121,6 +121,7 @@ var methodAccessTable = map[string]methodAccess{
 
 	// Config & daemon
 	"config.get":           accessReadOnly,
+	"tools.list":           accessReadOnly,
 	"config.set":           accessAdmin,
 	"config.reload":        accessAdmin,
 	"daemon.info":          accessReadOnly,

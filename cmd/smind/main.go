@@ -154,6 +154,8 @@ func run(args []string) int {
 		return cmdCache(args[1:])
 	case "mcp":
 		return cmdMcp(args[1:])
+	case "tools":
+		return cmdTools(args[1:])
 	case "plugin":
 		return cmdPlugin(args[1:])
 	case "automation":

@@ -29,6 +29,7 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/terminal"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"github.com/spacingmind/smind/internal/treechannel"
 	"github.com/spacingmind/smind/internal/workspace"
 )
@@ -2063,7 +2064,7 @@ func mergeStartWarnings(lists ...[]string) []string {
 // a running peer are free text. It returns the advisory warnings, or a refusal naming the
 // missing sections.
 func checkSendBrief(wm *workspace.Manager, reg *runs.Registry, profReg *profiles.Registry, agentSend bool, taskID int64, profileID *int64, chatID int64, prompt string) ([]string, error) {
-	if !agentSend || profReg == nil {
+	if !agentSend || profReg == nil || !reg.ToolOn(toolsets.SeatRules) {
 		return nil, nil
 	}
 	// An omitted chatId means the task's default chat: resolve it first, so the sticky

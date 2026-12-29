@@ -49,6 +49,7 @@ var RunScopedMethods = []string{
 	"session.identify",
 	"steward.digest.get", "steward.verdict.submit",
 	"task.archive", "task.create", "task.diff", "task.follow", "task.get", "task.list", "task.tree", "task.unfollow",
+	"tools.list", // which optional tool sets are on; read-only
 	"usage.summary",
 	"validation.contract.get", "validation.contract.submit", "validation.get", "validation.list", "validation.request", "validation.verdict.submit",
 	"workflow.agentStart", // only a workflow the Human opted in (agentStart: true), in the own task's workspace (#1294)

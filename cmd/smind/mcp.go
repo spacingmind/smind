@@ -168,7 +168,7 @@ func seatServerFor(client *wsclient.Client) (*mcp.Server, error) {
 	if aerr != nil {
 		return nil, aerr
 	}
-	srv := newMCPServer(client)
+	srv := newMCPServerFor(client, toolSwitchFrom(context.Background(), client))
 	applyToolAllowlist(srv, allow)
 	return srv, nil
 }
@@ -178,11 +178,15 @@ func seatServerFor(client *wsclient.Client) (*mcp.Server, error) {
 // deliberately absent entirely (resolved decision 1) -- the human approves
 // via `smind task approve` or the web UI, never the orchestrating agent.
 func newMCPServer(client *wsclient.Client) *mcp.Server {
+	return newMCPServerWith(client, mcpInstructions)
+}
+
+func newMCPServerWith(client *wsclient.Client, instructions string) *mcp.Server {
 	srv := mcp.NewServer(&mcp.Implementation{
 		Name:    "smind",
 		Title:   "sMind",
 		Version: version.Version,
-	}, &mcp.ServerOptions{Instructions: mcpInstructions})
+	}, &mcp.ServerOptions{Instructions: instructions})
 	registerMCPTools(srv, client)
 	return srv
 }
