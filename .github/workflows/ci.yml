@@ -89,6 +89,10 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # No Windows job runs here, so at least prove that it compiles.
+      - name: Build for Windows
+        run: GOOS=windows CGO_ENABLED=0 go build ./...
+
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && steps.restore.outputs.cache-hit != 'true'
         with:

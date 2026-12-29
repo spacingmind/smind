@@ -41,6 +41,7 @@ func newFixture(t *testing.T, mode string) *fixture {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	f := &fixture{t: t, st: st, root: filepath.Join(t.TempDir(), "projection"), cfg: config.DefaultLearning()}
+	f.cfg.Enabled = true // off by default
 	f.ws, err = st.CreateWorkspace(store.Workspace{Path: "/ws", Title: "ws", RoutingPolicy: "hard"})
 	if err != nil {
 		t.Fatal(err)

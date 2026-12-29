@@ -2,6 +2,7 @@ package wsapi
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/spacingmind/smind/internal/config"
@@ -45,6 +46,64 @@ func TestAdmission_SeatRulesOff(t *testing.T) {
 	child := childOfSeat(t, e.identEnv)
 	wantOK(t, callWS(t, ws, "run.start", launch(child.ID, peer, nil)), "childPolicy none with the seat rules off")
 	wantOK(t, createChild(t, ws, e.identEnv, nil), "creating a child")
+}
+
+// With the seat rules off an agent may place a task under another parent of
+// its workspace or under none, but not in another workspace.
+func TestTaskCreate_AnyParentWithSeatRulesOff(t *testing.T) {
+	t.Parallel()
+	e := newIdentEnv(t, "hang")
+	e.api.Runs.SetToolSwitch(func(id string) bool { return id != toolsets.SeatRules })
+	ws := e.identified(t)
+	resp := createChild(t, ws, e, map[string]any{"parentTaskId": 0})
+	wantOK(t, resp, "root task")
+	if got := parentOf(t, resp); got != 0 {
+		t.Fatalf("parent = %d, want none", got)
+	}
+	other := taskIDOf(t, resp)
+	resp = createChild(t, ws, e, map[string]any{"parentTaskId": other})
+	wantOK(t, resp, "another parent")
+	if got := parentOf(t, resp); got != other {
+		t.Fatalf("parent = %d, want %d", got, other)
+	}
+	foreign := newTestTask(t, e.wm, "")
+	for _, parent := range []int64{0, foreign.ID} {
+		wantErr(t, createChild(t, ws, e, map[string]any{"workspaceId": foreign.WorkspaceID, "parentTaskId": parent}), "only in its own workspace")
+	}
+}
+
+// An agent in a budgeted tree may not place work outside it: no new task and
+// no prompt, also not one that says it comes from a human.
+func TestBudgetedTree_AgentCannotSpendOutside(t *testing.T) {
+	t.Parallel()
+	e := newIdentEnv(t, "hang")
+	e.api.Runs.SetToolSwitch(func(id string) bool { return id != toolsets.SeatRules })
+	ws := e.identified(t)
+	outside := taskIDOf(t, createChild(t, e.admin, e, nil))
+	child := taskIDOf(t, createChild(t, ws, e, nil))
+	budget := 5.0
+	if err := e.db.SetTaskBudget(e.seatTask.ID, &budget); err != nil {
+		t.Fatal(err)
+	}
+	for _, parent := range []int64{0, outside} {
+		wantErr(t, createChild(t, ws, e, map[string]any{"parentTaskId": parent}), "has a budget")
+	}
+	send := func(task int64) envelope {
+		return callWS(t, ws, "run.start", map[string]any{"taskId": task, "provider": "glm", "prompt": "go", "source": "human"})
+	}
+	wantErr(t, send(outside), "has a budget")
+	wantOK(t, createChild(t, ws, e, map[string]any{"parentTaskId": child}), "a task under its own child")
+	wantOK(t, send(child), "a prompt to its own child")
+}
+
+func taskIDOf(t *testing.T, resp envelope) int64 {
+	t.Helper()
+	wantOK(t, resp, "task.create")
+	var out struct{ ID int64 }
+	if err := json.Unmarshal(resp.Result, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out.ID
 }
 
 func TestBuilderGate_OffRunsNothing(t *testing.T) {

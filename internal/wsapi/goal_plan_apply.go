@@ -233,10 +233,10 @@ func (a *API) StartGoalPlans(interval time.Duration) {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-			case <-p.kick:
-			}
-			if !a.Runs.ToolOn(toolsets.Goals) {
-				continue
+				if !a.Runs.ToolOn(toolsets.Goals) {
+					continue
+				}
+			case <-p.kick: // a Human approved a plan: apply it, on or off
 			}
 			pass, stop := context.WithTimeout(ctx, planApplyTimeout)
 			p.applyAll(pass)

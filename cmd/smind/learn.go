@@ -248,7 +248,7 @@ func learnStatus(args []string) int {
 	if st.Enabled {
 		fmt.Println("learning: enabled")
 	} else {
-		fmt.Println("learning: disabled (global kill switch)")
+		fmt.Println("learning: disabled (turn it on with: smind tools enable learning, then restart the daemon)")
 	}
 	if len(st.Workspaces) == 0 {
 		fmt.Println("no workspaces")

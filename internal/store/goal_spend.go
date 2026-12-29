@@ -100,7 +100,7 @@ func (s *Store) GoalForTask(taskID int64) (goalID int64, ok bool, err error) {
 			SELECT id, 0 FROM tasks WHERE id = ?
 			UNION ALL
 			SELECT t.parent_task_id, up.depth + 1 FROM tasks t JOIN up ON t.id = up.id
-			WHERE t.parent_task_id IS NOT NULL AND up.depth < 64
+			WHERE t.parent_task_id IS NOT NULL AND up.depth < 10000
 		)
 		SELECT l.goal_id FROM up JOIN goal_task_links l ON l.task_id = up.id ORDER BY up.depth LIMIT 1`, taskID).Scan(&goalID)
 	if errors.Is(err, sql.ErrNoRows) {

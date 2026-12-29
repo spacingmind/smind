@@ -69,6 +69,12 @@ func (c *Consumer) ResyncRequired(_ context.Context, cursor, floor int64) error 
 	return c.svc.st.MarkAllKnowledgeStale(reason)
 }
 
+// skip leaves a source out of the index while the knowledge set is off, and
+// marks an existing index so a rebuild is asked for.
+func (c *Consumer) skip(workspaceID int64) error {
+	return c.svc.st.MarkKnowledgeStale(workspaceID, "sources changed while knowledge search was off; rebuild recommended")
+}
+
 func (c *Consumer) handleMemoryChanged(ctx context.Context, ev events.Event) error {
 	var p struct {
 		ID          int64  `json:"id"`
@@ -106,6 +112,9 @@ func (c *Consumer) handleMemoryChanged(ctx context.Context, ev events.Event) err
 		}
 	}
 
+	if !c.svc.indexing() {
+		return c.skip(wsID)
+	}
 	c.svc.mu.RLock()
 	opts := c.svc.opts
 	emb := c.svc.embedder
@@ -147,6 +156,9 @@ func (c *Consumer) handleRunSettled(ctx context.Context, ev events.Event) error 
 		return c.svc.st.AdvanceKnowledgeJournalSeq(ev.WorkspaceID, ev.Seq)
 	}
 
+	if !c.svc.indexing() {
+		return c.skip(ev.WorkspaceID)
+	}
 	c.svc.mu.RLock()
 	opts := c.svc.opts
 	emb := c.svc.embedder

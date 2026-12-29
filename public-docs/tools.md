@@ -51,7 +51,8 @@ and permission mode, and does not limit what the agent may start.
 ## What is not an option
 
 Some protections always apply: only a person answers permission requests and
-changes settings, secrets are kept out of transcripts, and a task with
+changes settings, a budget you set on a task holds for all the work its agents
+start, secrets are kept out of transcripts, and a task with
 uncommitted work cannot be archived by an agent. An agent can list the tool
 sets, but only you can turn one on.
 
@@ -63,3 +64,8 @@ versions:
 ```sh
 smind tools enable validation builder-gate auto-enqueue handoffs goals workflows supervision memory knowledge tree-channel seat-rules learning
 ```
+
+Task trees have no depth or concurrency limit by default. The old defaults were
+`orchestration.maxDepth: 2` and `orchestration.maxConcurrentRunsPerTree: 4`; put
+them in `config.yaml` to keep them. If you had set `maxDepth: 0` to forbid child
+tasks, note that `0` now means no limit.

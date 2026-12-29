@@ -39,6 +39,7 @@ import (
 func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, reg *runs.Registry, treg *terminal.Registry, profReg *profiles.Registry, mcpReg *mcpservers.Registry, db *store.Store, gh *githubHolder, treeLim *treechannel.Limiter, treeNarrator *treechannel.Narrator, pf *preflightDeps) map[string]handlerFunc {
 	return map[string]handlerFunc{
 		"account.add":              handleAccountAdd(acctReg),
+		"model.suggest":            handleModelSuggest(pf),
 		"provider.list":            handleProviderList(runner, reg, nil, nil),
 		"provider.test":            handleProviderTest(acctReg, runner),
 		"account.list":             handleAccountList(acctReg),
@@ -586,18 +587,35 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			}
 		}
 		if rc != nil && rc.runScoped {
-			// ADR-0041 S2b: an identified agent creates children of its own
-			// task only (S3 adds the policy checks on top).
-			if p.ParentTaskID == nil {
-				own := rc.ident.taskID
-				p.ParentTaskID = &own
-			} else if *p.ParentTaskID != rc.ident.taskID {
-				return nil, fmt.Errorf("task.create: parentTaskId must be your own task #%d", rc.ident.taskID)
-			}
 			// A seat creating a task is an agent launch: refused once its
 			// tree reached the budget (ADR-0041 A5).
-			if err := reg.CheckTreeBudget(*p.ParentTaskID, store.ChatQueueSourceAgent); err != nil {
+			own := rc.ident.taskID
+			if err := reg.CheckTreeBudget(own, store.ChatQueueSourceAgent); err != nil {
 				return nil, err
+			}
+			// ADR-0041 S2b: a new task is a child of the caller's own task
+			// unless the call names another parent (0 = none).
+			if p.ParentTaskID == nil {
+				p.ParentTaskID = &own
+			} else if *p.ParentTaskID != own {
+				if reg.ToolOn(toolsets.SeatRules) {
+					return nil, fmt.Errorf("task.create: parentTaskId must be your own task #%d", own)
+				}
+				if t, err := db.GetTask(own); err != nil {
+					return nil, fmt.Errorf("task.create: %w", err)
+				} else if t.WorkspaceID != p.WorkspaceID {
+					return nil, fmt.Errorf("task.create: an agent may create tasks only in its own workspace #%d", t.WorkspaceID)
+				}
+				if escapes, err := reg.SpendEscapes(own, *p.ParentTaskID); err != nil {
+					return nil, err
+				} else if escapes {
+					return nil, fmt.Errorf("task.create: your task has a budget or a goal, so a new task must stay under it (parentTaskId %d)", own)
+				}
+				if *p.ParentTaskID == 0 {
+					p.ParentTaskID = nil
+				} else if err := reg.CheckTreeBudget(*p.ParentTaskID, store.ChatQueueSourceAgent); err != nil {
+					return nil, err
+				}
 			}
 		}
 		refModes := 0
@@ -1863,6 +1881,15 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 				return nil, fmt.Errorf("run.start: fromTaskId/fromChatId must be your own (task #%d, chat #%d)", id.taskID, id.chatID)
 			}
 			p.FromTaskID, p.FromChatID = id.taskID, id.chatID
+			// Whatever the source: a profile send rides as human. A send grant
+			// is a Human's own exception.
+			if p.TaskID > 0 && rc.sendGrantID == 0 {
+				if escapes, err := reg.SpendEscapes(id.taskID, p.TaskID); err != nil {
+					return nil, fmt.Errorf("run.start: %w", err)
+				} else if escapes {
+					return nil, fmt.Errorf("run.start: your task has a budget or a goal, and task #%d is outside it; ask the human to start that work", p.TaskID)
+				}
+			}
 			if p.Source == store.ChatQueueSourceOrchestrator {
 				p.Source = store.ChatQueueSourceAgent
 			}

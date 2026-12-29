@@ -253,12 +253,13 @@ states the same same-user limit for plugin processes.
 
 ## One tree at a time
 
-Two guards limit how much one tree can do at once. Both are in `config.yaml`:
+Two optional guards limit how much one tree can do at once. Both are off until
+you set them in `config.yaml`:
 
 | Key | Default | What it caps |
 |---|---|---|
-| `orchestration.maxConcurrentRunsPerTree` | `4` | Runs that may be running at the same moment across one tree (a root task and all its descendants). Must be at least 1. |
-| `orchestration.maxDepth` | `2` | How many ancestors a task may have. A root task is at depth 0, so the default allows a root, its children and its grandchildren. |
+| `orchestration.maxConcurrentRunsPerTree` | `0` | Runs that may be running at the same moment across one tree (a root task and all its descendants). `0` means no limit. |
+| `orchestration.maxDepth` | `0` | How many ancestors a task may have. A root task is at depth 0, so `2` allows a root, its children and its grandchildren. `0` means no limit. |
 
 ```yaml
 orchestration:

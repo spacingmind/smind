@@ -167,6 +167,7 @@ Usage:
   smind doctor [--json]                                   check provider session retention (read-only; never edits a CLI setting)
   smind debug memory [--json]                             the running daemon's memory: Go heap, RSS/footprint, run history cache (local only)
 
+  smind model suggest [--kind quick|default|deep] [--free] [--json]   rank models using cached quota
   smind provider update <id> [--models a,b] [--add-models a,b]   edit an instance in config.yaml: its model list, extra models, disallowed tools
       [--disallow T,U] [--inherit-claude-config=true|false]     (humans only; applied live; keys stay on the Providers settings)
 

@@ -6,14 +6,9 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 )
 
-// defaultMaxConcurrentRunsPerTree is the per-tree concurrency limit when
-// SetMaxConcurrentRunsPerTree has not been called (or was called with a
-// non-positive value), mirroring how maxDepth's unwired default behaves.
-const defaultMaxConcurrentRunsPerTree = 4
-
 // TreeBusyError is the per-tree concurrency guard's rejection: at most
-// maxConcurrentRunsPerTree runs may be StatusRunning in one task tree
-// (a root task plus all its descendants). Its message is model-readable,
+// maxConcurrentRunsPerTree runs (when set) may be StatusRunning in one task
+// tree (a root task plus all its descendants). Its message is model-readable,
 // telling an agent the two ways to free a slot.
 type TreeBusyError struct {
 	RootTaskID int64
@@ -25,43 +20,47 @@ func (e *TreeBusyError) Error() string {
 	return fmt.Sprintf("runs: start: task tree concurrency limit reached (%d of %d runs already running in task tree #%d): wait for one to finish (task_wait) or stop one (task_stop), then try again", e.Running, e.Limit, e.RootTaskID)
 }
 
-// SetMaxConcurrentRunsPerTree sets the per-tree running-run cap. n <= 0
-// restores the default. Guarded by reg.mu.
+// SetMaxConcurrentRunsPerTree sets the per-tree running-run cap; n <= 0
+// means no limit (the default). Guarded by reg.mu.
 func (reg *Registry) SetMaxConcurrentRunsPerTree(n int) {
 	reg.mu.Lock()
-	reg.maxConcurrentRunsPerTree = n
+	reg.maxConcurrentRunsPerTree = max(n, 0)
 	reg.mu.Unlock()
 }
 
-// MaxConcurrentRunsPerTree reports the effective per-tree running-run cap.
+// MaxConcurrentRunsPerTree reports the per-tree running-run cap (0 = no limit).
 func (reg *Registry) MaxConcurrentRunsPerTree() int {
 	reg.mu.Lock()
 	defer reg.mu.Unlock()
-	if reg.maxConcurrentRunsPerTree > 0 {
-		return reg.maxConcurrentRunsPerTree
-	}
-	return defaultMaxConcurrentRunsPerTree
+	return reg.maxConcurrentRunsPerTree
 }
 
-// maxConcurrentRunsPerTreeLocked returns the effective limit; callers must
-// hold reg.mu.
-func (reg *Registry) maxConcurrentRunsPerTreeLocked() int {
-	if reg.maxConcurrentRunsPerTree > 0 {
-		return reg.maxConcurrentRunsPerTree
+// treeFullLocked returns the tree guard's rejection when rootTaskID's tree
+// has no free slot, else nil; callers must hold reg.mu.
+func (reg *Registry) treeFullLocked(rootTaskID int64) *TreeBusyError {
+	limit := reg.maxConcurrentRunsPerTree
+	if limit <= 0 {
+		return nil
 	}
-	return defaultMaxConcurrentRunsPerTree
+	if running := reg.runningInTreeLocked(rootTaskID); running >= limit {
+		return &TreeBusyError{RootTaskID: rootTaskID, Limit: limit, Running: running}
+	}
+	return nil
 }
 
 // treeRootWalkHopLimit bounds parent_task_id traversal in treeRootOf, so
 // corrupt data (a cycle or an unreasonably deep chain) can never loop or
 // spiral.
-const treeRootWalkHopLimit = 32
+//
+// Task depth has no limit by default, and a walk that stops early would miss
+// the root's budget, so this is far above any real tree.
+const treeRootWalkHopLimit = 10_000
 
 // treeRootOf resolves the root of taskID's tree by walking parent_task_id
 // links through the store. It must be called BEFORE reg.mu is taken
 // (parent links are immutable while a run exists, so resolving early is
 // safe; the store call must not happen under the registry lock). The walk
-// is bounded to 32 hops and cycle-safe: a corrupt cycle resolves to the
+// is bounded and cycle-safe: a corrupt cycle resolves to the
 // lowest task id seen on it (or the task itself when it has no parent),
 // never loops.
 func (reg *Registry) treeRootOf(taskID int64) (int64, error) {

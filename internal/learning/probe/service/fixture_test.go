@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/learning/approval"
 	"github.com/spacingmind/smind/internal/learning/gate"
 	"github.com/spacingmind/smind/internal/learning/projection"
@@ -141,8 +142,15 @@ func (f *fx) addProposal(kind, runID, evKind string, items []approval.Item) stor
 
 // svc builds a Service that passes every platform check by default: darwin,
 // a CLI path, perl found.
+// learningOn is the default config with learning turned on.
+func learningOn() config.LearningConfig {
+	c := config.DefaultLearning()
+	c.Enabled = true
+	return c
+}
+
 func (f *fx) svc(mut func(*Deps)) *Service {
-	d := Deps{Store: f.st, Home: f.home, GOOS: "darwin",
+	d := Deps{Store: f.st, Home: f.home, GOOS: "darwin", Config: learningOn,
 		RealCLI: func() (string, error) { return "/usr/bin/true", nil }}
 	if mut != nil {
 		mut(&d)

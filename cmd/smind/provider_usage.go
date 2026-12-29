@@ -461,8 +461,13 @@ func (a *cachedHeadroomAdapter) CachedQuota(provider, model string, now time.Tim
 	if bestReport == nil {
 		return snap
 	}
-	if bestReport.Status == quota.StatusUnavailable && bestReport.Problem != nil && bestReport.Problem.Kind == quota.ProblemNoQuota {
-		snap.NoPlanQuota = true
+	if bestReport.Status == quota.StatusUnavailable && bestReport.Problem != nil {
+		switch bestReport.Problem.Kind {
+		case quota.ProblemNoQuota:
+			snap.NoPlanQuota = true
+		case quota.ProblemExpired, quota.ProblemRejected:
+			snap.SignedOut = true
+		}
 		return snap
 	}
 	if bestReport.Status != quota.StatusAvailable {

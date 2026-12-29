@@ -12,6 +12,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/auth"
+	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/workspace"
@@ -43,6 +44,10 @@ func newTestProfileDaemon(t *testing.T) (home string, s *store.Store) {
 		t.Fatalf("wsapi.New() error = %v", err)
 	}
 	t.Cleanup(api.Close)
+	l := config.DefaultLearning()
+	api.SetLearning(wsapi.LearningDeps{Config: func() wsapi.LearningConfig {
+		return wsapi.LearningConfig{Enabled: true, ProbationRuns: l.ProbationRuns, DailyBudgetUSD: l.DailyBudgetUSD, DailyBudgetTokens: l.DailyBudgetTokens}
+	}})
 	srv := httptest.NewServer(api.Handler)
 	t.Cleanup(srv.Close)
 	u, err := url.Parse(srv.URL)

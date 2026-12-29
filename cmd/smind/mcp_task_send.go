@@ -199,14 +199,12 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 		explicitAutoAccept := in.AutoAccept
 
 		// A profile is the one trusted source of auto-approving settings:
-		// its provider/mode/autoAccept were chosen by a human. Explicit
-		// caller values alongside it are never trusted -- reject rather
-		// than merge.
+		// its provider/mode/autoAccept were chosen by a human. An explicit
+		// mode next to it replaces the profile's whole permission setting
+		// and is checked below like any other caller value.
 		namedProfile := in.ProfileID != nil && *in.ProfileID != 0
+		profilePerms := namedProfile && !explicitMode && !explicitAutoAccept
 		if namedProfile {
-			if explicitMode || explicitAutoAccept {
-				return nil, taskSendOutput{}, fmt.Errorf("task_send: permissionMode/autoAccept cannot be combined with profileId -- explicit caller values are never trusted (ADR-0019)")
-			}
 			var profile struct {
 				Provider       string `json:"Provider"`
 				PermissionMode string `json:"PermissionMode"`
@@ -222,10 +220,11 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 			} else if provider != profile.Provider {
 				return nil, taskSendOutput{}, fmt.Errorf("task_send: provider %q does not match profileId %d's provider %q", provider, *in.ProfileID, profile.Provider)
 			}
-			settings = taskrunner.PermissionSettings{Mode: profile.PermissionMode, AutoAccept: profile.AutoAccept}
+			if profilePerms {
+				settings = taskrunner.PermissionSettings{Mode: profile.PermissionMode, AutoAccept: profile.AutoAccept}
+			}
 			// A profile's model applies unless the call names its own
-			// (ADR-0025). Choosing a model is not a permission decision, so
-			// unlike permissionMode it may ride along with profileId.
+			// (ADR-0025). Choosing a model is not a permission decision.
 			if model == "" {
 				model = profile.Model
 			}
@@ -251,7 +250,7 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 
 		// The guard itself, only over caller-supplied settings -- a
 		// profile's auto-approving configuration was human-approved.
-		if !namedProfile {
+		if !profilePerms {
 			catalog, err := providerCatalogFor(ctx, client, provider)
 			if err != nil {
 				return nil, taskSendOutput{}, err
@@ -287,7 +286,7 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 		// task #T, chat #C] header is still not shown for profile sends.
 		// The sender ids do ride along (below) so the daemon can notify
 		// the parent chat when the child finishes (ADR-0041 B3).
-		if namedProfile {
+		if profilePerms {
 			source = "human"
 		}
 		// The brief (#1068, R8) is rendered into the prompt in the fixed

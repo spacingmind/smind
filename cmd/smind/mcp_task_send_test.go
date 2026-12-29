@@ -121,6 +121,11 @@ func TestMCPTools_TaskSendRejectsAutoApprovingMode(t *testing.T) {
 		"permissionMode": "bypass_permissions",
 	})
 
+	// So is autoAccept.
+	taskSendErr(t, env, map[string]any{
+		"taskId": taskID, "prompt": "hi", "profileId": bypassProfile, "autoAccept": true,
+	})
+
 	// profileId plus a contradicting provider is rejected: a
 	// human-approved bypass configuration for one provider must not be
 	// applied to another.
@@ -327,6 +332,33 @@ func TestProfile_ModelOverriddenByCall(t *testing.T) {
 	}
 	if models[overridden.RunID] != "fake-model-b" {
 		t.Fatalf("overridden run model = %q, want fake-model-b", models[overridden.RunID])
+	}
+}
+
+// An explicit mode next to a profile replaces its whole permission setting: a
+// safe mode starts the run without the profile's auto-approval.
+func TestMCPTools_TaskSendSafeModeOverridesProfile(t *testing.T) {
+	env := newMCPSession(t)
+	client := dialTestClient(t, env.srvURL)
+	taskID := newTestRepoTask(t, client)
+	profile := createTestProfile(t, env, "glm", "bypass_permissions", true)
+
+	var sent taskSendOutput
+	if isErr := callMCPTool(t, env.cs, "task_send", map[string]any{
+		"taskId": taskID, "prompt": "hi", "profileId": profile, "permissionMode": "default",
+	}, &sent); isErr {
+		t.Fatal("task_send with a safe mode next to a profile was rejected")
+	}
+	var runs []struct {
+		ID             string
+		PermissionMode string
+		AutoAccept     bool
+	}
+	if err := client.Call(context.Background(), "run.list", map[string]any{}, &runs); err != nil {
+		t.Fatalf("run.list: %v", err)
+	}
+	if len(runs) != 1 || runs[0].ID != sent.RunID || runs[0].PermissionMode != "default" || runs[0].AutoAccept {
+		t.Fatalf("runs = %+v, want run %s in mode default without autoAccept", runs, sent.RunID)
 	}
 }
 

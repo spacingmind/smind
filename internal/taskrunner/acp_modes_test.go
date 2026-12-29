@@ -216,3 +216,17 @@ func TestProbeACPModes_MissingBinaryFailsWithoutSpawn(t *testing.T) {
 		t.Fatalf("probeACPModes error = %v, want exec.ErrNotFound", err)
 	}
 }
+
+func TestCachedProviderCatalogNeverProbes(t *testing.T) {
+	r := New(nil, WithACPModeProbe())
+	if len(r.CachedProviderCatalog()) == 0 {
+		t.Fatal("missing static providers")
+	}
+	r.modeMu.Lock()
+	defer r.modeMu.Unlock()
+	for id, entry := range r.acpModes {
+		if !entry.lastAttempt.IsZero() {
+			t.Errorf("started discovery for %s", id)
+		}
+	}
+}

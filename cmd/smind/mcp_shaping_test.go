@@ -96,11 +96,12 @@ func TestMCPCatalog_InstructionsCarryHostOnce(t *testing.T) {
 	// fields per item) and its instructions line, about 1100 bytes, raised
 	// with #1577 (the Human approved the issue on 2026-12-16); the rest is
 	// margin.
-	// 63100 -> 64200: for read-only tools_list and its instructions line. This
+	// 63100 -> 64400: for read-only tools_list and model_suggest, their
+	// instructions, and task_new's run fields. This
 	// is the size with every optional tool set on; the default is far smaller
 	// (next check).
-	if total > 64200 {
-		t.Fatalf("tools/list+instructions = %d bytes, want <= 64200", total)
+	if total > 64400 {
+		t.Fatalf("tools/list+instructions = %d bytes, want <= 64400", total)
 	}
 	// What an agent gets by default: no optional tool set.
 	off := func(string) bool { return false }

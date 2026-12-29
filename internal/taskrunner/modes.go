@@ -327,6 +327,16 @@ func ModeAutoApproves(catalog ProviderInfo, s PermissionSettings) bool {
 // provider.list and for run-start validation. It never blocks on
 // discovery.
 func (r *Runner) ProviderCatalog() []ProviderInfo {
+	return r.providerCatalog(true)
+}
+
+// CachedProviderCatalog includes configured and already discovered models
+// without starting ACP or Codex discovery on a cache miss.
+func (r *Runner) CachedProviderCatalog() []ProviderInfo {
+	return r.providerCatalog(false)
+}
+
+func (r *Runner) providerCatalog(probe bool) []ProviderInfo {
 	infos := providerInfos(r.providerRegistry())
 	for i := range infos {
 		infos[i].DefaultModel = r.configuredDefaultModel(infos[i].ID)
@@ -343,7 +353,7 @@ func (r *Runner) ProviderCatalog() []ProviderInfo {
 		case providers.RunnerACP:
 			c, ok := r.acpCatalog(p.ID)
 			m, mok := r.acpModelCatalog(p.ID)
-			if !ok && !mok {
+			if probe && !ok && !mok {
 				r.maybeProbeACPModes(p.ID)
 			}
 			if ok {
@@ -358,7 +368,9 @@ func (r *Runner) ProviderCatalog() []ProviderInfo {
 		case providers.RunnerCodex:
 			m, ok := r.acpModelCatalog(p.ID)
 			if !ok {
-				r.maybeProbe(p.ID, r.probeCodexModels)
+				if probe {
+					r.maybeProbe(p.ID, r.probeCodexModels)
+				}
 				continue
 			}
 			if !pinned {

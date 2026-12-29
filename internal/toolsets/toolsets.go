@@ -10,6 +10,7 @@ package toolsets
 
 import (
 	"slices"
+	"sync"
 
 	"github.com/spacingmind/smind/internal/config"
 )
@@ -73,15 +74,27 @@ func Lookup(id string) (Set, bool) {
 	return sets[i], true
 }
 
+// lastRead keeps the last value read per set id.
+var lastRead sync.Map
+
 // On reports whether the set is on in config.yaml now. It reads the file, so a
-// change applies without a restart. An unknown id or an unreadable file is off.
+// change applies without a restart. While the file cannot be read (a typo in an
+// edit) the last value read counts, so a rule does not stop by accident. An
+// unknown id is off.
 func On(id string) bool {
 	s, ok := Lookup(id)
 	if !ok {
 		return false
 	}
 	ev, err := config.Effective(s.Key)
-	return err == nil && ev.Value == "true"
+	if err != nil {
+		last, _ := lastRead.Load(id)
+		on, _ := last.(bool)
+		return on
+	}
+	on := ev.Value == "true"
+	lastRead.Store(id, on)
+	return on
 }
 
 // ToolVisible reports whether an agent sees the MCP tool: a tool of no set

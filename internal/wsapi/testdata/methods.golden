@@ -153,6 +153,7 @@ memory.list
 memory.search
 memory.set
 memory.write
+model.suggest
 permission.grants.list
 permission.grants.revoke
 permission.revealHeredoc

@@ -42,6 +42,7 @@ var RunScopedMethods = []string{
 	"memory.search", "memory.write", // scoped agent memory (#1293): own task's workspace and scope only
 	"pr.watch", // an agent's own task's PR only (#1385); notification-only
 	"profile.check", "profile.get", "profile.list",
+	"model.suggest",
 	"provider.list",
 	"remote.hosts", "remote.read", "remote.select", "remote.write",
 	"run.health", "run.list", "run.listConfigOptions", "run.logs", "run.setConfigOption",

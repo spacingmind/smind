@@ -43,8 +43,8 @@ func TestOn_FollowsConfigFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("tools: [broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if On(Goals) {
-		t.Error("an unreadable config must count as off")
+	if !On(Goals) || On(Memory) {
+		t.Errorf("unreadable config: goals=%v memory=%v, want the last values read", On(Goals), On(Memory))
 	}
 }
 
