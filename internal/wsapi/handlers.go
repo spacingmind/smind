@@ -38,6 +38,7 @@ import (
 func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, reg *runs.Registry, treg *terminal.Registry, profReg *profiles.Registry, mcpReg *mcpservers.Registry, db *store.Store, gh *githubHolder, treeLim *treechannel.Limiter, treeNarrator *treechannel.Narrator, pf *preflightDeps) map[string]handlerFunc {
 	return map[string]handlerFunc{
 		"account.add":              handleAccountAdd(acctReg),
+		"model.suggest":            handleModelSuggest(pf),
 		"provider.list":            handleProviderList(runner, reg, nil, nil),
 		"provider.test":            handleProviderTest(acctReg, runner),
 		"account.list":             handleAccountList(acctReg),

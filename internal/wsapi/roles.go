@@ -296,6 +296,7 @@ var methodAccessTable = map[string]methodAccess{
 	"profile.rolePack.apply": accessAdmin,
 
 	// Providers
+	"model.suggest":            accessReadOnly,
 	"provider.list":            accessReadOnly,
 	"provider.recipes":         accessReadOnly,
 	"provider.dirSuggestions":  accessReadOnly,
