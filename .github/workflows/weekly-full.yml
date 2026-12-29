@@ -49,6 +49,7 @@ jobs:
         run: |
           mkdir -p out
           set +e
+          python3 scripts/test-isolation-proof.py --self-test || { echo "- isolation proof self-test failed" > out/go-failures.md; exit 1; }
           python3 scripts/test-isolation-proof.py --go-arg=-json > out/go.json 2> out/go.err
           code=$?
           set -e
@@ -190,19 +191,23 @@ jobs:
       - name: Install Task
         run: sh -c "$(curl -fsSL https://taskfile.dev/install.sh)" -- -d -b /usr/local/bin
 
+      # ci.yml runs only build and affected tests, so lint, the ratchets and the
+      # version check live here (`task lint`: vet, gofmt, web typecheck,
+      # shellcheck, Go and web lint ratchets).
       - name: Shell and node script tests, lint, hosted-build guards
         run: |
           mkdir -p out
           set +e
           {
             task test:scripts &&
-            go vet ./... &&
-            (cd web && bun install --frozen-lockfile && bun run --filter '@smind/ui' build && cd packages/ui && node --test scripts/*.test.mjs && node scripts/check-hosted-build.mjs --production ../../../internal/server/dist)
+            task lint &&
+            task check:versions &&
+            (cd web && bun run --filter '@smind/ui' build && cd packages/ui && node --test scripts/*.test.mjs && node scripts/check-hosted-build.mjs --production ../../../internal/server/dist)
           } 2>&1 | tee out/scripts.log
           code=${PIPESTATUS[0]}
           set -e
           if [ "$code" -ne 0 ]; then
-            { echo "Script tests / vet / hosted guards failed (exit $code), log tail:"; echo; echo '```'; tail -n 40 out/scripts.log; echo '```'; } > out/scripts-failures.md
+            { echo "Script tests / lint / versions / hosted guards failed (exit $code), log tail:"; echo; echo '```'; tail -n 40 out/scripts.log; echo '```'; } > out/scripts-failures.md
             exit "$code"
           fi
 
@@ -214,7 +219,7 @@ jobs:
           path: out/*.md
           if-no-files-found: ignore
 
-  # The full Playwright matrix (e2e.yml runs it for schedule and dispatch events).
+  # The full Playwright matrix (e2e.yml).
   e2e:
     uses: ./.github/workflows/e2e.yml
     permissions:

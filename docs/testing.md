@@ -101,7 +101,7 @@ task test:all # web tests + test:go + desktop/docs/install/script checks
 |---|---|---|---|
 | unit | Pure logic: no subprocess, listener, real WebSocket server, browser, git worktree, wall-clock wait or on-disk daemon. The default. | nothing | always; `go test -short` and `vitest --project unit` run only this tier |
 | integration | Starts a process (a fake ACP agent, git), a real wsapi or relay server, SQLite on disk, or a browser. | Go: `testutil.Integration(t)` first thing (skips under `-short`; no build tags). Web: name the file `*.int.test.ts[x]` (the `integration` vitest project of `@smind/ui`). | CI and verify.sh run both tiers by default |
-| e2e | The Playwright suite (`web/e2e`, `e2e.yml`). | its own directory | `e2e.yml` (path-filtered on PRs) and the weekly full run |
+| e2e | The Playwright suite (`web/e2e`, `e2e.yml`). | its own directory | the weekly full run, or `e2e.yml` by hand |
 
 Drift guards (they fail with the helper to use):
 
@@ -155,7 +155,8 @@ The validation contract is [testing-follow.contract.md](testing-follow.contract.
 
 `.github/workflows/weekly-full.yml` runs every tier in full on `develop` at 03:00 Sunday
 Asia/Ho_Chi_Minh (cron `0 20 * * 6` UTC, pinned by `scripts/weekly-full-schedule_test.sh`),
-and on `workflow_dispatch`: all Go packages, all vitest projects, the script tests, vet,
+and on `workflow_dispatch`: all Go packages, all vitest projects, the script tests, `task lint`
+(vet, gofmt, web typecheck, shellcheck, the Go and web lint ratchets), `task check:versions`,
 the hosted-build guards and the full Playwright matrix (via `e2e.yml`), plus a `go-race` job
 that runs the race detector (`go test -race`) over `internal/events`, `internal/runs`,
 `internal/store`, `internal/wsapi` and `internal/terminal` (not a PR gate; its failures and
@@ -175,7 +176,7 @@ unchecked `Close`/`Flush`/`Remove`/`fmt.Fprint*` and errcheck in tests excluded.
 findings with `.golangci-baseline.txt` (file, linter and message, counted; no line numbers, so an edit above a finding
 does not churn it). A finding beyond the baseline fails, and so does a baselined finding that is gone but still
 listed: after fixing findings, `task lint:go:baseline` rewrites the file, so it only shrinks. `task lint` runs it,
-and CI runs it as a required step in the `misc` job (`.github/workflows/ci.yml`). Package import seams stay in
+and the weekly full run runs it; it is not a PR gate. Package import seams stay in
 `internal/hygiene`'s AST test (#1411), so no `depguard` rules are configured.
 
 ### Web lint ratchet (issue #1417)
@@ -185,41 +186,43 @@ React hooks rules `rules-of-hooks` and `exhaustive-deps`, as errors, on `src`. T
 landed are ESLint bulk suppressions in `web/packages/ui/eslint-suppressions.json` (per file and rule, counted): a new
 finding fails, and so does a suppression whose finding is gone, until `bun run lint:prune` removes it, so the file
 only shrinks. `no-floating-promises` needs type information and waits for a baseline made with the workspace's
-dependencies installed. CI runs it as a required step in the `web-check` job (`.github/workflows/ci.yml`).
+dependencies installed. The weekly full run runs it; it is not a PR gate.
 
-`.github/workflows/ci.yml` fans out into parallel jobs, and the job named `ci` is
-the single aggregate status the develop ruleset requires (never rename it):
+### What runs in CI
 
-- `web-check`: web typecheck, the web lint ratchet (`#1417`), the web build and the hosted-build guards.
-- `web-test (1..4)`: the vitest suites; `@smind/ui` is sharded 4 ways (`vitest --shard`), the two small packages run on shard 1. `web` aggregates both web jobs.
+CI is kept to a fast, affected-only check. The full suites run weekly or by hand.
+
+`.github/workflows/ci.yml`: the job named `ci` is the single aggregate status the
+develop ruleset requires (never rename it).
+
+- Pull request: `build` (`go build ./...`, `go vet ./...`), the affected Go packages
+  (`go`), the web typecheck (`web-check`) and `vitest --changed` (`web-test (1..4)`).
+- Merge queue (`merge_group`) and pushes to `develop`/`master`: `build` only. The
+  release gate reads the `ci` job of the push run.
 - `go` runs three test buckets apiece for `internal/runs`, `internal/wsapi` and
-  `cmd/smind`. `rest` runs all other packages, including subpackages. Each shard
-  uses `scripts/test-isolation-proof.py` with `-p=4`. `TestGoShardCoverage` checks
-  that the workflow patterns select each top-level test exactly once.
-  Only pushes to develop save per-shard Go caches. Scheduled weekly tests of
-  develop also save a shared fallback under the default branch (master), which
-  queue refs can restore.
-- `misc`: `go vet`, gofmt, shellcheck, the Go lint ratchet (`#1416`), the script and desktop/docs node tests, version sync
-  and the plugin examples.
-- `ci` requires successful selection. It accepts success or a skip for `web`,
-  `go` and `misc`, and fails on cancellation or failure.
+  `cmd/smind`; `rest` runs all other packages, including subpackages, each with `-p=4`.
+  `TestGoShardCoverage` checks that the patterns select each top-level test exactly once.
+  Only pushes to develop save the Go cache (from `build`).
+- Only PR updates cancel earlier CI runs.
 
-Pushes run the full Go suite and skip web tests, web checks, misc and Windows.
-The separate Windows terminal job runs only on PRs that select Go. Only PR
-updates cancel earlier CI runs. Desktop checks skip same-repository
-`release-please--*` PRs. The misc version check covers both Cargo.lock files.
+Every other check is off by default. `desktop-check`, `docker-check`, `hosted-build`,
+`install-scripts`, `macos-native`, `service-unix`, `service-windows`, `e2e`,
+`e2e-weekly-report`, `windows-full-suite` and `pr-title-lint` run only by hand
+(`workflow_dispatch`; `pr-title-lint` checks a pull request title, so it has nothing to
+check there). `desktop-macos` and `desktop-windows` run by hand and from a release;
+`docs-deploy` runs on pushes to develop, from a release and by hand.
 
 `.github/workflows/mobile-check.yml` (check `typecheck, unit, integration`) is the other
-required check. Both workflows also run on `merge_group`, so the GitHub merge queue can
-validate a queued PR; under `merge_group` mobile-check diffs
-`merge_group.base_sha...head_sha`, and runs everything if the diff cannot be computed.
-`select` runs `go run ./scripts/ciselect`: it diffs the PR against its base (the queue's
-`base_sha` under `merge_group`), maps changed files to Go packages plus every package that
+required check. It runs its suites on pull requests that touch the mobile app, the relay
+client packages, `internal/relay/`, `internal/push/` or the theme token table. Under
+`merge_group` it reports success at once.
+`select` runs `go run ./scripts/ciselect`: it diffs the PR against its base (pull requests
+only), maps changed files to Go packages plus every package that
 imports them (transitively; test importers one hop), and decides whether `web` (`vitest
---changed`), `go` and `misc` run. Docs-only changes run nothing. Shared inputs (`go.mod`,
+--changed`) and `go` run. Docs-only changes run nothing. Shared inputs (`go.mod`,
 `go.sum`, `Taskfile.yml`, workflows, `internal/testutil/`, web package manifests and test
 setup) expand the relevant suite. Unknown paths or a missing base select everything.
-Release metadata, CHANGELOG.md and desktop version files select misc. Public docs
+Public docs
 select their Go test readers and the repo guards. Plugin examples follow the
 import graph from the package embedding the built-in packs. Any
 Go change also runs the packages whose tests read the whole tree (`repoWideGuardPackages`
@@ -229,20 +232,13 @@ from the module root lives in a package missing from that list (#1519). The
 job summary lists what ran. `scripts/verify.sh` uses the same selection (`VERIFY_BASE`,
 `VERIFY_FULL=1`).
 
-Each Go shard also sets up explicit temporary isolation proof roots before
-its `Test` step: a temporary `SMIND_HOME` (with `worktrees.root` pointing at a
-separate temporary configured root containing a sentinel file) is exported through
-`GITHUB_ENV`, while `HOME` stays the runner's. This makes the configured
-original root explicit in the job log and keeps the protected-root comparison to
-a quiet, dedicated runner where the default `~/.smind/worktrees`, the temporary
-home's worktrees root, and the configured root are stable. A final
-`if: always()` step removes only that setup-owned directory (guarded to be
-non-empty and under `RUNNER_TEMP`); it never deletes external roots.
+The isolation proof (`scripts/test-isolation-proof.py`) runs in `task test` and the
+weekly full run, not on pull requests.
 
 Local runs on a busy developer machine can still fail the full-root comparison
 when other agents legitimately create or edit worktrees in the same roots during
 the run. That is expected and meaningful: it is not a leak and must not be
-suppressed or excluded. Rerun on a quiet machine or a dedicated CI runner.
+suppressed or excluded. Rerun on a quiet machine or through the weekly full run.
 
 ## Import boundaries
 

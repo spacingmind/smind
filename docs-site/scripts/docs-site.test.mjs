@@ -161,11 +161,11 @@ test('workflow shape: Cloudflare Worker deploy, no GitHub Pages', () => {
   assert.match(wf, /public-docs\/\*\*/)
   assert.match(wf, /\.release-please-manifest\.json/)
   // A release deploys through release-please.yml (workflow_call): a `release: published` trigger would never fire for a release it
-  // publishes with the default GITHUB_TOKEN. A push to develop and a pull request only build and check.
+  // publishes with the default GITHUB_TOKEN. A push to develop only builds and checks.
   assert.doesNotMatch(wf, /\n {2}release:/)
   assert.match(wf, /workflow_call:\n\s+inputs:\n\s+ref:[^]*?required: true/)
   assert.match(wf, /workflow_dispatch:\n\s+inputs:\n\s+ref:/)
-  assert.match(wf, /pull_request:\n\s+paths:/)
+  assert.doesNotMatch(wf, /\n {2}pull_request:/)
   assert.match(wf, /push:\n\s+branches: \[develop\]/)
   // only a run that was given a ref (workflow_call, workflow_dispatch) deploys
   assert.match(wf, /id: mode[^]*?if \[ -n "\$REF_INPUT" \]/)

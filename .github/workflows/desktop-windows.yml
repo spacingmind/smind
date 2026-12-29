@@ -16,7 +16,7 @@ name: desktop-windows
 # .conf.json externalBin; ADR-0030 amendment, (removed 2026-12-09, see git history)
 # windows-bundled-daemon.md). When called from release-please.yml it reuses
 # that run's `smind_<version>_windows_amd64` artifact (`daemon-version`
-# input); on a push/PR/manual run there is no such artifact, so it builds the
+# input); on a manual run there is no such artifact, so it builds the
 # daemon itself with `task desktop:win:daemon`, as desktop-macos.yml does.
 #
 # The installer-e2e job (non-release runs only) installs the last release's
@@ -24,17 +24,8 @@ name: desktop-windows
 # uninstalls, asserting the daemon replacement and data survival on a real
 # windows-latest machine (desktop/scripts/installer-e2e.ps1; plan AC12).
 #
-# Full installer builds run after a merge to develop, not on every PR branch
-# push; PRs get the cheaper Rust gate in desktop-check.yml.
+# Besides a release, these builds run only by hand (workflow_dispatch).
 on:
-  push:
-    branches: [develop]
-    paths:
-      - "desktop/**"
-      - "web/packages/ui/**"
-      # desktop/daemon-client compiles this proto (build.rs)
-      - "internal/relay/relaypb/**"
-      - ".github/workflows/desktop-windows.yml"
   workflow_dispatch:
     inputs:
       old-version:
