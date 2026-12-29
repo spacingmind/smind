@@ -138,6 +138,8 @@ the pack teaches the seats the rules.
 Applying a preset fills knobs that already exist; it never touches floors or
 Human-only scopes:
 
+- (a preset does not turn tool sets on: Managed also needs
+  `smind tools enable validation handoffs auto-enqueue supervision seat-rules`)
 - the mode and the workspace's merge rule (`human` for Solo and Team, `rule` for
   Managed);
 - Managed also sets the Supervisor profile's child allowlist to your lead, peer

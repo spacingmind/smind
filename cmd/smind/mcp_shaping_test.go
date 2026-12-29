@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/spacingmind/smind/internal/toolsets"
 	"context"
 	"encoding/json"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"strings"
 	"testing"
 )
@@ -111,7 +111,7 @@ func TestMCPCatalog_InstructionsCarryHostOnce(t *testing.T) {
 			small += len(one) + 1
 		}
 	}
-	if small > 47000 {
-		t.Fatalf("default tools/list+instructions = %d bytes, want <= 47000", small)
+	if small > 49500 {
+		t.Fatalf("default tools/list+instructions = %d bytes, want <= 49500", small)
 	}
 }

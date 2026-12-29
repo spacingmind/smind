@@ -1,5 +1,9 @@
 # Orchestration
 
+> Much of this page is optional and off by default: goals, workflows, validation,
+> the builder gate, handoffs, memory, the tree channel, supervision and the seat
+> rules. `smind tools` shows what is on; see [tools.md](tools.md).
+
 How smind runs agents that launch other agents. The contract for people and
 agents working on this repo is [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md);
 this page describes what the daemon does. Related:

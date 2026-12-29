@@ -323,6 +323,26 @@ See [Plugins](plugins.md).
 | `steward.maxReviewsPerHour` | `6` | Reviews across all tasks per hour, at most 24. |
 | `steward.maxReviewsPerTask` | `5` | Reviews per task. |
 
+### tools
+
+The optional tool sets. Each is off until you turn it on, here, with
+`smind tools enable <id>` or in Settings > Tools. A change applies without a
+restart. See [Optional tools](tools.md).
+
+| Key | Default | Set |
+| --- | --- | --- |
+| `tools.validation` | `false` | `validation` |
+| `tools.builderGate` | `false` | `builder-gate` |
+| `tools.autoEnqueue` | `false` | `auto-enqueue` |
+| `tools.handoffs` | `false` | `handoffs` |
+| `tools.goals` | `false` | `goals` |
+| `tools.workflows` | `false` | `workflows` |
+| `tools.supervision` | `false` | `supervision` |
+| `tools.memory` | `false` | `memory` |
+| `tools.knowledge` | `false` | `knowledge` |
+| `tools.treeChannel` | `false` | `tree-channel` |
+| `tools.seatRules` | `false` | `seat-rules` |
+
 ### learning
 
 Learning is off by default. Set `learning.enabled: true` (or run `smind tools enable learning`) to start collection and
@@ -331,7 +351,7 @@ them only if you know you need to.
 
 | Key | Default |
 | --- | --- |
-| `learning.enabled` | `true` |
+| `learning.enabled` | `false` |
 | `learning.cadenceToolCalls` | `50` |
 | `learning.tailFlushPending` | `10` |
 | `learning.tailIdleMinutes` | `30` |
