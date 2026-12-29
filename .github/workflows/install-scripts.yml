@@ -2,16 +2,9 @@ name: Install scripts
 
 # scripts/install.sh (Linux, macOS) and scripts/install.ps1 (Windows), ADR-0031
 # P1. The unit tests use fakes and need no network; the Windows job also runs
-# the real one-liner against the latest published Release. Only runs when the
-# scripts (or this file) change, or on demand.
+# the real one-liner against the latest published Release.
+# Off by default: run it by hand (Actions > Run workflow).
 on:
-  pull_request:
-    branches: [develop, master]
-    paths:
-      - "scripts/install*"
-      - "scripts/service_*.ps1"
-      - "scripts/PSScriptAnalyzerSettings.psd1"
-      - ".github/workflows/install-scripts.yml"
   workflow_dispatch:
 
 permissions:

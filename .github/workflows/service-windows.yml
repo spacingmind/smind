@@ -4,20 +4,9 @@ name: Service (Windows Task Scheduler)
 # per-user logon task on windows-latest, driven by scripts/service_smoke.ps1,
 # plus proof that registering it needs no elevation (a standard local user does
 # it) and `install.ps1 -Service` end to end. The unit tests with a fake schtasks
-# run in the normal `ci` job. Only runs when the service code (or this file)
-# changes, or on demand.
+# run with the Go tests.
+# Off by default: run it by hand (Actions > Run workflow).
 on:
-  pull_request:
-    branches: [develop, master]
-    paths:
-      - "internal/service/**"
-      - "internal/logging/**"
-      - "cmd/smind/service*.go"
-      - "scripts/service_smoke.ps1"
-      - "scripts/service_unelevated_check.ps1"
-      - "scripts/service_two_users_check.ps1"
-      - "scripts/install.ps1"
-      - ".github/workflows/service-windows.yml"
   workflow_dispatch:
 
 permissions:

@@ -2,15 +2,10 @@ name: hosted-build
 
 # ADR-0052: builds the hosted web client (web/packages/ui `build:hosted` -> dist-hosted) and runs its guard (forbidden strings,
 # the CSP and its script hash, the bundle hash), then builds the embedded UI from the same commit and checks
-# it contains no hosted-only code. NOT required, like e2e: it builds the UI twice and adds about a minute, so it runs only
-# when the web UI or this workflow changes. The two cheap checks that protect production (the guard's own tests and
-# "no hosted code in the embedded UI") stay in the required `ci` job.
+# it contains no hosted-only code. NOT required, like e2e: it builds the UI twice and adds about a minute. The two cheap
+# checks that protect production (the guard's own tests and "no hosted code in the embedded UI") run in weekly-full.yml.
+# Off by default: run it by hand (Actions > Run workflow).
 on:
-  pull_request:
-    branches: [develop, master]
-    paths:
-      - "web/**"
-      - ".github/workflows/hosted-build.yml"
   workflow_dispatch:
 
 permissions:

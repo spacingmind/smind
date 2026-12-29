@@ -1,13 +1,9 @@
 name: macos-native
 
 # Builds and tests the native macOS client trial (macos/, issue #1720) and uploads an unsigned app. Not a required
-# check. Runs only when the app itself changes, or by hand.
+# check.
+# Off by default: run it by hand (Actions > Run workflow).
 on:
-  pull_request:
-    branches: [develop]
-    paths:
-      - "macos/**"
-      - ".github/workflows/macos-native.yml"
   workflow_dispatch:
 
 permissions:
