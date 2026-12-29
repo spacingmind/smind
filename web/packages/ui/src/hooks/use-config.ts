@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { ConfigGetResult, ConfigKeyView, WritableConfigKey } from "@/lib/config-keys";
+import type { ConfigGetResult, ConfigKeyView } from "@/lib/config-keys";
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -24,7 +24,7 @@ export function useConfigGet() {
 }
 
 /** One key's row out of the shared `config.get` query. */
-export function useConfigKey(key: WritableConfigKey): {
+export function useConfigKey(key: string): {
   view: ConfigKeyView | undefined;
   isPending: boolean;
   error: Error | null;
@@ -38,7 +38,7 @@ export function useConfigKey(key: WritableConfigKey): {
 }
 
 /** True once the daemon has said this connection may change the key (never true while loading, over relay, or env-locked). */
-export function useConfigWritable(key: WritableConfigKey): boolean {
+export function useConfigWritable(key: string): boolean {
   return useConfigKey(key).view?.writable === true;
 }
 
@@ -49,13 +49,14 @@ export function useConfigSet() {
   const invalidate = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.configGet() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.toolsList() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.automationList() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.pluginList() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.learningStatus() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.fleetHosts() }),
     ]);
   return useMutation({
-    mutationFn: async ({ key, value }: { key: WritableConfigKey; value: boolean }) => {
+    mutationFn: async ({ key, value }: { key: string; value: boolean }) => {
       if (!client) throw new Error("no daemon connection");
       return client.call<{ key: string; value: string; restart: boolean }>("config.set", { key, value: value ? "true" : "false" });
     },

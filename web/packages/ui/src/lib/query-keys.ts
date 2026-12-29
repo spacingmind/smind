@@ -206,6 +206,8 @@ export const queryKeys = {
   /** The `useRunProviderTest` mutation for that provider: its pending entries are the row's "Testing…". */
   /** The global config keys (`config.get`, ADR-0062): one answer for every switch row. */
   configGet: () => ["config.get"] as const,
+  /** Optional tool sets (`tools.list`): titles, summaries, keys and the agent tools each set adds. */
+  toolsList: () => ["tools.list"] as const,
   /** One workspace's agent-browser settings view (`browser.settings.get`, human-only and local-only). */
   browserSettings: (workspaceId: number) => ["browser.settings.get", { workspaceId }] as const,
   // Self-learning skills (ADR-0026): the RPC name plus the params that change its answer. The
