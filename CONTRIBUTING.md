@@ -57,8 +57,10 @@ loopback (`TestServeDirectConnectionEndToEnd`, "from the LAN address") runs only
 on CI or with `SMIND_TEST_LAN=1`; the guard behaviour it exercises is also
 covered in-process in `internal/server/direct_test.go`.
 
-Run `task build && task test && task lint` — the same sequence CI runs —
-before opening a PR.
+Before opening a PR, run the tests of what you changed: `go test ./internal/<pkg>`,
+or `SMIND_TEST_BASE=origin/develop scripts/test-affected.sh`. The full
+`task build && task test && task lint` sequence is run by hand from time to
+time, not for every PR.
 
 ## Branching model
 
@@ -112,18 +114,16 @@ Before 1.0 the bump is (`release-please-config.json`):
 
 ## Specs for nontrivial changes
 
-This repo practices spec-driven development (see `AGENTS.md`, rule (c)).
-For any change that spans more than a quick, obviously-bounded edit, write
-a spec first: open a Feature issue with concrete acceptance criteria
-and named test scenarios before starting implementation, keep progress in
-issue comments, and update the living docs under `docs/` in the same PR.
-Design or architecture choices start as a Discussion in Proposals.
-Small, self-contained fixes don't need one — use your judgment, and see
-`AGENTS.md` for the full rule.
+A spec is optional (see `AGENTS.md`, rule (c)). Use one when work spans
+several people or sessions and the reader needs it: a Feature issue or a
+written spec with concrete acceptance criteria. Update the living docs under
+`docs/` in the same PR when behaviour changes. Small, self-contained fixes
+don't need one — use your judgment.
 
 If a change materially affects the data model, routing behavior, the
-`/ws` wire protocol, or public API shape, please open an issue or discuss
-before investing in a large PR — see `AGENTS.md` rule (d).
+`/ws` wire protocol, or public API shape, pick the simplest option that can
+be undone, say so in the PR, and ask the Human first only for a choice that is
+hard to undo — see `AGENTS.md` rule (d).
 
 ## Opening a PR
 
