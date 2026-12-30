@@ -725,11 +725,19 @@ func attachFollowDispatcher(t *testing.T, st *store.Store, reg *Registry) *event
 	// Asynchronous like the daemon: a synchronous dispatch from inside a commit
 	// would re-enter deliverOne under deliverMu.
 	var mu sync.Mutex
+	stopped := false
+	// Waits for a dispatch under way: it would use the store after its Close and
+	// put files back into the folder that is being removed.
+	t.Cleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		stopped = true
+	})
 	st.SetEventWake(func() {
 		go func() {
 			mu.Lock()
 			defer mu.Unlock()
-			if reg.closing.Load() {
+			if stopped || reg.closing.Load() {
 				return
 			}
 			_, _ = d.DispatchOnce(context.Background())
