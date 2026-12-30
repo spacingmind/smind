@@ -47,6 +47,7 @@ final class LiveDaemon: @unchecked Sendable {
               command: \(Self.agentPath!)
               args: [elicit=form]
         \(hasFleet ? "fleet:\n  enabled: true" : "")
+        \(isSeeded ? "learning:\n  enabled: true" : "")
         """.write(to: home.appendingPathComponent("config.yaml"), atomically: true, encoding: .utf8)
         try git("init", "-q", "-b", "main")
         try git("config", "user.name", "t")
