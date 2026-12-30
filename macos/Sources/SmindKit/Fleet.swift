@@ -214,3 +214,8 @@ public struct Fleet {
         return try await client.call("fleet.host.audit", Of(hostId: host), as: Rows.self).rows ?? []
     }
 }
+
+private extension Double {
+    /// Cents, or more digits for less than one.
+    var dollars: String { String(format: self > 0 && self < 0.01 ? "$%.4f" : "$%.2f", max(0, self)) }
+}

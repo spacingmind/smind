@@ -143,8 +143,6 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"profile.rolePack.apply":   handleProfileRolePackApply(profReg),
 		"profile.delete":           handleProfileDelete(profReg),
 		"usage.summary":            handleUsageSummary(db),
-		"usage.learning":           handleUsageLearning(db),
-		"usage.probe":              handleUsageProbe(db),
 		"runs.efficiency":          handleRunsEfficiency(db),
 		"mcp.create":               handleMcpCreate(mcpReg),
 		"mcp.list":                 handleMcpList(mcpReg),
@@ -3104,7 +3102,7 @@ func handleRunSetConfigOption(reg *runs.Registry) handlerFunc {
 
 // providerListResult is the result of provider.list: every provider the
 // daemon supports, sourced from the provider registry (internal/providers,
-// the single source RunPrompt's dispatch, modes, health check and learning
+// the single source RunPrompt's dispatch, modes, health check and plugin skill
 // delivery all read).
 type providerListResult struct {
 	Providers []providerListEntry `json:"providers"`

@@ -181,7 +181,7 @@ func pragmaString(t *testing.T, s *Store, name string) string {
 
 // TestStore_ReadThenWriteTransactionsQueue pins _txlock=immediate: 16
 // goroutines each run a transaction that SELECTs and then INSERTs, the shape of
-// several learning-store transactions. As deferred transactions most of them
+// transactions that read before writing. As deferred transactions most of them
 // failed at once with SQLITE_BUSY (busy_timeout does not cover a read-to-write
 // upgrade that lost a race); as immediate ones they queue and all succeed.
 func TestStore_ReadThenWriteTransactionsQueue(t *testing.T) {

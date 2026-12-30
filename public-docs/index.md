@@ -32,7 +32,6 @@ agent is doing and what it costs.
 - [Mobile and relay pairing](mobile-and-relay.md): pair a phone, what end-to-end encryption protects, push notifications.
 - [Orchestration](orchestration.md): run a Lead that launches Peers, with budgets, alerts and permission rules.
 - [The validator seat and review rows](validator-and-review.md): a fresh-context check of a commit against a contract, and its verdicts in the inbox.
-- [The Steward review seat](steward-review.md): a read-only second opinion on a finished task, with objective gates, a verdict and limits.
 - [Inbox](inbox.md): one list of permissions, verdicts, reviews, failed runs and stalled work that need you, on the web and on a phone.
 - [Scripting and permissions](scripting-and-permissions.md): drive agents from scripts, permission modes, the MCP server.
 - [Permission policy](permission-policy.md): answer routine permission requests from a file, with a fixed floor of always-denied commands.
@@ -53,5 +52,5 @@ agent is doing and what it costs.
 The pages are listed in reading order: first orientation and install, then
 daily work, then mobile and orchestration, then reference pages you look things
 up in. Each page stands on its own and links to the pages it relies on. Commands
-are shown in copy-pasteable blocks; run `smind --help` for the usage text of
-the version you have installed.
+are shown in copy-pasteable blocks; run `smind help` for the everyday
+commands of the version you have installed, or `smind help --all` for all of them.

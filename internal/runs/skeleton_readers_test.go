@@ -234,7 +234,7 @@ func TestSkeletonReader_RetentionPrune(t *testing.T) {
 	}
 }
 
-// Store paging (fleet, steward, learning) consumes: ListRunEventsAfterSeq rows.
+// Store paging (fleet, steward) consumes: ListRunEventsAfterSeq rows.
 func TestSkeletonReader_StorePaging(t *testing.T) {
 	p := newSkelPair(t, skelStream(), false)
 	read := func(id string, limit int) (text string, tools []string) {

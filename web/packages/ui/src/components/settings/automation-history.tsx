@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useLastDefined } from "@/hooks/use-last-defined";
@@ -12,7 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusBadge, type StatusBadgeStatus } from "@/components/ui/status-badge";
 import { useAutomationActions, useAutomationAudit, useAutomationMemory } from "@/hooks/use-automations";
 import { useConfirmAction } from "@/hooks/use-confirm-action";
-import { useRunLookup } from "@/hooks/use-learning";
+import { runListQueryOptions } from "@/hooks/use-observed-model";
+import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { formatUtc } from "@/lib/automation-format";
 import type { AutomationAuditRow, AutomationView } from "@/lib/automation-types";
 import { formatRoute } from "@/lib/route";
@@ -33,9 +35,9 @@ const ALL_DECISIONS = "__all__";
 
 /** A task an automation started: opens it through the app's hash route (Settings covers the shell, so it closes first). */
 function TaskLink({ row, workspaceId, closeSettings }: { row: AutomationAuditRow; workspaceId: number; closeSettings?: () => void }) {
-  const lookup = useRunLookup();
+  const runs = useQuery(runListQueryOptions(useDaemonConnection().client)).data;
   if (row.taskId === null) return null;
-  const run = row.runId ? lookup(row.runId) : undefined;
+  const run = row.runId ? runs?.find((r) => String(r.ID) === row.runId) : undefined;
   const href = formatRoute({ workspaceId, taskId: row.taskId, tab: run ? { kind: "chat", chatId: run.ChatID } : { kind: "files" } });
   return (
     <a

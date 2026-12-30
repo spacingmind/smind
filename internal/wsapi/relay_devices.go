@@ -49,6 +49,15 @@ func (a *API) SetRelayDevices(admin RelayDeviceAdmin) {
 	a.hs["relay.device.window"] = localOnly("relay.device.window", handleRelayDeviceWindow(admin))
 }
 
+const (
+	codeConflict        = "conflict"
+	codeNotFound        = "not_found"
+	codeInvalid         = "invalid_params"
+	codeUnavailable     = "unavailable"
+	codeForbidden       = "forbidden"
+	codeForkUnavailable = "fork_unavailable"
+)
+
 // rpcCodeError is an error carrying a machine-readable wire code.
 type rpcCodeError struct {
 	code string

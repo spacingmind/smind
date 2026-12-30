@@ -65,10 +65,9 @@ public final class DaemonConnection {
         "provider.updated", "profile.created", "profile.updated", "profile.deleted", "config.updated", "plugin.updated",
         // Asking for this one also makes the daemon look at git from time to time.
         "task.git", "watch.pr", "account.usage", "workspace.clone.progress", "workspace.clone.done", "workspace.clone.failed",
-        "inbox.changed", "steward.updated", "validation.updated",
+        "inbox.changed", "validation.updated",
         "account.updated", "account.removed", "mcpServer.created", "mcpServer.updated", "mcpServer.deleted", "automation.updated", "automation.fired",
-        "automation.paused", "learnedSkill.changed", "learnedSkill.proposed", "learnedSkill.probe.started", "learnedSkill.probe.finished",
-        "learnedSkill.probe.failed", "learning.job", "fleet.hosts.changed", "forge.status", "plugin.event",
+        "automation.paused", "fleet.hosts.changed", "forge.status", "plugin.event",
     ]
     /// The oldest daemon this app works with does not have these yet.
     static let newTopics = ["memory.changed", "goal.alert"]

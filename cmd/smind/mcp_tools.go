@@ -43,7 +43,6 @@ func registerMCPTools(srv *mcp.Server, client *wsclient.Client) {
 	registerMCPMemoryTools(srv, client)
 	registerMCPKnowledgeTools(srv, client)
 	registerMCPGoalTools(srv, client)
-	registerMCPWorkflowTools(srv, client)
 	registerMCPToolsListTool(srv, client)
 }
 

@@ -535,7 +535,7 @@ rewrite a tool call.
   failureKind?, toolCalls}`: ids and states, never the prompt or the output, with
   secret shapes redacted. Delivery is best effort from a per-plugin queue (64
   events, the newest is dropped when it is full), so a slow plugin never delays
-  smind. System runs (learning, probes) are not reported.
+  smind. System runs are not reported.
 - **`run.beforeStart`** (needs the `hooks.beforeRun` capability). Just before an
   agent starts, smind sends `hook.run.beforeStart {runId, taskId, chatId,
   workspaceId, provider, model, permissionMode, origin}` and waits at most 10

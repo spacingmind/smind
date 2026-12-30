@@ -120,8 +120,7 @@ func TestDecodeStoredEvent_RoundTrip(t *testing.T) {
 
 // TestEncodeDecodeEvent_PermissionResolution_RoundTrips: how a permission was
 // decided (a person, Auto-accept, a timeout) is part of the event. Before it
-// was persisted, a finished run replayed from run_events (run.logs, the
-// learning window) lost it: the timeline showed no badge and a human refusal
+// was persisted, a finished run replayed from run_events (run.logs) lost it: the timeline showed no badge and a human refusal
 // was indistinguishable from an auto-resolution.
 func TestEncodeDecodeEvent_PermissionResolution_RoundTrips(t *testing.T) {
 	t.Parallel()

@@ -9,7 +9,6 @@ import (
 
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/profiles"
-	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/wsmode"
@@ -30,7 +29,7 @@ func stewardModeCompleter(profReg *profiles.Registry, runner *taskrunner.Runner,
 			return "", err
 		}
 		if strings.TrimSpace(prof.Model) == "" {
-			return "", fmt.Errorf("profile %q has no model configured", steward.SeatProfileName)
+			return "", fmt.Errorf("profile %q has no model configured", profiles.StewardProfileName)
 		}
 		base := filepath.Join(smindHome, "steward", "approve-cwd")
 		if err := os.MkdirAll(base, 0o700); err != nil {
@@ -79,9 +78,9 @@ func findStewardProfile(profReg *profiles.Registry) (store.AgentProfile, error) 
 		return store.AgentProfile{}, err
 	}
 	for _, p := range ps {
-		if p.Name == steward.SeatProfileName {
+		if p.Name == profiles.StewardProfileName {
 			return p, nil
 		}
 	}
-	return store.AgentProfile{}, fmt.Errorf("no %q profile: run `smind profile seed roles`", steward.SeatProfileName)
+	return store.AgentProfile{}, fmt.Errorf("no %q profile: run `smind profile seed roles`", profiles.StewardProfileName)
 }

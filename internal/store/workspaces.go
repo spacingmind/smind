@@ -44,9 +44,7 @@ func (s *Store) CreateWorkspaceWithVcs(path, title, routingPolicy, vcs string) (
 	if err := validateWorkspaceVcs(vcs); err != nil {
 		return Workspace{}, err
 	}
-	// LearningMode "off" is the stored default, so the returned row equals a re-read
-	// of it (the journal-fed bus rebuilds workspace.created from the table, E1).
-	w := Workspace{Path: path, Title: title, RoutingPolicy: routingPolicy, Vcs: vcs, LearningMode: LearningModeOff, Policy: DefaultWorkspacePolicy()}
+	w := Workspace{Path: path, Title: title, RoutingPolicy: routingPolicy, Vcs: vcs, Policy: DefaultWorkspacePolicy()}
 	now := time.Now().UTC()
 	w.CreatedAt, w.UpdatedAt = now, now
 
@@ -73,14 +71,14 @@ func (s *Store) CreateWorkspaceWithVcs(path, title, routingPolicy, vcs string) (
 	return w, nil
 }
 
-const workspaceColumns = `id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), learning_mode, COALESCE(default_base, ''), vcs,
+const workspaceColumns = `id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), COALESCE(default_base, ''), vcs,
 	COALESCE(data_class, 'private'), COALESCE(allow_profiles, ''), COALESCE(deny_profiles, ''), COALESCE(allow_providers, ''), COALESCE(deny_providers, ''), COALESCE(allow_models, ''), COALESCE(deny_models, ''), default_profile_id, COALESCE(default_model, ''), COALESCE(created_by_client, '')`
 
 func scanWorkspace(row rowScanner) (Workspace, error) {
 	var w Workspace
 	var allowProfiles, denyProfiles, allowProviders, denyProviders, allowModels, denyModels string
 	var defaultProfileID sql.NullInt64
-	if err := row.Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.LearningMode, &w.DefaultBase, &w.Vcs,
+	if err := row.Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.DefaultBase, &w.Vcs,
 		&w.Policy.DataClass, &allowProfiles, &denyProfiles, &allowProviders, &denyProviders, &allowModels, &denyModels, &defaultProfileID, &w.Policy.DefaultModel, &w.CreatedByClient); err != nil {
 		return Workspace{}, err
 	}
@@ -221,17 +219,35 @@ func (s *Store) DeleteWorkspace(id int64) error {
 			return fmt.Errorf("delete workspace %d: %w", id, err)
 		}
 	}
-	// Learning rows (skills, versions, ledger, proposals, jobs) reference
-	// workspaces(id): drop them before the workspace row itself (ADR-0026).
-	if err := s.ForgetWorkspaceLearning(id); err != nil {
-		return fmt.Errorf("delete workspace %d: %w", id, err)
-	}
 	if err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
 		if _, err := tx.Exec(`DELETE FROM workspace_auto_enqueue WHERE workspace_id = ?`, id); err != nil {
 			return nil, err
 		}
 		if _, err := tx.Exec(`DELETE FROM guardrail_settings WHERE scope = 'workspace' AND scope_id = ?`, id); err != nil {
 			return nil, err
+		}
+		// Older databases have non-cascading foreign keys to workspaces.
+		for _, child := range []struct{ table, filter string }{
+			{"learning_probe_arms", "probe_id IN (SELECT id FROM learning_probes WHERE workspace_id = ?)"},
+			{"learned_skill_offers", "skill_id IN (SELECT id FROM learned_skills WHERE workspace_id = ?)"},
+			{"learned_skill_loads", "skill_id IN (SELECT id FROM learned_skills WHERE workspace_id = ?)"},
+			{"learned_skill_versions", "skill_id IN (SELECT id FROM learned_skills WHERE workspace_id = ?)"},
+			{"learning_probes", "workspace_id = ?"},
+			{"learned_skills", "workspace_id = ?"},
+			{"learned_skill_ledger", "workspace_id = ?"},
+			{"learned_skill_proposals", "workspace_id = ?"},
+			{"learning_snapshots", "workspace_id = ?"},
+			{"learning_jobs", "workspace_id = ?"},
+		} {
+			var exists bool
+			if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)`, child.table).Scan(&exists); err != nil {
+				return nil, err
+			}
+			if exists {
+				if _, err := tx.Exec("DELETE FROM "+child.table+" WHERE "+child.filter, id); err != nil {
+					return nil, err
+				}
+			}
 		}
 		if _, err := tx.Exec(`DELETE FROM workspaces WHERE id = ?`, id); err != nil {
 			return nil, err

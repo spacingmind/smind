@@ -60,10 +60,6 @@ var configKeys = []ConfigKey{
 		Confirm: "Turning plugins on lets installed plugin code run inside the daemon; each plugin still needs its own consent."},
 	{Key: "fleet.enabled", Kind: kindBool, Default: "false", Writable: true, Restart: true, Reload: "restart",
 		Confirm: "Turning the fleet on opens links to peer hosts you have paired; it applies after the daemon restarts."},
-	{Key: "learning.enabled", Kind: kindBool, Default: "false", Writable: true, Restart: true, Reload: "restart", Env: EnvLearning,
-		Confirm: "Turning learning on lets sMind collect run evidence and distill skills in workspaces that opted in."},
-	{Key: "steward.enabled", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
-		Confirm: "While this is on, a review seat may run on finished work; it uses model quota."},
 	{Key: "tools.validation", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
 		Confirm: "While this is on, agents get the validation tools."},
 	{Key: "tools.builderGate", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
@@ -74,8 +70,6 @@ var configKeys = []ConfigKey{
 		Confirm: "While this is on, agents get the structured handoff tools."},
 	{Key: "tools.goals", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
 		Confirm: "While this is on, agents get the goal tools and the goal runner may start runs."},
-	{Key: "tools.workflows", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
-		Confirm: "While this is on, agents may start the workflows you allow them to."},
 	{Key: "tools.supervision", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
 		Confirm: "While this is on, agents get run-health, line-stop and Inbox tools, and supervisors get nudges."},
 	{Key: "tools.memory", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
@@ -150,7 +144,6 @@ var configKeys = []ConfigKey{
 	{Key: "tracing.dir", Kind: kindString, Default: "", Reload: "live"},
 	{Key: "tracing.otlpEndpoint", Kind: kindString, Default: "", Reload: "live"},
 	{Key: "tracing.capturePrompts", Kind: kindBool, Default: "false", Reload: "live"},
-	{Key: "steward.twoAxis", Kind: kindBool, Default: "false", Reload: "live"},
 
 	// Loopback-only: network topology, read by a loopback config.get only.
 	{Key: "server.port", Kind: kindInt, Default: strconv.Itoa(DefaultPort), LoopbackOnly: true, Reload: "restart"},
@@ -243,18 +236,9 @@ func normalizeBool(v string) string {
 }
 
 // envEffective mirrors applyEnv for the rows with an Env entry, so Value is
-// what the daemon actually uses. SMIND_LEARNING only turns learning OFF
-// (any other value is no override), and SMIND_BROWSER_DISABLED turns the
-// kill switch ON with any value except an explicit "no"; both are kept.
+// what the daemon actually uses.
 func envEffective(ck ConfigKey) (EffectiveValue, bool) {
 	switch ck.Key {
-	case "learning.enabled":
-		if v := strings.TrimSpace(os.Getenv(EnvLearning)); v != "" {
-			switch strings.ToLower(v) {
-			case "0", "false", "off", "no", "n", "f", "disabled":
-				return EffectiveValue{Value: "false", Source: "env", Env: EnvLearning}, true
-			}
-		}
 	case "browser.disabled":
 		if v := strings.TrimSpace(os.Getenv(EnvBrowserDisabled)); v != "" {
 			switch strings.ToLower(v) {

@@ -309,7 +309,6 @@ Agents' files are first-class results on every transport. Nothing here changes a
 sources, that load-bearing packages do not grow dependencies on the transport
 layer. The forbidden edges (each with a written reason) are:
 
-- `internal/steward` must not import `internal/wsapi` or `internal/server`
 - `internal/permpolicy` must not import `internal/wsapi` or `internal/server`
 - `internal/validation` must not import `internal/wsapi` or `internal/server`
 

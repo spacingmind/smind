@@ -23,7 +23,7 @@ const (
 	// and permission policy floors.
 	RoleAdmin Role = "admin"
 	// RoleServiceAccount is the single non-human automation account type: it may
-	// read and trigger runs/workflows, but may never approve permissions, answer
+	// read and trigger runs, but may never approve permissions, answer
 	// human questions, manage grants, or administer the daemon.
 	RoleServiceAccount Role = "service-account"
 )

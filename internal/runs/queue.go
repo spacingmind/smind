@@ -195,9 +195,6 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	if resolveStartOptions(opts).isolation != nil {
 		return StartOutcome{}, errors.New("runs: start: WithIsolation is only supported by Start, not StartWhenBusy")
 	}
-	if resolveStartOptions(opts).probe != nil {
-		return StartOutcome{}, errors.New("runs: start: WithProbe is only supported by Start, not StartWhenBusy")
-	}
 	if whenBusy == "" {
 		whenBusy = WhenBusyReject // the wire default: old clients unchanged
 	}
@@ -1309,7 +1306,6 @@ type startOptions struct {
 	notify    bool
 	notifySet bool
 	isolation *taskrunner.IsolationOptions
-	probe     *taskrunner.ProbeOptions
 	// inheritedLevel: see WithInheritedLevel.
 	inheritedLevel bool
 
@@ -1501,15 +1497,6 @@ func validateIsolation(provider taskrunner.Provider, opts []StartOption) error {
 	return nil
 }
 
-// WithProbe runs the turn through Runner.RunPromptProbe: one sandboxed
-// learning probe arm (ADR-0037) instead of RunPrompt. It is a system run of
-// purpose store.RunPurposeProbe on claude-native with a sandbox launch, and
-// cannot be combined with WithIsolation; Start refuses anything else before
-// registering or persisting a run. Start only: StartWhenBusy rejects it.
-func WithProbe(po taskrunner.ProbeOptions) StartOption {
-	return func(o *startOptions) { o.probe = &po }
-}
-
 // WithCallerSubtree caps the running runs in callerTask's subtree (strict
 // descendants) at n (#1068, ADR-0027 R5): the wsapi layer passes it for a
 // run-scoped caller whose profile sets maxConcurrentRuns, and the check
@@ -1556,27 +1543,6 @@ func WithSwitchReason(reason string) StartOption {
 	return func(o *startOptions) { o.switchReason = reason }
 }
 
-// validateProbe is Start's pre-registration check of WithProbe.
-func validateProbe(provider taskrunner.Provider, opts []StartOption) error {
-	o := resolveStartOptions(opts)
-	if o.probe == nil {
-		return nil
-	}
-	if o.purpose != store.RunPurposeProbe {
-		return errors.New("runs: start: WithProbe requires WithPurpose(store.RunPurposeProbe)")
-	}
-	if o.isolation != nil {
-		return errors.New("runs: start: WithProbe and WithIsolation are mutually exclusive")
-	}
-	if !providers.IsClaude(string(provider)) {
-		return fmt.Errorf("runs: start: %w (got %q)", taskrunner.ErrIsolationUnsupported, provider)
-	}
-	if !o.probe.Launch.Prepared() {
-		return errors.New("runs: start: WithProbe requires a launch from sandbox.Prepare")
-	}
-	return nil
-}
-
 func resolveStartOptions(opts []StartOption) startOptions {
 	var o startOptions
 	for _, opt := range opts {
@@ -1585,8 +1551,8 @@ func resolveStartOptions(opts []StartOption) startOptions {
 	return o
 }
 
-// WithPurpose marks the run as a system run (ADR-0026: "reflect",
-// "curate"). System runs are hidden from List/ListFiltered unless asked
+// WithPurpose marks the run as a system run.
+// System runs are hidden from List/ListFiltered unless asked
 // for, auto-deny every permission request, and never publish permission
 // notifications. "" is an ordinary user run.
 func WithPurpose(purpose string) StartOption {

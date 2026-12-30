@@ -101,7 +101,7 @@ func parseSeedRolesFlags(args []string) (seedRolesArgs, int) {
 			}
 			take, err := profiles.ParseTake(v)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "profile seed: %v\n", stewardText(err.Error()))
+				fmt.Fprintf(os.Stderr, "profile seed: %v\n", terminalLine(err.Error()))
 				return a, seedRolesUsage()
 			}
 			a.takes = append(a.takes, take)
@@ -203,7 +203,7 @@ func cmdProfileSeedRolesDiff(filter string) int {
 			fmt.Printf("--- %s.%s stored (%s%s)\n", c.Name, f.Name, f.State, kind)
 			fmt.Printf("+++ %s.%s pack v%d\n", c.Name, f.Name, profiles.PackVersion)
 			for _, l := range profiles.LineDiff(f.Stored, f.Want) {
-				fmt.Printf("%s%s\n", l[:1], stewardText(l[1:]))
+				fmt.Printf("%s%s\n", l[:1], terminalLine(l[1:]))
 			}
 		}
 	}
@@ -275,7 +275,7 @@ func cmdProfileSeedRolesApply(a seedRolesArgs) int {
 		case profiles.OutcomeDryRun:
 			fmt.Printf("would update %s (id %d): %s\n", r.Seat, r.ID, strings.Join(r.Fields, ", "))
 		default:
-			fmt.Printf("failed %s (id %d): %s\n", r.Seat, r.ID, stewardText(fmt.Sprint(r.Err)))
+			fmt.Printf("failed %s (id %d): %s\n", r.Seat, r.ID, terminalLine(fmt.Sprint(r.Err)))
 			exit = 1
 		}
 	}

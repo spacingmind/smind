@@ -53,9 +53,7 @@
 1	internal/codex/steer_test.go	gocritic	unnecessaryDefer: defer cancel() is placed just before return
 1	internal/config/allowlist_defaults_test.go	gocritic	ifElseChain: rewrite if-else to switch statement
 1	internal/config/config.go	staticcheck	QF1001: could apply De Morgan's law
-1	internal/config/learning.go	gocritic	ifElseChain: rewrite if-else to switch statement
 1	internal/config/provider_instance_update.go	staticcheck	S1016: should convert m (type CustomModel) to modelFields instead of using struct literal
-1	internal/config/steward_test.go	gocritic	mapKey: suspicious whitespace in "alpha " key
 1	internal/connectivity/prober_test.go	unused	func (*clock).set is unused
 1	internal/crash/crash_test.go	staticcheck	SA5000: assignment to nil map
 1	internal/crash/hardening_test.go	staticcheck	SA5000: assignment to nil map
@@ -84,33 +82,6 @@
 1	internal/hygiene/docs_gates_test.go	gocritic	sprintfQuotedString: use %#q instead of "`%s`" for backquoted strings
 1	internal/hygiene/docs_gates_test.go	staticcheck	S1011: should replace loop with out = append(out, []string{"AGENTS.md"}...)
 1	internal/knowledge/service.go	gocritic	ifElseChain: rewrite if-else to switch statement
-1	internal/learning/approval/approve_test.go	unused	func ptr is unused
-1	internal/learning/approval/helpers_test.go	unused	func (*fixture).skill is unused
-1	internal/learning/devseed/main.go	gocritic	commentedOutCode: may want to remove commented-out code
-1	internal/learning/gate/canonical_test.go	staticcheck	ST1018: string literal contains Unicode format characters, consider using escape sequences instead
-2	internal/learning/gate/canonical_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+200B, consider using the '\u200b' escape sequence instead
-1	internal/learning/gate/step4_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+200B, consider using the '\u200b' escape sequence instead
-1	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills" contains a path separator
-1	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills/human/SKILL.md" contains a path separator
-1	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills/learned-x" contains a path separator
-5	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills/learned-x/SKILL.md" contains a path separator
-1	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills/learned-x/refs/notes.md" contains a path separator
-1	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills/learned-xx/SKILL.md" contains a path separator
-1	internal/learning/probe/arm/materialise_test.go	staticcheck	QF1001: could apply De Morgan's law
-1	internal/learning/probe/contrast/contrast_test.go	unused	func f is unused
-1	internal/learning/probe/sandbox/attest.go	gocritic	appendAssign: append result not assigned to the same slice
-1	internal/learning/probe/sandbox/env_test.go	gocritic	unlambda: replace `func(n string) (string, bool) { return os.LookupEnv(n) }` with `os.LookupEnv`
-1	internal/learning/probe/sandbox/launch_test.go	gocritic	assignOp: replace `texts["sprint"] = texts["sprint"] + fmtSprint(o)` with `texts["sprint"] += fmtSprint(o)`
-1	internal/learning/probe/sandbox/settings.go	staticcheck	ST1005: error strings should not end with punctuation or newlines
-1	internal/learning/probe/sandbox/tripwire_test.go	unused	func kinds is unused
-1	internal/learning/probe/service/eligibility_test.go	staticcheck	S1008: should use 'return r.Message != ""' instead of 'if r.Message == "" { return false }; return true'
-1	internal/learning/probe/service/probe_test.go	unused	field nothing is unused
-1	internal/learning/probe/service/service.go	unused	func (*Service).wasCancelled is unused
-1	internal/learning/probe/spike/spike.go	staticcheck	ST1005: error strings should not end with punctuation or newlines
-1	internal/learning/projection/preface_test.go	gocritic	offBy1: Index() can return -1; maybe you wanted to do Index()+1
-1	internal/learning/redact/redact.go	gocritic	weakCond: suspicious `g == nil || !isSecretKeyValue(g[1], g[3])`; nil check may not be enough, check for len
-1	internal/learning/reflector/prompts.go	staticcheck	QF1012: Use fmt.Fprintf(...) instead of WriteString(fmt.Sprintf(...))
-1	internal/learning/window/tool.go	unused	field resultSeq is unused
 1	internal/linereport/report.go	gocritic	ifElseChain: rewrite if-else to switch statement
 1	internal/listeners/listeners_test.go	gocritic	deferInLoop: Possible resource leak, 'defer' is called in the 'for' loop
 2	internal/logging/crash.go	errcheck	Error return value of `debug.SetCrashOutput` is not checked
@@ -204,7 +175,7 @@
 1	internal/runs/reconcile_test.go	staticcheck	SA9003: empty branch
 1	internal/runs/reconcile_test.go	unused	func pidTable.Alive is unused
 1	internal/runs/reconcile_test.go	unused	type pidTable is unused
-2	internal/runs/registry.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/runs/registry.go	gocritic	ifElseChain: rewrite if-else to switch statement
 1	internal/runs/registry.go	staticcheck	ST1005: error strings should not end with punctuation or newlines
 1	internal/runs/restart_resume.go	staticcheck	QF1001: could apply De Morgan's law
 1	internal/runs/skeleton_readers_test.go	gocritic	appendAssign: append result not assigned to the same slice
@@ -232,7 +203,6 @@
 1	internal/skills/skills_test.go	gocritic	weakCond: suspicious `m == nil || m[1] != s.Name`; nil check may not be enough, check for len
 1	internal/skills/skills_test.go	gocritic	weakCond: suspicious `m == nil || strings.TrimSpace(m[1]) == ""`; nil check may not be enough, check for len
 1	internal/srcupdate/srcupdate_test.go	gocritic	unlambda: replace `func() time.Time { return time.Now() }` with `time.Now`
-1	internal/steward/axis.go	staticcheck	QF1001: could apply De Morgan's law
 1	internal/store/accounts.go	errcheck	Error return value of `tx.Rollback` is not checked
 2	internal/store/chat_timeline.go	errcheck	Error return value of `tx.Rollback` is not checked
 1	internal/store/chats.go	errcheck	Error return value of `tx.Rollback` is not checked
@@ -245,10 +215,6 @@
 2	internal/store/goal_spend.go	errcheck	Error return value of `tx.Rollback` is not checked
 3	internal/store/goals.go	errcheck	Error return value of `tx.Rollback` is not checked
 4	internal/store/knowledge.go	errcheck	Error return value of `tx.Rollback` is not checked
-8	internal/store/learning.go	errcheck	Error return value of `tx.Rollback` is not checked
-2	internal/store/learning_counters.go	errcheck	Error return value of `tx.Rollback` is not checked
-2	internal/store/learning_probe.go	errcheck	Error return value of `tx.Rollback` is not checked
-2	internal/store/learning_snapshots.go	errcheck	Error return value of `tx.Rollback` is not checked
 1	internal/store/mcp_servers.go	errcheck	Error return value of `tx.Rollback` is not checked
 1	internal/store/migrate.go	errcheck	Error return value of `tx.Rollback` is not checked
 1	internal/store/quota_snapshots.go	errcheck	Error return value of `tx.Rollback` is not checked
@@ -305,7 +271,6 @@
 1	internal/wsapi/forge_auth.go	gocritic	appendAssign: append result not assigned to the same slice
 1	internal/wsapi/forge_repos_test.go	gocritic	ifElseChain: rewrite if-else to switch statement
 1	internal/wsapi/goal_criteria.go	errcheck	Error return value is not checked
-1	internal/wsapi/learning_test.go	staticcheck	QF1003: could use tagged switch on w.ID
 1	internal/wsapi/memory_test.go	staticcheck	SA4006: this value of res is never used
 1	internal/wsapi/plugin_session.go	errcheck	Error return value is not checked
 1	internal/wsapi/plugin_settings_test.go	staticcheck	SA4006: this value of runID is never used
@@ -313,8 +278,6 @@
 1	internal/wsapi/preflight.go	staticcheck	QF1003: could use tagged switch on seat.ChildPolicy
 1	internal/wsapi/provider_default_model.go	unused	type providerSetDefaultModelResult is unused
 1	internal/wsapi/server.go	errcheck	Error return value of `t.ws.SetWriteDeadline` is not checked
-1	internal/wsapi/steward_collect_twoaxis.go	unused	func gitListDir is unused
-1	internal/wsapi/steward_seat.go	unused	func (*stewardHost).seatEntryFor is unused
 3	internal/wsapi/tailscale.go	errcheck	Error return value is not checked
 1	internal/wsapi/tailscale_test.go	unused	field persistFail is unused
 1	internal/wsapi/usage_test.go	gocritic	singleCaseSwitch: should rewrite switch statement to if statement

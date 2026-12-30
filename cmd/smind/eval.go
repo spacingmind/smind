@@ -24,7 +24,7 @@ const cmdEvalUsage = `usage: smind eval run <set.yaml> --workspace <id> [--profi
        smind eval ls <set>
        smind eval show <set> <runId>                 (JSON export of one run)
        smind eval compare <set> <baselineRunId> [<runId>] [--json]   (default: the latest run)
-       smind eval labels [--kind handoff|steward]    (the Human's review labels as JSON lines)
+       smind eval labels [--kind handoff]            (the Human's review labels as JSON lines)
 
 An eval set is a YAML file: name, optional base (git ref) and cases, each with an
 id, a prompt and checks ({name, run}; the same go test / vitest commands a
@@ -38,8 +38,7 @@ be diagnosed with its run id. Results are stored under <smind home>/eval/results
 --dry-run still spends quota but skips publication and storage.
 
 "labels" prints the labelled dataset the Human builds while reviewing: each
-accepted/rejected handoff and each agree/disagree with a steward verdict, one
-JSON object per line, oldest first.`
+accepted/rejected handoff, one JSON object per line, oldest first.`
 
 type evalIO struct {
 	checks      eval.CheckRunner

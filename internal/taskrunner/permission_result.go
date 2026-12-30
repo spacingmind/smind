@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/spacingmind/smind/internal/learning/redact"
 	"github.com/spacingmind/smind/internal/permpolicy"
+	"github.com/spacingmind/smind/internal/redact"
 )
 
 // ToolCallElider turns tool-call events into their client-delivery form for

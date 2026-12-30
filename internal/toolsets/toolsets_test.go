@@ -60,7 +60,7 @@ func TestToolVisible(t *testing.T) {
 		{"goal_read", none, false},
 		{"goal_read", only(Goals), true},
 		{"handoff_submit", none, false},
-		{"handoff_submit", only(Workflows), true},
+		{"handoff_submit", only(Validation), true},
 		{"handoff_submit", only(Handoffs), true},
 		{"memory_write", only(Goals), false},
 	} {

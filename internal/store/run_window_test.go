@@ -50,18 +50,6 @@ func TestRunWindowsCompareInstantsAcrossZones(t *testing.T) {
 			if err != nil || cost != 2 {
 				t.Errorf("OriginCostSince = %v, %v; want 2 (today and tomorrow)", cost, err)
 			}
-
-			for purpose, summarize := range map[string]func(since, until *time.Time) (int, int64, int64, float64, error){
-				"reflect": s.SummarizeLearningUsageWindow,
-				"probe":   s.SummarizeProbeUsageWindow,
-			} {
-				if _, err := s.db.Exec(`UPDATE runs SET purpose = ?`, purpose); err != nil {
-					t.Fatal(err)
-				}
-				if runs, _, _, _, err := summarize(&since, &until); err != nil || runs != 1 {
-					t.Errorf("%s window = %d runs, %v; want 1", purpose, runs, err)
-				}
-			}
 		})
 	}
 }

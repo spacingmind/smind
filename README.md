@@ -79,8 +79,7 @@ desktop app, the command line or a phone.
 - **Stay in control**: [permission modes](public-docs/scripting-and-permissions.md),
   a standing [permission policy](public-docs/permission-policy.md), one
   [inbox](public-docs/inbox.md) for everything that needs you, and
-  fresh-context [validator](public-docs/validator-and-review.md) and
-  [Steward review](public-docs/steward-review.md) checks.
+  fresh-context [validator](public-docs/validator-and-review.md) checks.
 - **Work with git and pull requests**: publish branches, open pull requests,
   follow checks and review threads, stack sub-tasks.
   [Git and pull requests](public-docs/git-and-prs.md)

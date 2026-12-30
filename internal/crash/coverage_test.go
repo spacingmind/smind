@@ -167,7 +167,7 @@ func recordsAndRepanics(call *ast.CallExpr) bool {
 // (AC4): file -> the site labels its recover()s hand to the recorder.
 var recoverSites = map[string][]string{
 	"internal/runs/observer.go":       {"runs.observer"},
-	"internal/runs/delivery.go":       {"runs.deliveryPrepare", "runs.pluginSkillDelivery"},
+	"internal/runs/delivery.go":       {"runs.pluginSkillDelivery"},
 	"internal/push/notifier.go":       {"push.drain", "push.notify"},
 	"internal/quota/poller.go":        {"quota.pollerFetch"},
 	"internal/quota/providerusage.go": {"quota.providerUsageFetch"},

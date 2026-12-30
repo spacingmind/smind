@@ -13,7 +13,7 @@ func configGetHome(t *testing.T, yaml string) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("SMIND_HOME", home)
-	for _, k := range []string{"SMIND_LEARNING", "SMIND_BROWSER_DISABLED", "SMIND_LISTEN", "SMIND_HOSTNAMES", "SMIND_PASSWORD"} {
+	for _, k := range []string{"SMIND_BROWSER_DISABLED", "SMIND_LISTEN", "SMIND_HOSTNAMES", "SMIND_PASSWORD"} {
 		t.Setenv(k, "")
 	}
 	if yaml != "" {
@@ -46,7 +46,7 @@ func byKey(rows []configKeyView) map[string]configKeyView {
 
 func Test_config_get_returns_source_and_restart_flags(t *testing.T) {
 	configGetHome(t, "fleet:\n  enabled: true\n")
-	t.Setenv("SMIND_LEARNING", "0")
+	t.Setenv("SMIND_BROWSER_DISABLED", "1")
 	rows, err := callConfigGet(t, localRC())
 	if err != nil {
 		t.Fatal(err)
@@ -55,8 +55,8 @@ func Test_config_get_returns_source_and_restart_flags(t *testing.T) {
 	if f := m["fleet.enabled"]; f.Source != "file" || f.Value != "true" || !f.Restart || !f.Writable {
 		t.Errorf("fleet.enabled = %+v", f)
 	}
-	if l := m["learning.enabled"]; l.Source != "env" || l.Env != "SMIND_LEARNING" || l.Value != "false" || !l.Restart || l.Writable {
-		t.Errorf("learning.enabled = %+v", l)
+	if l := m["browser.disabled"]; l.Source != "env" || l.Env != "SMIND_BROWSER_DISABLED" || l.Value != "true" || l.Restart || l.Writable {
+		t.Errorf("browser.disabled = %+v", l)
 	}
 	if a := m["automations.enabled"]; a.Source != "default" || a.Value != "false" || a.Env != "" {
 		t.Errorf("automations.enabled = %+v", a)

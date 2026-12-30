@@ -51,16 +51,16 @@ func TestConfigReload_RestartOnlyKey_ReportedNotApplied(t *testing.T) {
 }
 
 func TestConfigReload_EnvOverride_ReportedOverrideControlled(t *testing.T) {
-	t.Setenv("SMIND_LEARNING", "0")
+	t.Setenv("SMIND_BROWSER_DISABLED", "1")
 	e := newProcEnv(t)
-	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("learning:\n  enabled: true\n"), 0o600)
+	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("browser:\n  disabled: false\n"), 0o600)
 	raw, _ := json.Marshal(nil)
 	res, err := e.api.hs["config.reload"](context.Background(), localRC(), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := res.(map[string]any)
-	if !slices.Contains(m["overrideControlled"].([]string), "learning.enabled") {
+	if !slices.Contains(m["overrideControlled"].([]string), "browser.disabled") {
 		t.Fatalf("not overrideControlled: %+v", m)
 	}
 }

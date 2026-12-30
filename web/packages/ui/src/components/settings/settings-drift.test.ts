@@ -27,8 +27,6 @@ export function matchesHandRolledCardOrRawH3(source: string): boolean {
  */
 const ALLOWLIST: Record<string, string> = {
   "settings/add-relay-link.tsx": "relay pairing preview: a two-column dt/dd grid, not a row-divided Settings card",
-  "settings/learned-skills-section.tsx":
-    "Skills tab frame: fixed min-height so switching tabs never shifts the page; holds its own ul and a nested empty card",
   "settings/role-pack-review.tsx": "role-pack review dialog: seat headings inside a dialog panel",
   "settings/settings-title.tsx":
     "shared SettingsSectionTitle widget: its h3 is the same section heading SettingsGroup renders, for sections that keep their own title row",

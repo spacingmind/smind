@@ -280,7 +280,7 @@ Trust, privacy, and ignore rules:
 - Symlinks and paths escaping the workspace root are never followed or read.
 - Secret files (`.env*`, `*.pem`, `*.key`, `*secret*`, `*credential*`, `smind.db*`,
   etc.) and binary or oversized files are skipped; inline secret values are
-  redacted through `internal/learning/redact` before indexing.
+  redacted through `internal/redact` before indexing.
 - Handoffs and task memory from untrusted tasks (`untrusted_source = 1`) are
   excluded. The index stays strictly local.
 

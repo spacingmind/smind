@@ -46,8 +46,7 @@ type envelope struct {
 type rpcError struct {
 	Message string `json:"message"`
 	Code    string `json:"code,omitempty"`
-	// Data is optional structured detail for the code (e.g. the gate
-	// findings of a gate_rejected error); see rpcDataer.
+	// Data is optional structured detail for the code. See rpcDataer.
 	Data any `json:"data,omitempty"`
 }
 

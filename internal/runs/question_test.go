@@ -175,26 +175,18 @@ func TestQuestion_UnattendedOnAskTimeoutDeny_StillDeclinesAtTimeout(t *testing.T
 	}
 }
 
-func TestQuestion_SeatAndSystemRunDeclineAtOnce(t *testing.T) {
+func TestQuestion_SystemRunDeclinesAtOnce(t *testing.T) {
 	t.Parallel()
 	reg, r, _ := startedRun(t, taskrunner.PermissionSettings{})
-	reg.SetSeatSource(func(int64) (SeatSpec, bool) { return SeatSpec{}, true })
+	r.purpose = "learning"
 	out, err := runPermissionDecider{reg: reg, r: r}.DecideQuestion(context.Background(), colourQ("Which colour?"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	wantDeclined(t, out, taskrunner.QuestionResolvedNoHuman, "No human")
 	if reqs, _ := questionEvents(r); len(reqs) != 0 || len(reg.PendingQuestions()) != 0 {
-		t.Fatal("a seat must never park a question")
+		t.Fatal("a system run must never park a question")
 	}
-
-	reg2, r2, _ := startedRun(t, taskrunner.PermissionSettings{})
-	r2.purpose = "learning"
-	out, err = runPermissionDecider{reg: reg2, r: r2}.DecideQuestion(context.Background(), colourQ("Which colour?"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantDeclined(t, out, taskrunner.QuestionResolvedNoHuman, "No human")
 }
 
 func TestQuestion_ProfileDeclineAndDisabled(t *testing.T) {
@@ -573,12 +565,12 @@ func TestQuestion_RefusedRequestDeclinedAndRecordedNotParked(t *testing.T) {
 	}
 }
 
-// The refusal does not bypass the earlier gates: a seat or system run still
+// The refusal does not bypass the earlier gates: a system run still
 // resolves NoHuman, a declining profile still resolves profile_decline.
-func TestQuestion_RefuseDoesNotBypassSeatOrProfile(t *testing.T) {
+func TestQuestion_RefuseDoesNotBypassSystemRunOrProfile(t *testing.T) {
 	t.Parallel()
 	reg, r, _ := startedRun(t, taskrunner.PermissionSettings{})
-	reg.SetSeatSource(func(int64) (SeatSpec, bool) { return SeatSpec{}, true })
+	r.purpose = "learning"
 	req := colourQ("Which colour?")
 	req.Refuse = taskrunner.QuestionResolvedUnsupported
 	out, err := runPermissionDecider{reg: reg, r: r}.DecideQuestion(context.Background(), req)
@@ -643,18 +635,12 @@ func TestElicitationEnabled_Matrix(t *testing.T) {
 	}
 
 	r.profileID = profile(QuestionsAsk, true)
-	r.purpose = "learning"
+	r.purpose = "system"
 	if reg.elicitationEnabled(r) {
 		t.Fatal("a system run must not advertise")
 	}
 	r.purpose = ""
 
-	reg.SetSeatSource(func(int64) (SeatSpec, bool) { return SeatSpec{}, true })
-	if reg.elicitationEnabled(r) {
-		t.Fatal("a daemon-owned seat must not advertise")
-	}
-
-	reg.SetSeatSource(func(int64) (SeatSpec, bool) { return SeatSpec{}, false })
 	r.profileID = 987654 // no such profile: the store read errors
 	if reg.elicitationEnabled(r) {
 		t.Fatal("an unreadable profile must fail closed")

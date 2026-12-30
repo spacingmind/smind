@@ -89,7 +89,7 @@ func Test_config_audit_never_contains_a_secret(t *testing.T) {
 // model RPC), so no change may be lost.
 func Test_config_concurrent_writers_do_not_lose_updates(t *testing.T) {
 	t.Setenv("SMIND_HOME", t.TempDir())
-	keys := []string{"automations.enabled", "automations.paused", "plugins.enabled", "fleet.enabled", "learning.enabled"}
+	keys := []string{"automations.enabled", "automations.paused", "plugins.enabled", "fleet.enabled"}
 	for round := 0; round < 20; round++ {
 		var wg sync.WaitGroup
 		want := "true"

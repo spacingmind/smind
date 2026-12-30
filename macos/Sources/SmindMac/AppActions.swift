@@ -17,6 +17,7 @@ struct AppAction: Identifiable {
     var words: [String] = []
     /// Not in the palette: it opens the palette, or needs a number.
     var isHidden = false
+    var tool: String?
     var isEnabled: @MainActor (AppModel) -> Bool = { _ in true }
     var run: @MainActor (AppModel) -> Void
 
@@ -62,6 +63,13 @@ struct AppAction: Identifiable {
         },
     ]
 
+    func isVisible(in hub: Hub) -> Bool { tool.map { hub.tools.isOn($0) } ?? true }
+
+    private static func open(_ page: AppModel.Page, words: [String]) -> AppAction {
+        AppAction(id: "\(page.rawValue).open", title: page.title, section: .navigation, symbol: page.symbol,
+                  words: words, tool: page.rawValue, isEnabled: { $0.isMain && $0.pages.contains(page) }) { $0.show(page) }
+    }
+
     private static let navigation: [AppAction] = [
         AppAction(id: "sidebar.toggle", title: "Toggle Sidebar", section: .navigation, symbol: "sidebar.left", standard: Shortcut("b"), isEnabled: { $0.isMain }) { app in
             app.columns = app.columns == .detailOnly ? .all : .detailOnly
@@ -72,9 +80,9 @@ struct AppAction: Identifiable {
         AppAction(id: "panel.pullRequest", title: "Show Pull Request", section: .navigation, symbol: "arrow.triangle.pull", standard: Shortcut("p", [.command, .shift]), isEnabled: hasTask) { $0.show(.pullRequest) },
         AppAction(id: "panel.agents", title: "Show Agents", section: .navigation, symbol: "list.bullet.indent", standard: Shortcut("a", [.command, .shift]), words: ["sub-tasks", "tree", "context", "cost"], isEnabled: hasTask) { $0.show(.agents) },
         AppAction(id: "home.open", title: "Home", section: .navigation, symbol: "house", standard: Shortcut("h", [.command, .shift]), words: ["start"], isEnabled: { $0.isMain }) { $0.show(.home) },
-        AppAction(id: "inbox.open", title: "Inbox", section: .navigation, symbol: "tray", standard: Shortcut("i", [.command, .shift]), words: ["waiting", "review", "approve"], isEnabled: { $0.isMain }) { $0.show(.inbox) },
-        AppAction(id: "goals.open", title: "Goals", section: .navigation, symbol: "target", words: ["outcome", "budget", "company"], isEnabled: { $0.isMain }) { $0.show(.goals) },
-        AppAction(id: "automations.open", title: "Automations", section: .navigation, symbol: "clock.arrow.2.circlepath", words: ["schedule", "cron", "workflow"], isEnabled: { $0.isMain }) { $0.show(.automations) },
+        AppAction(id: "inbox.open", title: "Inbox", section: .navigation, symbol: "tray", standard: Shortcut("i", [.command, .shift]), words: ["waiting", "approve"], isEnabled: { $0.isMain }) { $0.show(.inbox) },
+        open(.goals, words: ["outcome", "budget", "company"]),
+        open(.automations, words: ["schedule", "cron"]),
         AppAction(id: "task.new", title: "New Task…", section: .navigation, symbol: "square.and.pencil", standard: Shortcut("n", [.command, .shift]), isEnabled: { !$0.sidebar.sections.isEmpty }) { $0.newTask() },
         AppAction(id: "task.window", title: "Open Task in Its Own Window", section: .navigation, symbol: "macwindow.on.rectangle", standard: Shortcut("n", [.command, .control]), isEnabled: { $0.isMain && $0.selectedTask != nil }) { app in
             if let task = app.selectedTask { app.hub.openWindow(for: task) }
@@ -153,9 +161,11 @@ struct ActionItem: View {
 
     var body: some View {
         let action = AppAction.named(id), app = hub.front
-        Button(title ?? action.title) { if let app { action.run(app) } }
-            .keyboardShortcut(hub.shortcuts[id]?.keyboard)
-            .disabled(app.map { !action.isEnabled($0) } ?? true)
+        if action.isVisible(in: hub) {
+            Button(title ?? action.title) { if let app { action.run(app) } }
+                .keyboardShortcut(hub.shortcuts[id]?.keyboard)
+                .disabled(app.map { !action.isEnabled($0) } ?? true)
+        }
     }
 }
 

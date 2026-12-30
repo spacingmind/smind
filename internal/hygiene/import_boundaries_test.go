@@ -20,10 +20,6 @@ type importBoundary struct {
 }
 
 var importBoundaries = []importBoundary{
-	{"internal/steward", "internal/wsapi",
-		"steward is a judgement/policy layer: it must not depend on the WebSocket transport, so it stays usable from non-ws callers and tests."},
-	{"internal/steward", "internal/server",
-		"steward must not depend on the HTTP server or its embedded UI bundle."},
 	{"internal/permpolicy", "internal/wsapi",
 		"permpolicy decides permission outcomes; importing wsapi would let the transport layer approve itself."},
 	{"internal/permpolicy", "internal/server",
@@ -213,12 +209,12 @@ func TestImportBoundaries_fixture_violation_reported(t *testing.T) {
 }
 
 func TestImportBoundaries_baseline_only_shrinks(t *testing.T) {
-	key := "internal/steward -> internal/wsapi: internal/steward/x.go"
+	key := "internal/permpolicy -> internal/wsapi: internal/permpolicy/x.go"
 	base := map[string]bool{key: true}
 	if got := compareImportBoundaryBaseline(map[string]bool{key: true}, map[string]bool{key: true}); len(got) != 0 {
 		t.Fatalf("equal findings must pass: %v", got)
 	}
-	if got := compareImportBoundaryBaseline(map[string]bool{key: true, "internal/steward -> internal/wsapi: internal/steward/y.go": true}, base); len(got) != 1 {
+	if got := compareImportBoundaryBaseline(map[string]bool{key: true, "internal/permpolicy -> internal/wsapi: internal/permpolicy/y.go": true}, base); len(got) != 1 {
 		t.Fatalf("a new finding must fail: %v", got)
 	}
 	if got := compareImportBoundaryBaseline(map[string]bool{}, base); len(got) != 1 || !strings.Contains(got[0], "delete it") {

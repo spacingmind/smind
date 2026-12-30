@@ -28,7 +28,6 @@ type Config struct {
 	AccountUsage  AccountUsageConfig  `yaml:"accountUsage"`
 	Relay         RelayConfig         `yaml:"relay"`
 	Push          PushConfig          `yaml:"push"`
-	Learning      LearningConfig      `yaml:"learning"`
 	Plugins       PluginsConfig       `yaml:"plugins"`
 	Automations   AutomationsConfig   `yaml:"automations"`
 	Validation    ValidationConfig    `yaml:"validation"`
@@ -1080,7 +1079,6 @@ func Default() Config {
 		},
 		Relay:       RelayConfig{LegacyDevices: false, MaxDevices: DefaultRelayMaxDevices},
 		Push:        PushConfig{Enabled: true},
-		Learning:    DefaultLearning(),
 		Automations: AutomationsConfig{MaxBudgetUSD: DefaultMaxAutomationBudgetUSD},
 		Validation:  ValidationConfig{MaxBudgetUsd: 5, DefaultBudgetUsd: 1.5, Profiles: []string{"validator"}},
 		Fleet:       DefaultFleet(),
@@ -1111,9 +1109,6 @@ func LoadFile(path string) (Config, error) {
 		// The environment still applies: a container's SMIND_LISTEN and
 		// SMIND_PASSWORD must not vanish because the file cannot be read.
 		applyEnv(&cfg)
-		// Fail closed: an unreadable config.yaml may hold learning.enabled:
-		// false, so it must not leave the default (on) in effect.
-		cfg.Learning.Enabled = false
 		cfg.Browser.Disabled = true
 		return cfg, fmt.Errorf("read config: %w", err)
 	}
@@ -1121,9 +1116,6 @@ func LoadFile(path string) (Config, error) {
 		if err := yaml.Unmarshal(data, &cfg); err != nil {
 			// Same for a typo in the file.
 			applyEnv(&cfg)
-			// Fail closed, as for an unreadable file: a typo must not
-			// switch learning on.
-			cfg.Learning.Enabled = false
 			cfg.Browser.Disabled = true
 			return cfg, fmt.Errorf("parse config %s: %w", path, err)
 		}
@@ -1325,9 +1317,6 @@ func LoadFile(path string) (Config, error) {
 	if err := validateProviders(path, cfg.Providers); err != nil {
 		return cfg, err
 	}
-	if err := cfg.Learning.Validate(); err != nil {
-		return cfg, fmt.Errorf("config %s: %w", path, err)
-	}
 	if err := cfg.Steward.Validate(); err != nil {
 		return cfg, fmt.Errorf("config %s: %w", path, err)
 	}
@@ -1385,12 +1374,6 @@ func applyEnv(cfg *Config) {
 	if v := strings.TrimSpace(os.Getenv(EnvRunRebuildCacheMB)); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			cfg.Runs.RebuildCacheMB = n
-		}
-	}
-	if v := strings.TrimSpace(os.Getenv(EnvLearning)); v != "" {
-		switch strings.ToLower(v) {
-		case "0", "false", "off", "no", "n", "f", "disabled":
-			cfg.Learning.Enabled = false
 		}
 	}
 }

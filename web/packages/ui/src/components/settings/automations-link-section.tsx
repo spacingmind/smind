@@ -56,6 +56,7 @@ function AutomationsLinkSection({ closeSettings }: SettingsSectionContext) {
 
 registerSettingsSection({
   id: AUTOMATIONS_SECTION_ID,
+  toolSet: "automations",
   label: "Automations",
   groupLabel: "Agents",
   description: "Rules that start a task when a signal fires.",

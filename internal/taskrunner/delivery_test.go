@@ -77,7 +77,7 @@ func TestClaudeRun_NoSkillsNoOption(t *testing.T) {
 	}
 }
 
-func TestReflector_IgnoresDelivery(t *testing.T) {
+func TestIsolation_IgnoresDelivery(t *testing.T) {
 	t.Parallel()
 	wm, task := newIsolatedTask(t, "echo-args")
 	r := claudeNativeRunner(t, wm)

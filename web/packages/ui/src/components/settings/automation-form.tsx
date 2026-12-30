@@ -109,10 +109,9 @@ function formEditsSignal(kind: AutomationSignalKind): boolean {
   return kind === "cron" || kind === "github.workflow_run";
 }
 
-/** A workflow-backed automation or a github.pr follow-up names no seat of its own: profile and model are unused. */
+/** A github.pr follow-up names no seat of its own: profile and model are unused. */
 function usesSeat(editing: AutomationView | null): boolean {
-  if (!editing) return true;
-  return (editing.template.workflowId ?? 0) === 0 && editing.signal.kind !== "github.pr";
+  return editing?.signal.kind !== "github.pr";
 }
 
 /**
@@ -130,7 +129,7 @@ function toSignal(f: FormState, editing: AutomationView | null): AutomationSigna
 
 /**
  * The definition to save. automation.update replaces the whole definition, so an edit starts from the stored one and
- * overwrites only what the form shows: autoAccept, baseRef, workflowId, pollMinutes, the target chat and a signal
+ * overwrites only what the form shows: autoAccept, baseRef, pollMinutes, the target chat and a signal
  * of another kind all stay.
  */
 function toDef(f: FormState, editing: AutomationView | null): AutomationDef {
@@ -340,9 +339,7 @@ function AutomationForm({
 
       {!seat && (
         <p className="text-ui-sm text-foreground-subtlest" data-testid="automation-seat-note">
-          {editing?.signal.kind === "github.pr"
-            ? "This follow-up queues its prompt on the target chat, so it has no profile or model of its own."
-            : `This automation starts workflow #${editing?.template.workflowId}; its steps carry their own profiles, so it has no profile or model of its own.`}
+          This follow-up queues its prompt on the target chat, so it has no profile or model of its own.
         </p>
       )}
 

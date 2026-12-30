@@ -10,7 +10,7 @@ import (
 var humanOnlyInvocations = [][]string{
 	{"eval", "scheduled", "set.yaml"},
 	{"eval", "run", "set.yaml", "--workspace", "1"},
-	{"eval", "labels", "--kind", "steward"},
+	{"eval", "labels", "--kind", "handoff"},
 	{"task", "approve", "run-1"},
 	{"task", "approve", "run-1", "req-1", "always"},
 	{"task", "deny", "run-1"},

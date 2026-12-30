@@ -12,7 +12,7 @@ import (
 
 	claudecode "github.com/spacingmind/claude-agent-sdk-go"
 
-	"github.com/spacingmind/smind/internal/learning/redact"
+	"github.com/spacingmind/smind/internal/redact"
 )
 
 // FailureKindCLIExited is the typed failure of a claude-native run whose CLI

@@ -47,7 +47,6 @@ import (
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/runs"
-	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/toolsets"
 )
@@ -112,9 +111,9 @@ func (a *seatAdmission) managedProfile(rc *requestContext) (p store.AgentProfile
 // managed profile with an empty policy (not reachable through the profile
 // registry, which normalises it to "none") is treated as "none".
 func mayLaunch(seat, target store.AgentProfile) bool {
-	// Only the daemon starts the steward seat (ADR-0047 §1): a Lead can
-	// never launch it, whatever its childPolicy allows.
-	if target.Name == steward.SeatProfileName {
+	// Only the daemon runs the Steward profile's model: a Lead can never
+	// launch it, whatever its childPolicy allows.
+	if target.Name == profiles.StewardProfileName {
 		return false
 	}
 	switch seat.ChildPolicy {

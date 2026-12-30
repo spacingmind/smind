@@ -671,7 +671,7 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 	if haveSpec && spec.Plugin != "" {
 		// Even when the manifest asked for MCP servers (and consent said so), a
 		// plugin's agent never gets smind's own orchestration server: its env
-		// carries the run identity and the verdict/steward token.
+		// carries the run identity and the verdict token.
 		rows = withoutSmindMcp(rows)
 	}
 	mcpWire, inactive, unresolved, states, err := acpMcpServers(rows, client, r.lookPathFunc())
@@ -807,7 +807,7 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 		}
 	})
 
-	// ADR-0026 section 5: the learned-skill index rides on the FIRST prompt
+	// The plugin skill index rides on the FIRST prompt
 	// of an agent session only: a resumed session already has it in
 	// context, while a first, reset or failed-to-resume session is new.
 	var promptOpts []acp.PromptOption
@@ -1300,7 +1300,7 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	}
 	d, _ := DeliveryFrom(ctx)
 	if dirs := append(append([]string(nil), d.AddDirs...), attachmentAddDirs(ctx, prompt)...); len(dirs) > 0 {
-		// ADR-0026 section 5: the read-only learned-skill projection, plus
+		// The read-only plugin skill projection, plus
 		// the prompt's attachment set (ADR-0038); no option at all without
 		// either keeps the argv unchanged.
 		opts = append(opts, claudecode.WithAddDirs(dirs...))

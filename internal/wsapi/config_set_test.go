@@ -194,12 +194,6 @@ func Test_config_set_refuses_invalid_value(t *testing.T) {
 	e.refused(t, localRC(), "plugins.enabled", 7, "wants true or false")
 }
 
-func Test_config_set_refuses_env_overridden_key(t *testing.T) {
-	e := newConfigSetEnv(t)
-	t.Setenv("SMIND_LEARNING", "0")
-	e.refused(t, localRC(), "learning.enabled", true, "overridden by SMIND_LEARNING, unset it first")
-}
-
 func Test_config_set_preserves_comments_and_unrelated_keys(t *testing.T) {
 	e := newConfigSetEnv(t)
 	if _, err := e.set(localRC(), "plugins.enabled", true); err != nil {
@@ -481,10 +475,10 @@ func Test_config_set_reports_an_audit_failure(t *testing.T) {
 // config.get on an unparsable config.yaml says so, without the parser's text.
 func Test_config_get_unreadable_file_is_an_error_without_parser_text(t *testing.T) {
 	e := newConfigSetEnv(t)
-	if err := os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("learning: [SECRET-FRAGMENT\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("plugins: [SECRET-FRAGMENT\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(map[string]any{"keys": []string{"learning.enabled"}})
+	raw, _ := json.Marshal(map[string]any{"keys": []string{"plugins.enabled"}})
 	_, err := e.api.hs["config.get"](context.Background(), localRC(), raw)
 	if err == nil || !strings.Contains(err.Error(), "could not be read or parsed") {
 		t.Fatalf("config.get on a broken file = %v", err)

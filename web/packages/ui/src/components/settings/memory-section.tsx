@@ -335,6 +335,7 @@ function MemorySection(_ctx: SettingsSectionContext) {
 
 registerSettingsSection({
   id: "memory",
+  toolSet: "memory",
   label: "Memory",
   groupLabel: "Agents",
   description: "What agents remember across sessions in each workspace. Review, edit, approve or delete it.",

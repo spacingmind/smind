@@ -19,8 +19,7 @@ smind profile seed roles
 ```
 
 It creates `lead`, `peer-sonnet`, `validator` and `steward`, skipping any that
-exist. See [Orchestration](orchestration.md) for the seats and
-[The Steward review seat](steward-review.md) for the fourth.
+exist. See [Orchestration](orchestration.md) for the seats.
 
 ## The contract
 

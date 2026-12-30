@@ -48,7 +48,7 @@ async function ready(testId = "row") {
 }
 
 afterEach(() => {
-  delete process.env.SMIND_LEARNING;
+  delete process.env.SMIND_TEST_OVERRIDE;
 });
 
 let desktopFlag = false;
@@ -97,12 +97,12 @@ describe("ConfigSwitchRow", () => {
   });
 
   it("config_env_overridden_switch_disabled_without_the_value", async () => {
-    process.env.SMIND_LEARNING = "hunter2-value-xyz";
-    const d = daemonWith([view("learning.enabled", { writable: false, value: "false", source: "env", env: "SMIND_LEARNING", restart: true })]);
-    const { container } = mount(d, "learning.enabled");
+    process.env.SMIND_TEST_OVERRIDE = "hunter2-value-xyz";
+    const d = daemonWith([view("fleet.enabled", { writable: false, value: "false", source: "env", env: "SMIND_TEST_OVERRIDE", restart: true })]);
+    const { container } = mount(d, "fleet.enabled");
     await ready();
     expect(screen.getByTestId("row-switch")).toBeDisabled();
-    expect(screen.getByTestId("row-env")).toHaveTextContent("SMIND_LEARNING");
+    expect(screen.getByTestId("row-env")).toHaveTextContent("SMIND_TEST_OVERRIDE");
     expect(container.textContent).not.toContain("hunter2-value-xyz");
     expect(document.body.textContent).not.toContain("hunter2-value-xyz");
     fireEvent.click(screen.getByTestId("row-switch"));
@@ -164,10 +164,9 @@ describe("ConfigSwitchRow", () => {
     expect(dialog).not.toHaveTextContent("Pausing the engine");
   });
 
-  it("config_restart_notice_for_fleet_and_learning", async () => {
+  it("config_restart_notice_for_fleet", async () => {
     const all: [WritableConfigKey, boolean][] = [
       ["fleet.enabled", true],
-      ["learning.enabled", true],
       ["plugins.enabled", false],
       ["automations.enabled", false],
     ];
@@ -182,22 +181,22 @@ describe("ConfigSwitchRow", () => {
   });
 
   it("config_refusal_shown_as_sentence_and_switch_returns", async () => {
-    const d = daemonWith([view("learning.enabled", { value: "false", restart: true })], () => {
+    const d = daemonWith([view("fleet.enabled", { value: "false", restart: true })], () => {
       // The daemon refuses, and its real state is an env override.
-      d.setKeys([view("learning.enabled", { value: "false", writable: false, source: "env", env: "SMIND_LEARNING", restart: true })]);
-      throw new Error("config.set: overridden by SMIND_LEARNING, unset it first");
+      d.setKeys([view("fleet.enabled", { value: "false", writable: false, source: "env", env: "SMIND_TEST_OVERRIDE", restart: true })]);
+      throw new Error("config.set: overridden by SMIND_TEST_OVERRIDE, unset it first");
     });
-    mount(d, "learning.enabled");
+    mount(d, "fleet.enabled");
     await ready();
     fireEvent.click(screen.getByTestId("row-switch"));
     fireEvent.click(within(await screen.findByTestId("row-dialog")).getByRole("button", { name: "Turn on" }));
     const dialog = screen.getByTestId("row-dialog");
-    await waitFor(() => expect(dialog).toHaveTextContent("Overridden by SMIND_LEARNING, unset it first."));
+    await waitFor(() => expect(dialog).toHaveTextContent("Overridden by SMIND_TEST_OVERRIDE, unset it first."));
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByTestId("row-dialog")).toBeNull());
     await waitFor(() => expect(screen.getByTestId("row-switch")).toBeDisabled());
     expect(screen.getByTestId("row-switch")).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByTestId("row-env")).toHaveTextContent("SMIND_LEARNING");
+    expect(screen.getByTestId("row-env")).toHaveTextContent("SMIND_TEST_OVERRIDE");
     expect(d.log.filter((c) => c[0] === "config.get").length).toBeGreaterThanOrEqual(2);
   });
 

@@ -46,8 +46,8 @@ func TestSetCustom_ACPAndInstance(t *testing.T) {
 	if c.Runner != RunnerClaude || c.Extends != IDClaudeNative || !c.IsInstance() || c.Base() != IDClaudeNative {
 		t.Fatalf("instance = %+v", c)
 	}
-	// The instance runs the base's code but keeps its own reflector and account out of it.
-	if c.Reflect || c.AccountProvider != "" || c.Delivery != DeliveryProjection || !c.ToolEvents {
+	// The instance runs the base's code but does not inherit its account.
+	if c.AccountProvider != "" || c.Delivery != DeliveryProjection {
 		t.Fatalf("instance capabilities = %+v", c)
 	}
 	if c.Env["CLAUDE_CONFIG_DIR"] != "/d" {
@@ -240,7 +240,7 @@ func TestACPProvider_OpenCode_SpecRegistersWithoutSwitchEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	lab, _ := r.Get("opencode-lab")
-	if lab.Runner != RunnerACP || !lab.ToolEvents || lab.Delivery != DeliveryPreface {
+	if lab.Runner != RunnerACP || lab.Delivery != DeliveryPreface {
 		t.Fatalf("registered spec = %+v", lab)
 	}
 	b, _ := r.Get(IDOpenCode)
@@ -329,7 +329,7 @@ func TestAntigravityBuiltinSpec(t *testing.T) {
 	if !reflect.DeepEqual(s.HealthCommand, []string{"agy"}) {
 		t.Errorf("HealthCommand = %v, want [agy]", s.HealthCommand)
 	}
-	if !s.SupportsAutoAccept || !s.LiveModeSwitch || s.Images != "unknown" || !s.ToolEvents || s.Delivery != DeliveryPreface {
+	if !s.SupportsAutoAccept || !s.LiveModeSwitch || s.Images != "unknown" || s.Delivery != DeliveryPreface {
 		t.Errorf("antigravity flags = %+v", s)
 	}
 	if s.Health.VersionArg != "--version" || s.Health.MinVersion != "1.5.1" || !s.Health.Unverified {

@@ -1,6 +1,6 @@
 // failure-text.safety.test.ts (AC7): no sentence, label or control text of the failure
 // classes may ask to merge, approve or always-allow -- these classes exist so a human
-// decides, never the run itself. Same source-scan shape as mobile's stewardSafety.test.ts:
+// decides, never the run itself. Same source-scan shape as mobile's policySafety.test.ts:
 // read the sources with node:fs, strip comments, then look at what is left. The scan covers
 // all four files that own failure wording (failure-text.ts sentences, failure-class.ts
 // cards and controls, run-error-box.tsx and run-footer-model.ts rendering); comment-only

@@ -2119,12 +2119,12 @@ func cmdTaskChatFork(args []string) int {
 				Reason string `json:"reason"`
 				Detail string `json:"detail"`
 			}
-			why := stewardText(rpc.Message)
+			why := terminalLine(rpc.Message)
 			if json.Unmarshal(rpc.Data, &d) == nil && d.Reason != "" {
-				why = stewardText(d.Reason)
+				why = terminalLine(d.Reason)
 			}
 			if d.Detail != "" {
-				why += ": " + stewardText(d.Detail)
+				why += ": " + terminalLine(d.Detail)
 			}
 			fmt.Fprintf(os.Stderr, "task chat fork: the session cannot be forked here (%s)\n", why)
 			fmt.Fprintln(os.Stderr, "retry with --seeded to start a new session from the earlier turns (the agent will not remember tool calls)")
@@ -2137,7 +2137,7 @@ func cmdTaskChatFork(args []string) int {
 	if chat.Fork != nil && chat.Fork.Mode != "" {
 		forkMode = chat.Fork.Mode
 	}
-	fmt.Printf("%d\t%s\t%s\n", chat.ID, stewardText(chat.Title), forkMode)
+	fmt.Printf("%d\t%s\t%s\n", chat.ID, terminalLine(chat.Title), forkMode)
 	return 0
 }
 

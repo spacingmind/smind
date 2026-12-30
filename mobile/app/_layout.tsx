@@ -49,7 +49,6 @@ function RootStack() {
           <Stack.Screen name="plugin-panel" options={{ title: 'Panel' }} />
           <Stack.Screen name="hosts" options={{ title: 'Hosts' }} />
           <Stack.Screen name="inbox" options={{ title: 'Inbox' }} />
-          <Stack.Screen name="review/[id]" options={{ title: 'Review' }} />
           <Stack.Screen name="policy" options={{ title: 'Permission policy' }} />
           <Stack.Screen name="grants" options={{ title: 'Saved grants' }} />
           <Stack.Screen name="auto-enqueue" options={{ title: 'Auto-enqueue' }} />

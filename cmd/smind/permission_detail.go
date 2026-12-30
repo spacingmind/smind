@@ -84,6 +84,13 @@ func sanitizeForTerminal(s string) string {
 	}, s)
 }
 
+// terminalLine makes agent- or PR-derived text safe to print on one line: tabs
+// and line breaks become spaces, so a value cannot forge another output line,
+// and sanitizeForTerminal drops the rest.
+func terminalLine(s string) string {
+	return sanitizeForTerminal(strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(s))
+}
+
 func formatKB(n int) string { return fmt.Sprintf("%.1f KB", float64(n)/1024) }
 
 // renderPermissionDetail formats d as indented lines for a permission request.

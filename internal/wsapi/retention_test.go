@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
@@ -59,30 +58,6 @@ func TestRunLogsPrunedMarker(t *testing.T) {
 		if len(got.Events) == 0 || !strings.Contains(text.String(), "the final answer") || (tail != 2 && !strings.Contains(text.String(), "pruned after 30 days")) {
 			t.Fatalf("tail=%d: events = %s", tail, b)
 		}
-	}
-}
-
-// The steward's handoff reader returns the same text for a pruned run as for
-// the same run unpruned (equivalence for what the summary keeps).
-func TestStewardFinalRunText_PrunedEqualsFull(t *testing.T) {
-	st := openRetStore(t)
-	// A full run with the same events SeedPrunedRun writes (text e0..e4).
-	p := storetest.SeedPrunedRun(t, st, "pruned-1", "e0e1e2e3e4", 5)
-	if _, err := st.CreateRun(store.Run{ID: "full", TaskID: p.TaskRowID, Provider: "glm", Prompt: "p", Status: "done", Purpose: "user", StartedAt: time.Now().UTC()}); err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < 5; i++ {
-		if _, err := st.AppendRunEvent("full", int64(i), `{"type":0,"text":"e`+string(rune('0'+i))+`"}`); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := finalRunText(st, "full")
-	if err != nil || want != "e0e1e2e3e4" {
-		t.Fatalf("full run text = %q, %v", want, err)
-	}
-	got, err := finalRunText(st, p.RunID)
-	if err != nil || got != want {
-		t.Fatalf("pruned run text = %q, %v; want %q", got, err, want)
 	}
 }
 

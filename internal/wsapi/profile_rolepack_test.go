@@ -54,7 +54,7 @@ func (c *rolePackCraft) build() []profiles.SeatSync {
 		{Name: "onRateLimit", Kind: profiles.KindCapability, State: state(profiles.StateCurrent)},
 	}
 	out := []profiles.SeatSync{s}
-	for _, name := range []string{"peer-sonnet", "validator", "steward", "steward-standards"} {
+	for _, name := range []string{"peer-sonnet", "validator", "steward"} {
 		out = append(out, profiles.SeatSync{Name: name, Status: profiles.SeatMissing})
 	}
 	return out
@@ -140,7 +140,7 @@ func TestProfileRolePack_CheckShape(t *testing.T) {
 	if v.SeatsWithUpdates != 1 {
 		t.Fatalf("seatsWithUpdates = %d, want 1", v.SeatsWithUpdates)
 	}
-	wantSeats := []string{"lead", "peer-sonnet", "validator", "steward", "steward-standards"}
+	wantSeats := []string{"lead", "peer-sonnet", "validator", "steward"}
 	if len(v.Seats) != len(wantSeats) {
 		t.Fatalf("seats = %d, want %d", len(v.Seats), len(wantSeats))
 	}

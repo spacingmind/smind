@@ -16,7 +16,7 @@ const cmdConfigUsage = `usage:
   smind config unset <path>        remove a setting, restoring its default
   smind config reload              re-read config.yaml and apply live keys
 
-settable paths: server.port, server.listen, server.hostnames, fleet.enabled, plugins.enabled, learning.enabled, automations.paused,
+settable paths: server.port, server.listen, server.hostnames, fleet.enabled, plugins.enabled, automations.paused,
   providers.<id>.defaultModel (id: claude-native, codex-native, glm, kimi),
   (server.passwordHash: unset only; use smind set-password)
 changes apply when the daemon restarts (smind stop && smind serve)

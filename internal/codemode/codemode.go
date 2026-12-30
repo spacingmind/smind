@@ -19,7 +19,7 @@ import (
 	"github.com/dop251/goja"
 	"github.com/spacingmind/smind/internal/fasttools"
 	"github.com/spacingmind/smind/internal/guardrail"
-	"github.com/spacingmind/smind/internal/learning/redact"
+	"github.com/spacingmind/smind/internal/redact"
 )
 
 // Resource and safety caps enforced on every code_run invocation.

@@ -1,6 +1,6 @@
 // failureSafety.test.ts (R3a AC7): the mobile failure wording must never
 // read as an approval -- no sentence or label of the failure classes may
-// say merge, approve or always-allow. Source scan in stewardSafety.test.ts's
+// say merge, approve or always-allow. Source scan in policySafety.test.ts's
 // style: read the sources, strip comments, then check the string literals.
 
 import { readFileSync } from 'node:fs';

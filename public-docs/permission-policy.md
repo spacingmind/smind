@@ -199,4 +199,3 @@ and web fetches) are not checked. Only you can change these settings.
   the short version of this page.
 - [Inbox](inbox.md): the permission requests the policy asks about land here.
 - [Configuration reference](configuration.md): `steward.policy.enabled`.
-- [The Steward review seat](steward-review.md): the review engine that shares the `steward:` settings.

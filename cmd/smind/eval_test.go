@@ -94,7 +94,7 @@ func (f *labelsFakeDaemon) Call(_ context.Context, method string, params, result
 	f.params = params
 	b, _ := json.Marshal(map[string]any{"labels": []map[string]any{
 		{"kind": "handoff", "subject": "run-1", "label": "rejected", "reason": "tests never ran"},
-		{"kind": "steward", "subject": "4", "label": "agree"},
+		{"kind": "handoff", "subject": "run-2", "label": "accepted"},
 	}})
 	return json.Unmarshal(b, result)
 }
@@ -103,10 +103,10 @@ func TestEvalCLI_LabelsPrintsJSONLines(t *testing.T) {
 	d := &labelsFakeDaemon{}
 	var out, errOut bytes.Buffer
 	env := evalIO{out: &out, errOut: &errOut, dial: func(context.Context) (daemonCaller, error) { return d, nil }}
-	if code := runEval([]string{"labels", "--kind", "steward"}, env); code != 0 {
+	if code := runEval([]string{"labels", "--kind", "handoff"}, env); code != 0 {
 		t.Fatalf("labels = %d: %s", code, errOut.String())
 	}
-	if p, _ := json.Marshal(d.params); string(p) != `{"kind":"steward"}` {
+	if p, _ := json.Marshal(d.params); string(p) != `{"kind":"handoff"}` {
 		t.Fatalf("params = %s", p)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")

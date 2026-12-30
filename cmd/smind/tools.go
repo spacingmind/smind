@@ -19,7 +19,7 @@ const cmdToolsUsage = `usage:
   smind tools disable <id>...      turn sets off ("all" for every set)
 
 Every set is off until you turn it on. Agents get a set's tools from their next
-run; learning needs a daemon restart. Some sets lift a protection, as the list
+run. Some sets lift a protection, as the list
 says: name those to turn them on. Inside an agent run enable and disable are
 refused.`
 

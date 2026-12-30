@@ -36,7 +36,8 @@ function QuickActionRow({
 export function SidebarQuickActions(props: {
   onNewWorkspace: () => void;
   onSearch: () => void;
-  onAutomations: () => void;
+  /** Left out without it. */
+  onAutomations?: () => void;
   /** The Goals page (#1575); the row is left out without it. */
   onGoals?: () => void;
   searchShortcut?: string | null;
@@ -60,12 +61,14 @@ export function SidebarQuickActions(props: {
         onClick={props.onSearch}
         trailing={props.searchShortcut ? <Kbd keys={props.searchShortcut} /> : undefined}
       />
-      <QuickActionRow
-        icon={Icons.automation}
-        label="Automations"
-        testId="sidebar-quick-automations"
-        onClick={props.onAutomations}
-      />
+      {props.onAutomations && (
+        <QuickActionRow
+          icon={Icons.automation}
+          label="Automations"
+          testId="sidebar-quick-automations"
+          onClick={props.onAutomations}
+        />
+      )}
       {props.onGoals && <QuickActionRow icon={Icons.goal} label="Goals" testId="sidebar-quick-goals" onClick={props.onGoals} />}
     </nav>
   );

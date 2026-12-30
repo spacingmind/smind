@@ -6,6 +6,7 @@ import { OwnerBadge } from "@/components/plugins/owner-badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSkillList } from "@/hooks/use-plugins";
+import { useToolSetOn } from "@/hooks/use-tools";
 import type { AgentProfile } from "@/lib/types";
 
 const NO_FALLBACK = "__none__";
@@ -47,31 +48,35 @@ export function ProfileContractFields<S extends ProfileContractState>({
   const bytes = instructionsBytes(form.instructions);
   const over = bytes > INSTRUCTIONS_MAX_BYTES;
   const toolsOff = form.orchestrationTools === "off";
+  // Orchestration tools and child policy only act with seat rules on; the stored values are still saved.
+  const seatRules = useToolSetOn("seat-rules");
   const available = useSkillList().data ?? [];
   const named = new Set(form.skills.split(/[\s,]+/).filter(Boolean));
 
   return (
     <>
       <GroupTitle>Seat contract</GroupTitle>
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-        <Field label="Orchestration tools" htmlFor={id("orchestration-tools")}>
-          <Select
-            value={form.orchestrationTools}
-            onValueChange={(v) => {
-              const orchestrationTools = v as OrchestrationToolsChoice;
-              setForm((f) => ({ ...f, orchestrationTools, childPolicy: orchestrationTools === "off" ? "none" : f.childPolicy }));
-            }}
-          >
-            <SelectTrigger id={id("orchestration-tools")} data-testid={id("orchestration-tools")} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="unmanaged">Unmanaged</SelectItem>
-              <SelectItem value="on">On</SelectItem>
-              <SelectItem value="off">Off</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
+      <div className={seatRules ? "grid grid-cols-1 gap-2 md:grid-cols-3" : "grid grid-cols-1 gap-2"}>
+        {seatRules && (
+          <Field label="Orchestration tools" htmlFor={id("orchestration-tools")}>
+            <Select
+              value={form.orchestrationTools}
+              onValueChange={(v) => {
+                const orchestrationTools = v as OrchestrationToolsChoice;
+                setForm((f) => ({ ...f, orchestrationTools, childPolicy: orchestrationTools === "off" ? "none" : f.childPolicy }));
+              }}
+            >
+              <SelectTrigger id={id("orchestration-tools")} data-testid={id("orchestration-tools")} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="unmanaged">Unmanaged</SelectItem>
+                <SelectItem value="on">On</SelectItem>
+                <SelectItem value="off">Off</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
         <Field label="Skills" htmlFor={id("skills")}>
           <Input
             id={id("skills")}
@@ -100,24 +105,26 @@ export function ProfileContractFields<S extends ProfileContractState>({
             </div>
           )}
         </Field>
-        <Field label="Child policy" htmlFor={id("child-policy")}>
-          <Select value={form.childPolicy} onValueChange={(v) => setForm((f) => ({ ...f, childPolicy: v as ChildPolicyChoice }))}>
-            <SelectTrigger id={id("child-policy")} data-testid={id("child-policy")} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">None</SelectItem>
-              <SelectItem value="leaf" disabled={toolsOff}>
-                Leaf
-              </SelectItem>
-              <SelectItem value="profiles" disabled={toolsOff}>
-                Profiles
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
+        {seatRules && (
+          <Field label="Child policy" htmlFor={id("child-policy")}>
+            <Select value={form.childPolicy} onValueChange={(v) => setForm((f) => ({ ...f, childPolicy: v as ChildPolicyChoice }))}>
+              <SelectTrigger id={id("child-policy")} data-testid={id("child-policy")} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">None</SelectItem>
+                <SelectItem value="leaf" disabled={toolsOff}>
+                  Leaf
+                </SelectItem>
+                <SelectItem value="profiles" disabled={toolsOff}>
+                  Profiles
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
       </div>
-      {form.childPolicy === "profiles" && (
+      {seatRules && form.childPolicy === "profiles" && (
         <fieldset className="flex min-w-0 flex-col gap-1" data-testid={id("child-profiles")}>
           <legend className="mb-1 text-ui-sm text-foreground-muted">Child profiles this seat may start</legend>
           {otherProfiles.length === 0 ? (

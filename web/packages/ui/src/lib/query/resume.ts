@@ -79,13 +79,11 @@ function liveOnlyKeys(): ReadonlyArray<readonly unknown[]> {
     queryKeys.automationList(),
     queryKeys.inboxAll(),
     queryKeys.validationListAll(),
-    queryKeys.stewardAll(),
     queryKeys.configGet(),
     queryKeys.fleetHosts(),
     queryKeys.forgeStatus(),
     queryKeys.taskGitAll(),
     queryKeys.workspaceTaskGitAll(),
-    queryKeys.learningStatus(),
   ];
 }
 

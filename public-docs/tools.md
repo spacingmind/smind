@@ -25,15 +25,12 @@ The same switches are in **Settings > Tools**.
 | `auto-enqueue` | Puts a validated pull request with green checks in the merge queue. |
 | `handoffs` | Agents report results in a fixed format that the parent accepts or rejects. |
 | `goals` | Agents plan and work toward goals you write, with a daily digest. |
-| `workflows` | Agents can start your saved multi-step workflows. |
 | `supervision` | Run health, line stop and Inbox tools, capacity nudges and host-load notices. |
 | `memory` | Agents keep notes that later chats start with. |
 | `knowledge` | Agents search the workspace's indexed docs. |
 | `tree-channel` | A shared message channel for the agents of one task tree. |
 | `seat-rules` | Profiles limit which agents a seat may start and require a structured brief. |
-| `learning` | Collects evidence from runs and proposes skills. |
 | `automations` | Starts runs on a schedule or on a signal. |
-| `steward` | A review seat gives a second opinion on finished work. |
 
 ## Sets that lift a protection
 
@@ -63,11 +60,13 @@ prompts already in its queue, plugins and paired hosts too.
 
 - Agents do not see the set's tools, and their guide does not mention them.
 - Nothing the set does by itself runs.
+- The web UI hides the set's pages and settings. A direct link still opens them,
+  and results already on a task stay visible.
 - Your own commands still work: `smind goal ls` shows your goals while `goals`
   is off.
 - Nothing is deleted. Turn the set on again and your data is there.
 
-Agents see a change from their next run. Learning needs a daemon restart.
+Agents see a change from their next run.
 
 While `seat-rules` is off, a profile is a preset: it fills in the provider, model
 and permission mode, and does not limit what the agent may start.
@@ -89,8 +88,14 @@ If you used one of these before, turn it on once. For the setup of earlier
 versions:
 
 ```sh
-smind tools enable validation builder-gate auto-enqueue handoffs goals workflows supervision memory knowledge tree-channel seat-rules learning
+smind tools enable validation builder-gate auto-enqueue handoffs goals supervision memory knowledge tree-channel seat-rules
 ```
+
+Learned skills, saved workflows and Steward reviews are gone. Their old rows stay
+in the database and nothing reads them, and their old keys in `config.yaml` are
+ignored. Steward Mode and the permission policy still work. An automation that
+started a saved workflow now fails with a message that says so: delete it and
+create one that starts a task.
 
 Task trees have no depth or concurrency limit by default. The old defaults were
 `orchestration.maxDepth: 2` and `orchestration.maxConcurrentRunsPerTree: 4`; put

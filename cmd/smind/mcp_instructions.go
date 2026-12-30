@@ -25,11 +25,10 @@ var optionalInstructions = []struct {
 }{
 	{[]string{toolsets.Supervision}, "Supervision: run_health flags stale/overdue runs. line_stop_pull/line_stop_status stop or show the workspace line. inbox_list/inbox_count read inbox (read-only, orchestrationTools seats; setters Human-only)."},
 	{[]string{toolsets.TreeChannel}, "Tree channel: tree_post/tree_read (post; an @task mention wakes only that task; read with a resumable cursor)."},
-	{[]string{toolsets.Handoffs, toolsets.Validation, toolsets.BuilderGate, toolsets.Workflows}, "Handoffs: handoff_submit reports your own run outcome (delivered|reopen_request|dependency_request|blocked). handoff_review records lead accept/reject (reviews work; no permission effect)."},
+	{[]string{toolsets.Handoffs, toolsets.Validation, toolsets.BuilderGate}, "Handoffs: handoff_submit reports your own run outcome (delivered|reopen_request|dependency_request|blocked). handoff_review records lead accept/reject (reviews work; no permission effect)."},
 	{[]string{toolsets.Memory}, "Memory: memory_search reads, memory_write records what later sessions need (fact|preference|decision|open_question; workspace or own task scope; id+version updates, stale refused). A new chat's first prompt carries active entries as untrusted data. Decisions wait for Human approval; only the Human deletes."},
 	{[]string{toolsets.Knowledge}, "Knowledge: knowledge_search queries your workspace's indexed docs, plans, handoffs, and active memory (returns cited, bounded results fenced under untrusted)."},
 	{[]string{toolsets.Goals}, "Goals: goal_read reads the Human's goals; the Human writes them. goal_plan_submit sends a plan (items: title, scope, effect, size S|M|L; max 10, 30 points) for your task's goal."},
-	{[]string{toolsets.Workflows}, "Workflows: workflow_start starts a workflow of your workspace that allows agents (agentStart); never from inside a workflow run."},
 	{[]string{toolsets.Validation}, "Validation (when required): validation_contract_submit stores contract before coding; validation_request once on final PR head after CI green; validation_get reads verdict. No tool writes/edits/waives verdicts; mergeReady is label for human."},
 	{[]string{toolsets.FullAuto}, "Full auto is on: you may pick autoApproves modes and autoAccept yourself, without a profile."},
 	{[]string{toolsets.AutoContinue}, "Auto-continue is on: an interrupted run with sideEffects \"some\" needs no human; check what it changed, then task_send."},

@@ -22,7 +22,6 @@ import {
   AtSign,
   Bell,
   Blocks,
-  BookOpen,
   Boxes,
   Bot,
   Brain,
@@ -282,8 +281,6 @@ export const Icons = {
   verdict: ClipboardCheck,
   /** Watching a pull request (#1385): the toggle on the PR chip and panel, and the inbox's Pull requests rows. */
   watch: Eye,
-  /** Learned skills (Settings -> Skills (learned)). */
-  skills: BookOpen,
 
   // --- usage
   /** Account / plan usage windows. */

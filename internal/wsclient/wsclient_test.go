@@ -176,12 +176,12 @@ func TestClient_Call_ServerError(t *testing.T) {
 // structured data of a terminal error survive on *RPCError (additive fields).
 func TestDecodeTerminal_KeepsErrorCodeAndData(t *testing.T) {
 	t.Parallel()
-	env := envelope{Error: &rpcError{Message: "boom", Code: "gate_rejected", Data: json.RawMessage(`{"findings":[{"reason":"guard","detail":"x"}]}`)}}
+	env := envelope{Error: &rpcError{Message: "boom", Code: "invalid_params", Data: json.RawMessage(`{"findings":[{"reason":"guard","detail":"x"}]}`)}}
 	var rpcErr *RPCError
 	if err := decodeTerminal(env, nil); !errors.As(err, &rpcErr) {
 		t.Fatalf("decodeTerminal error = %v, want an *RPCError", err)
 	}
-	if rpcErr.Code != "gate_rejected" || !strings.Contains(string(rpcErr.Data), `"findings"`) {
+	if rpcErr.Code != "invalid_params" || !strings.Contains(string(rpcErr.Data), `"findings"`) {
 		t.Fatalf("RPCError = %+v, want code and data kept", rpcErr)
 	}
 	if err := decodeTerminal(envelope{Error: &rpcError{Message: "plain"}}, nil); !errors.As(err, &rpcErr) || rpcErr.Code != "" || rpcErr.Data != nil {

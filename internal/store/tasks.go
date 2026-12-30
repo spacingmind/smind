@@ -69,7 +69,9 @@ const (
 // Run purposes (runs.purpose, ADR-0026).
 const RunPurposeUser = "user"
 
-const RunPurposeProbe = "probe"
+type execer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
 
 func insertTask(db execer, t Task) (Task, error) {
 	if t.WorktreeMode == "" {
@@ -133,22 +135,6 @@ func (s *Store) CreateSystemTask(workspaceID int64, title, cwd string) (Task, Ch
 		return Task{}, Chat{}, fmt.Errorf("create system task: commit: %w", err)
 	}
 	return t, Chat{ID: chatID, TaskID: t.ID, Title: title, CreatedAt: now}, nil
-}
-
-// GetSystemTask returns workspaceID's hidden system task (kind 'system'), or
-// ok=false when it has none. The learning executor keeps exactly one.
-func (s *Store) GetSystemTask(workspaceID int64) (t Task, ok bool, err error) {
-	row := s.db.QueryRow(
-		`SELECT `+taskCols+` FROM tasks WHERE workspace_id = ? AND kind = 'system' ORDER BY id LIMIT 1`, workspaceID,
-	)
-	t, err = scanTask(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Task{}, false, nil
-	}
-	if err != nil {
-		return Task{}, false, fmt.Errorf("get system task for workspace %d: %w", workspaceID, err)
-	}
-	return t, true, nil
 }
 
 // GetTask returns the task with the given id.
@@ -538,11 +524,32 @@ func (s *Store) DeleteTask(id int64) error {
 	if err != nil {
 		return fmt.Errorf("delete task %d: begin: %w", id, err)
 	}
+	// An older database has these tables, and steward_reviews.task_id would
+	// block the task's delete.
+	for _, old := range []struct{ table, query string }{
+		{"steward_review_passes", `DELETE FROM steward_review_passes WHERE review_id IN (SELECT id FROM steward_reviews WHERE task_id = ?)`},
+		{"steward_reviews", `DELETE FROM steward_reviews WHERE task_id = ?`},
+	} {
+		var n int
+		err := tx.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, old.table).Scan(&n)
+		if err == nil && n > 0 {
+			_, err = tx.Exec(old.query, id)
+		}
+		if err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("delete task %d: %s: %w", id, old.table, err)
+		}
+	}
 	for _, step := range []struct{ name, query string }{
 		{"detach children", `UPDATE tasks SET parent_task_id = NULL WHERE parent_task_id = ?`},
 		{"delete run excerpts", `DELETE FROM run_excerpts WHERE run_id IN (SELECT id FROM runs WHERE task_id = ?)`},
 		{"delete run events", `DELETE FROM run_events WHERE run_id IN (SELECT id FROM runs WHERE task_id = ?)`},
 		{"delete run usage", `DELETE FROM run_usage WHERE task_id = ?`},
+		{"delete turn undos", `DELETE FROM turn_undos WHERE run_id IN (SELECT id FROM runs WHERE task_id = ?)`},
+		{"delete run handoffs", `DELETE FROM run_handoffs WHERE task_id = ?`},
+		{"delete handoff gates", `DELETE FROM handoff_gates WHERE task_id = ?`},
+		{"delete validations", `DELETE FROM validations WHERE task_id = ?`},
+		{"delete validation contracts", `DELETE FROM validation_contracts WHERE task_id = ?`},
 		{"delete runs", `DELETE FROM runs WHERE task_id = ?`},
 		{"delete chat queue", `DELETE FROM chat_queue WHERE chat_id IN (SELECT id FROM chats WHERE task_id = ?)`},
 		{"delete chat forks", `DELETE FROM chat_forks WHERE chat_id IN (SELECT id FROM chats WHERE task_id = ?)`},

@@ -292,3 +292,9 @@ func policyHandlers(engine *permpolicy.Engine, db *store.Store, defaultBase ...f
 	}
 	return hs
 }
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}

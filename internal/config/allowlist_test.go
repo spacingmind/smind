@@ -13,14 +13,11 @@ var wantWritable = map[string]bool{
 	"automations.paused":  true,
 	"plugins.enabled":     true,
 	"fleet.enabled":       true,
-	"learning.enabled":    true,
-	"steward.enabled":     true,
 	"tools.validation":    true,
 	"tools.builderGate":   true,
 	"tools.autoEnqueue":   true,
 	"tools.handoffs":      true,
 	"tools.goals":         true,
-	"tools.workflows":     true,
 	"tools.supervision":   true,
 	"tools.memory":        true,
 	"tools.knowledge":     true,
@@ -115,7 +112,7 @@ func Test_config_get_secret_keys_absent(t *testing.T) {
 }
 
 func Test_config_effective_source(t *testing.T) {
-	for _, k := range []string{EnvLearning, EnvBrowserDisabled, EnvListen, EnvHostnames, EnvPassword} {
+	for _, k := range []string{EnvBrowserDisabled, EnvListen, EnvHostnames, EnvPassword} {
 		t.Setenv(k, "")
 	}
 
@@ -123,7 +120,6 @@ func Test_config_effective_source(t *testing.T) {
 	useHome(t, "")
 	for key, want := range map[string]string{
 		"automations.enabled": "false",
-		"learning.enabled":    "false",
 		"relay.maxDevices":    "16",
 		"server.port":         "4648",
 	} {
@@ -137,8 +133,8 @@ func Test_config_effective_source(t *testing.T) {
 	}
 
 	// A value in config.yaml: the file.
-	useHome(t, "automations:\n  enabled: true\nfleet:\n  enabled: true\nlearning:\n  enabled: true\n")
-	for _, key := range []string{"automations.enabled", "fleet.enabled", "learning.enabled"} {
+	useHome(t, "automations:\n  enabled: true\nfleet:\n  enabled: true\n")
+	for _, key := range []string{"automations.enabled", "fleet.enabled"} {
 		ev, err := Effective(key)
 		if err != nil {
 			t.Fatalf("Effective(%q): %v", key, err)
@@ -149,13 +145,13 @@ func Test_config_effective_source(t *testing.T) {
 	}
 
 	// The environment wins over the file, and only its NAME is reported.
-	t.Setenv(EnvLearning, "0")
-	ev, err := Effective("learning.enabled")
+	t.Setenv(EnvBrowserDisabled, "1")
+	ev, err := Effective("browser.disabled")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ev.Value != "false" || ev.Source != "env" || ev.Env != EnvLearning {
-		t.Errorf("Effective(learning.enabled) = %+v, want value false source env env %q", ev, EnvLearning)
+	if ev.Value != "true" || ev.Source != "env" || ev.Env != EnvBrowserDisabled {
+		t.Errorf("Effective(browser.disabled) = %+v, want value true source env env %q", ev, EnvBrowserDisabled)
 	}
 	if strings.Contains(ev.Value, "SMIND") {
 		t.Errorf("the environment variable's value leaked: %+v", ev)

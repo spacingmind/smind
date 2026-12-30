@@ -77,7 +77,7 @@ func assertIsolatedFlags(t *testing.T, args []string, systemPrompt string) {
 	}
 }
 
-func TestReflector_HasNoTools(t *testing.T) {
+func TestIsolation_HasNoTools(t *testing.T) {
 	t.Parallel()
 	wm, task := newIsolatedTask(t, "echo-args")
 	r := claudeNativeRunner(t, wm)
@@ -94,7 +94,7 @@ func TestReflector_HasNoTools(t *testing.T) {
 	assertIsolatedFlags(t, args, "you reflect")
 }
 
-func TestReflector_NoMcpNoAddDir(t *testing.T) {
+func TestIsolation_NoMcpNoAddDir(t *testing.T) {
 	t.Parallel()
 	r, st, task := newClaudeMcpEnv(t)
 	if err := os.RemoveAll(filepath.Join(*task.WorktreePath, ".git")); err != nil {
@@ -222,7 +222,7 @@ func TestRunPromptIsolated_ClosesClientBeforeDone(t *testing.T) {
 	}
 }
 
-func TestReflector_MaxTurnsOverride(t *testing.T) {
+func TestIsolation_MaxTurnsOverride(t *testing.T) {
 	t.Parallel()
 	wm, task := newIsolatedTask(t, "echo-args")
 	r := claudeNativeRunner(t, wm)
@@ -234,7 +234,7 @@ func TestReflector_MaxTurnsOverride(t *testing.T) {
 	}
 }
 
-func TestReflector_UnchangedRunPromptFlags(t *testing.T) {
+func TestIsolation_UnchangedRunPromptFlags(t *testing.T) {
 	t.Parallel()
 	wm, task := newIsolatedTask(t, "echo-args")
 	r := claudeNativeRunner(t, wm)
@@ -472,7 +472,7 @@ func TestInitViolation_RealCLIShape(t *testing.T) {
 	if got := initViolation(json.RawMessage(real)); got != "" {
 		t.Fatalf("initViolation(real isolated init) = %q, want none", got)
 	}
-	leak := strings.Replace(real, `"skills":[]`, `"skills":["learned-x"]`, 1)
+	leak := strings.Replace(real, `"skills":[]`, `"skills":["custom-x"]`, 1)
 	if got := initViolation(json.RawMessage(leak)); got != "skills" {
 		t.Fatalf("initViolation(skills leak) = %q, want skills", got)
 	}

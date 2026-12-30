@@ -193,7 +193,7 @@ func TestReaders_RetentionPrune(t *testing.T) {
 }
 
 // TestReaders_StoreLevel: rows of both forms through the store reads other
-// packages use (fleet, learning, steward), as raw text per run.
+// packages use (fleet, steward), as raw text per run.
 func TestReaders_StoreLevel(t *testing.T) {
 	p := newPair(t, readerStream(), false)
 	text := func(id string, after int64) (s string, maxSeq int64) {

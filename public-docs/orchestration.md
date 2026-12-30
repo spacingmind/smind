@@ -245,8 +245,7 @@ boundary against its own agents. What it adds is cheap and provider-side:
   has no per-path read-deny setting that smind could pass, so smind adds no
   rules there. Treat a Codex run as able to read these files.
 - **Stronger isolation:** run the daemon, or the agents, inside an OS-level
-  sandbox or a container. The learning probe already does this for its own
-  runs.
+  sandbox or a container.
 
 Further reading: the [plugin system decision record (git history)](https://github.com/spacingmind/smind/blob/b84266ea4/docs/decisions/0042-plugin-system.md)
 states the same same-user limit for plugin processes.

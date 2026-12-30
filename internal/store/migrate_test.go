@@ -1051,3 +1051,70 @@ func TestMigrate_AgentQuestionsOffForExistingProfiles(t *testing.T) {
 		}
 	}
 }
+func countRows(t *testing.T, s *Store, q string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := s.db.QueryRow(q, args...).Scan(&n); err != nil {
+		t.Fatalf("count %q: %v", q, err)
+	}
+	return n
+}
+
+func TestLegacyLearningTables(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "smind.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tableExists(t, s, "learned_skills") || tableExists(t, s, "learning_jobs") {
+		t.Fatal("unexpected tables in new database")
+	}
+	ws, err := s.CreateWorkspace(Workspace{Path: "/repo", Title: "repo", RoutingPolicy: "hard"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, chat, err := s.CreateSystemTask(ws.ID, "system", "/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateRun(Run{ID: "old", TaskID: task.ID, ChatID: chat.ID, Provider: "glm", Status: "done", Purpose: "reflect", StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	// Only the old foreign keys and identifiers matter here.
+	if _, err := s.db.Exec(`
+		CREATE TABLE learned_skills (id INTEGER PRIMARY KEY, workspace_id INTEGER REFERENCES workspaces(id));
+		CREATE TABLE learned_skill_loads (skill_id INTEGER REFERENCES learned_skills(id), run_id TEXT);
+		CREATE TABLE learning_jobs (workspace_id INTEGER REFERENCES workspaces(id), chat_id INTEGER, run_id TEXT);
+		CREATE TABLE learning_probes (id INTEGER PRIMARY KEY, workspace_id INTEGER REFERENCES workspaces(id));
+		CREATE TABLE learning_probe_arms (probe_id INTEGER REFERENCES learning_probes(id), run_id TEXT);
+		INSERT INTO learned_skills VALUES (1, ?1);
+		INSERT INTO learned_skill_loads VALUES (1, 'old');
+		INSERT INTO learning_jobs VALUES (?1, ?2, 'old');
+		INSERT INTO learning_probes VALUES (1, ?1);
+		INSERT INTO learning_probe_arms VALUES (1, 'old');`, ws.ID, chat.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.DeleteTask(task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, s, "SELECT count(*) FROM runs WHERE id = 'old'"); n != 0 {
+		t.Fatal("task deletion left the run behind")
+	}
+	if n := countRows(t, s, "SELECT count(*) FROM learning_jobs WHERE run_id = 'old'"); n != 1 {
+		t.Fatal("missing legacy job")
+	}
+	if err := s.DeleteWorkspace(ws.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, s, "SELECT count(*) FROM learned_skill_loads"); n != 0 {
+		t.Fatal("workspace deletion left skill loads behind")
+	}
+}

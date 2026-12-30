@@ -218,21 +218,6 @@ func TestBuildInstructions_PluginSkills_ActiveOnly(t *testing.T) {
 	}
 }
 
-func TestMergeDelivery_AddsPluginSkillsToLearnedOnes(t *testing.T) {
-	a := taskrunner.Delivery{AddDirs: []string{"/learn"}, Preface: "L"}
-	b := taskrunner.Delivery{AddDirs: []string{"/plug"}, Preface: "P"}
-	got := mergeDelivery(a, b)
-	if len(got.AddDirs) != 2 || got.AddDirs[0] != "/learn" || got.AddDirs[1] != "/plug" || got.Preface != "L\nP" {
-		t.Fatalf("merged = %+v", got)
-	}
-	if len(a.AddDirs) != 1 {
-		t.Fatal("merge must not alias the learned delivery's slice")
-	}
-	if got := mergeDelivery(taskrunner.Delivery{}, b); len(got.AddDirs) != 1 || got.Preface != "P" {
-		t.Fatalf("plugin-only = %+v", got)
-	}
-}
-
 func TestValidatorEnv_LegacyProfileStillGetsMCP(t *testing.T) {
 	_, st := newTestWorkspaceManager(t)
 	reg := newTestRegistry(t, st)
@@ -250,5 +235,22 @@ func TestValidatorEnv_LegacyProfileStillGetsMCP(t *testing.T) {
 	c = taskrunner.RunContractFrom(reg.withRunContract(context.Background(), &run{id: "other", taskID: 8, profileID: p.ID}))
 	if c.Mcp != nil {
 		t.Fatal("token handed to another task")
+	}
+}
+
+// TestRunContract_PlainProfileInstructionsOnly: a profile with role text and
+// no tool settings gets its instructions and nothing else.
+func TestRunContract_PlainProfileInstructionsOnly(t *testing.T) {
+	t.Parallel()
+	_, st := newTestWorkspaceManager(t)
+	reg := newTestRegistry(t, st)
+	p, err := st.CreateAgentProfile(store.AgentProfile{Name: "plain", Provider: "glm", Instructions: "ROLE"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &run{id: "run-42", taskID: 7, chatID: 9, profileID: p.ID}
+	c := taskrunner.RunContractFrom(reg.withRunContract(context.Background(), r))
+	if c.Mcp != nil || c.DisallowedTools != nil || c.Instructions != "ROLE" {
+		t.Fatalf("contract = %+v, want instructions only", c)
 	}
 }
