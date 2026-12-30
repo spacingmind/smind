@@ -23,7 +23,6 @@ import { desktop, isDesktop } from "@/lib/platform";
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { isTaskWindow } from "@/lib/task-window";
 import { Icons, type IconComponent } from "@/lib/icons";
-import { PendingProposalBadge } from "@/components/learning/pending-badge";
 import { InboxBadge } from "@/components/inbox/inbox-badge";
 import { queryKeys } from "@/lib/query-keys";
 import type { ConnectivityHost } from "@/lib/types";
@@ -445,7 +444,6 @@ export function SidebarFooterActions({
             testId="sidebar-settings-button"
             action="settings.open"
             onClick={() => onOpenSettings?.()}
-            badge={<PendingProposalBadge className="absolute top-1 right-1" />}
           />
           )}
         </div>

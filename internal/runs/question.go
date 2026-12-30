@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spacingmind/smind/internal/learning/redact"
+	"github.com/spacingmind/smind/internal/redact"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
@@ -158,9 +158,9 @@ func (d runPermissionDecider) DecideQuestion(ctx context.Context, req taskrunner
 		return taskrunner.QuestionOutcome{}, fmt.Errorf("runs: question request id: %w", err)
 	}
 
-	// A system run or a daemon-owned seat never parks a question: no human
-	// is attached to it (ADR-0055 §3).
-	if _, seat := d.reg.seatSpec(d.r.taskID); d.r.purpose != "" || seat {
+	// A system run never parks a question: no human is attached to it
+	// (ADR-0055 §3).
+	if d.r.purpose != "" {
 		d.recordQuestionResolved(requestID, taskrunner.QuestionResolvedNoHuman, nil)
 		return declineOutcome(taskrunner.QuestionResolvedNoHuman, taskrunner.QuestionNoteNoHuman), nil
 	}
@@ -533,13 +533,9 @@ func closeOrphanQuestions(st *store.Store) error {
 // question capability (ADR-0055 D4): a run whose profile explicitly opted in
 // (agent_questions, off by default) and whose setting is `ask`. The default
 // `ask` alone is not an opt-in: it is what every existing profile has. A run
-// with no profile, a system run and a daemon-owned seat never advertise (they
-// would only decline), so an agent is never offered a channel nobody answers.
+// with no profile and a system run never advertise (they would only decline), so an agent is never offered a channel nobody answers.
 func (reg *Registry) elicitationEnabled(r *run) bool {
 	if r.profileID == 0 || r.purpose != "" || reg.st == nil {
-		return false
-	}
-	if _, seat := reg.seatSpec(r.taskID); seat {
 		return false
 	}
 	p, err := reg.st.GetAgentProfile(r.profileID)

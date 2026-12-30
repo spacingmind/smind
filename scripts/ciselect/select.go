@@ -45,7 +45,6 @@ var repoWideGuardPackages = []string{
 	"./internal/fsutil",
 	"./internal/crash",
 	"./internal/gate",
-	"./internal/learning/probe/sandbox",
 	"./scripts/ciselect",
 	"./cmd/smind",
 }

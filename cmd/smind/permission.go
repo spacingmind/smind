@@ -48,7 +48,7 @@ func runPermission(ctx context.Context, args []string, stdout, stderr io.Writer)
 		fmt.Fprintln(stderr, cmdPermissionUsage)
 		return 2
 	}
-	a, err := parseLearnArgs(args[1:], []string{"--index", "--run", "--call"}, []string{"--reveal", "--json"})
+	a, err := parseSubcommandArgs(args[1:], []string{"--index", "--run", "--call"}, []string{"--reveal", "--json"})
 	if err != nil {
 		fmt.Fprintf(stderr, "smind permission show: %v\n%s\n", err, cmdPermissionUsage)
 		return 2

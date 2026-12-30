@@ -83,8 +83,6 @@ server:
   listen: "127.0.0.1:$PORT"
 automations:
   enabled: true
-learning:
-  enabled: false
 push:
   enabled: false
 providers:

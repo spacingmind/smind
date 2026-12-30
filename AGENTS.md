@@ -68,9 +68,7 @@ which their relative links point to. Their smind meaning:
   files) are skipped; say so in one line.
 - `reflect`: route each learning to a skill smind owns under `.agents/skills/`
   (`plan`, `adr`, `verify`, ...) and edit it in a PR. A learning about a
-  vendored skill goes into this mapping, never into the skill file. A learning
-  about using smind itself goes to `smind learn` as a proposal. Never edit a
-  plugin cache.
+  vendored skill goes into this mapping, never into the skill file. Never edit a plugin cache.
 - `correct`: "agent instruction file" is this `AGENTS.md`; keep its rule table
   in an `## Enforced rules` section here.
 - `show-me-your-work`: its default location applies (`decisions.tsv`, or

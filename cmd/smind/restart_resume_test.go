@@ -22,10 +22,6 @@ func TestRestartResume_EngineScope(t *testing.T) {
 	if supervisorRestartEnabled(db, cfg, ws.ID) {
 		t.Fatal("default workspace enabled")
 	}
-	cfg.Steward.Enabled = true
-	if supervisorRestartEnabled(db, cfg, ws.ID) {
-		t.Fatal("review switch enabled recovery")
-	}
 	cfg.Automations.Enabled = true
 	if !supervisorRestartEnabled(db, cfg, ws.ID) {
 		t.Fatal("automation engine did not enable recovery")

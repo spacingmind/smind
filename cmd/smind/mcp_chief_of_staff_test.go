@@ -9,7 +9,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spacingmind/smind/internal/goal"
-	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/wsapi"
 )
 
@@ -46,8 +45,9 @@ func TestChiefOfStaffMCPEntry_OnlyItsTools(t *testing.T) {
 		t.Fatalf("unknown seat: err = %v, want a refusal", err)
 	}
 	t.Setenv(goal.EnvSeat, goal.ChiefOfStaffSeat)
-	t.Setenv(steward.EnvReviewID, "9")
-	t.Setenv(steward.EnvToken, "s")
+	t.Setenv("SMIND_VALIDATION_ID", "9")
+	t.Setenv("SMIND_CONTRACT_ID", "8")
+	t.Setenv("SMIND_VERDICT_TOKEN", "s")
 	if _, err := seatServerFor(nil); err == nil || !strings.Contains(err.Error(), "never both") {
 		t.Fatalf("two seat envs: err = %v, want a refusal", err)
 	}

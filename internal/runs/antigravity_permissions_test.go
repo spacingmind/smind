@@ -2,7 +2,6 @@ package runs
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -84,33 +83,8 @@ func TestAntigravity_LiveModeSwitch_FullAccessAndDefault(t *testing.T) {
 	}
 }
 
-func TestAntigravity_FullAccessRespectsSeatFloorAndRemoteGuard(t *testing.T) {
+func TestAntigravity_FullAccessRespectsRemoteGuard(t *testing.T) {
 	t.Parallel()
-
-	t.Run("seat floor denies never-allowed command even in full-access", func(t *testing.T) {
-		t.Parallel()
-		reg, r, _, n := seatRun(t, taskrunner.PermissionSettings{}, "-", false, SeatSpec{Floor: denyAllFloor("the steward seat has no shell")}, true)
-		r.mu.Lock()
-		r.provider = taskrunner.Provider(providers.IDAntigravity)
-		r.perm.Mode = "full-access"
-		r.mu.Unlock()
-		d := runPermissionDecider{reg: reg, r: r}
-
-		got, reason, err := d.DecideDetailedWithReason(context.Background(), "run Bash", bashDetail("rm -rf /"), allowDenyOptions)
-		if err != nil || got != "deny-1" {
-			t.Fatalf("DecideDetailedWithReason(full-access + seat floor) = (%q, %v), want (deny-1, nil)", got, err)
-		}
-		if !strings.HasPrefix(reason, "steward seat floor") {
-			t.Fatalf("reason = %q, want steward seat floor prefix", reason)
-		}
-		_, resolved := permEvents(r)
-		if len(resolved) != 1 || resolved[0].PermissionResolution != taskrunner.PermissionResolvedByPolicyDeny {
-			t.Fatalf("resolved = %+v, want PermissionResolvedByPolicyDeny", resolved)
-		}
-		if pendingCount(r) != 0 || n.pending.Load() != 0 {
-			t.Fatalf("pending = %d, notifications = %d, want 0", pendingCount(r), n.pending.Load())
-		}
-	})
 
 	t.Run("remote-origin run does not auto-approve in full-access", func(t *testing.T) {
 		t.Parallel()

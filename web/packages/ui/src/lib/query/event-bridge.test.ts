@@ -177,13 +177,6 @@ describe("applyDaemonEvent", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.providerList() });
   });
 
-  it("steward.updated invalidates steward and inbox reads", () => {
-    const qc = createQueryClient();
-    const invalidate = vi.spyOn(qc, "invalidateQueries");
-    applyDaemonEvent(qc, "steward.updated", { taskId: 4, reviewId: 7, status: "done" });
-    expect(invalidate.mock.calls.map((c) => c[0]?.queryKey)).toEqual([queryKeys.stewardAll(), queryKeys.inboxAll()]);
-  });
-
   it("does not create cache entries nobody asked for", () => {
     const qc = createQueryClient();
     applyDaemonEvent(qc, "account.usage", { usage: usage(2, "Fresh") });
@@ -265,32 +258,6 @@ describe("applyDaemonEvent", () => {
       qc.setQueryData(queryKeys.workspaceTree(), [{ ...ws, spaces: [], ungroupedTasks: [] }]);
       applyDaemonEvent(qc, "task.created", { task: { inPlace: false, ID: 2, WorkspaceID: 1, SpaceID: 99, Title: "two", Status: "idle", WorktreePath: null, Branch: null, CreatedAt: "", UpdatedAt: "", ArchivedAt: null } });
       expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.workspaceTree() });
-    });
-  });
-
-  describe("learnedSkill.probe.*", () => {
-    const topics = ["learnedSkill.probe.started", "learnedSkill.probe.arm", "learnedSkill.probe.finished", "learnedSkill.probe.failed"];
-
-    it.each(topics)("%s invalidates that proposal's probe, estimate and its workspace's list only", (topic) => {
-      const qc = createQueryClient();
-      const invalidate = vi.spyOn(qc, "invalidateQueries");
-      applyDaemonEvent(qc, topic, { probeId: 5, proposalId: 9, workspaceId: 1, status: "running" });
-      expect(invalidate.mock.calls.map((c) => c[0]?.queryKey)).toEqual([
-        queryKeys.probe(9),
-        queryKeys.probeEstimateOf(9),
-        queryKeys.probesOfWorkspace(1),
-      ]);
-    });
-
-    it("falls back to every probe entry when the payload names nothing", () => {
-      const qc = createQueryClient();
-      const invalidate = vi.spyOn(qc, "invalidateQueries");
-      applyDaemonEvent(qc, "learnedSkill.probe.arm", null);
-      expect(invalidate.mock.calls.map((c) => c[0]?.queryKey)).toEqual([
-        queryKeys.probeAll(),
-        queryKeys.probeEstimateAll(),
-        queryKeys.probesAll(),
-      ]);
     });
   });
 

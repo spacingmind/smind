@@ -67,7 +67,6 @@ const driftedCheck = (): Check => ({
       ],
     },
     missing('steward'),
-    missing('steward-standards'),
   ],
 })
 
@@ -188,7 +187,7 @@ test('RP-01 the real daemon answers the check in the documented shape', async ({
   try {
     const check = await rpc.call('profile.rolePack.check')
     expect(typeof check.packVersion).toBe('number')
-    expect(check.seats.map((s: { name: string }) => s.name)).toEqual(['peer-sonnet', 'lead', 'validator', 'steward', 'steward-standards', 'chief-of-staff'])
+    expect(check.seats.map((s: { name: string }) => s.name)).toEqual(['peer-sonnet', 'lead', 'validator', 'steward', 'chief-of-staff'])
     for (const s of check.seats) expect(Array.isArray(s.fields), `${s.name}.fields`).toBe(true)
     expect(typeof check.seatsWithUpdates).toBe('number')
     await expect(rpc.call('profile.rolePack.apply', { take: ['nosuchseat'] })).rejects.toThrow(/nosuchseat/)

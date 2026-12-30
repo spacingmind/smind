@@ -17,7 +17,7 @@ import (
 
 // pruneEligible selects the runs whose detailed events may go: finished before
 // the cutoff, never a running run, and either not a live task's run (archived
-// task, system task, or a non-user purpose such as a learning probe) or already
+// task, system task, or a non-user purpose) or already
 // marked pruned (its leftover rows are finished off whatever the task became).
 // The one ? is the cutoff.
 const pruneEligible = `r.finished_at IS NOT NULL AND r.finished_at < ? AND r.status != 'running'

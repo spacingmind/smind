@@ -10,8 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/spacingmind/smind/internal/learning/redact"
 	"github.com/spacingmind/smind/internal/plugins/host"
+	"github.com/spacingmind/smind/internal/redact"
 	"github.com/spacingmind/smind/internal/store"
 )
 

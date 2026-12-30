@@ -27,8 +27,6 @@ export interface AutomationTemplate {
   maxRunMinutes: number;
   baseRef?: string;
   worktree?: "git" | "none";
-  /** Starts this workflow instead of one task; profileId and model are then unused. */
-  workflowId?: number;
 }
 
 export interface AutomationRails {

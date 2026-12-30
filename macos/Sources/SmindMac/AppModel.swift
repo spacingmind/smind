@@ -50,6 +50,19 @@ final class AppModel {
 
     /// What the main window shows while no task is open.
     enum Page: String, CaseIterable { case home, inbox, goals, automations }
+    var pages: [Page] {
+        Page.allCases.filter {
+            switch $0 {
+            case .home, .inbox: true
+            case .goals, .automations: hub.tools.isOn($0.rawValue)
+            }
+        }
+    }
+
+    func checkPage() {
+        if !pages.contains(page) { page = .home }
+    }
+
     private(set) var page = Page.home
     /// A plugin's panel in place of the page.
     private(set) var panel: PluginPanelID?

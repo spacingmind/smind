@@ -52,7 +52,7 @@ export interface DaemonNotification {
 export class RpcError extends Error {
   /** Machine-readable error kind from the daemon (rpcError.code), when it provides one -- e.g. "conflict" for a rejected conditional file.write. */
   readonly code?: string;
-  /** Structured detail the daemon attached to the error (rpcError.data), e.g. a `gate_rejected` error's `findings`. */
+  /** Structured detail the daemon attached to the error (rpcError.data). */
   readonly data?: unknown;
 
   constructor(message: string, code?: string, data?: unknown) {

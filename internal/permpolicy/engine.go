@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/spacingmind/smind/internal/learning/redact"
+	"github.com/spacingmind/smind/internal/redact"
 	"github.com/spacingmind/smind/internal/store"
 	"gopkg.in/yaml.v3"
 )

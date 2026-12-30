@@ -71,7 +71,7 @@ func TestRegistry_SetPlugins_OrderAndShape(t *testing.T) {
 		t.Fatalf("order = %v", got)
 	}
 	s, _ := r.Get("acme/a")
-	if !s.Custom || s.Runner != RunnerACP || s.Reflect || s.AccountProvider != "" || s.Delivery != DeliveryPreface {
+	if !s.Custom || s.Runner != RunnerACP || s.AccountProvider != "" || s.Delivery != DeliveryPreface {
 		t.Fatalf("spec = %+v", s)
 	}
 }

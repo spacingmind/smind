@@ -25,7 +25,6 @@ import (
 	"github.com/spacingmind/smind/internal/ghctx"
 	"github.com/spacingmind/smind/internal/gitstate"
 	"github.com/spacingmind/smind/internal/history/native"
-	"github.com/spacingmind/smind/internal/inbox"
 	"github.com/spacingmind/smind/internal/knowledge"
 	"github.com/spacingmind/smind/internal/mcpservers"
 	"github.com/spacingmind/smind/internal/permpolicy"
@@ -37,7 +36,6 @@ import (
 	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/runhealth"
 	"github.com/spacingmind/smind/internal/runs"
-	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/terminal"
@@ -129,7 +127,6 @@ type API struct {
 	requestLog *RequestLog
 
 	automations *automationHost
-	workflows   *workflowHost
 	knowledge   *knowledge.Service
 	browser     *browserHost
 	inbox       *inboxHost
@@ -231,9 +228,6 @@ type API struct {
 	// forgeAuth backs forge.status/setToken/logout and the https credential
 	// helper for the daemon's own git network calls.
 	forgeAuth *forgeAuth
-
-	// learning backs the human-only learning.* RPCs (SetLearning).
-	learning *learningHost
 
 	// fleet is the ADR-0048 callee side; nil until SetFleet.
 	fleet *fleetHost
@@ -631,20 +625,10 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range memoryHandlers(db, reg, bus) {
 		hs[method] = h
 	}
-	workflows := &workflowHost{db: db}
-	for method, h := range workflowHandlers(workflows) {
-		hs[method] = h
-	}
 	knowledgeSvc := knowledge.NewService(db, knowledge.Options{})
 	for method, h := range knowledgeHandlers(db, knowledgeSvc) {
 		hs[method] = h
 	}
-	stewardSvc := newStewardService(db, bus, valSvc)
-	stewardH := newStewardHost(stewardHostOptions{Svc: stewardSvc, Rails: &steward.Rails{Store: db, Config: configSteward}, Collect: newStewardCollector(db, valSvc, gitSvc).withConfig(configSteward).collect, WM: wm, DB: db, Reg: reg, Runner: runner, ProfReg: profReg})
-	for method, h := range stewardHandlers(stewardH) {
-		hs[method] = h
-	}
-	reg.AddObserver(newStewardObserver(stewardH, db))
 	hs["session.identify"] = handleSessionIdentify(reg)
 	hs["session.projects"] = newSessionProjectsHost(wm, runner).handle
 	browserH := newBrowserHost(db, reg)
@@ -693,52 +677,6 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		inboxH.Poke()
 		autoEnq.Kick()
 	}
-	// The inbox's review rows come from the steward reviews: one current
-	// (newest, finished) review per live task, with only the fields the
-	// summary is allowed to carry.
-	inboxH.setReviews(func() ([]inbox.Review, error) {
-		views, err := stewardSvc.ListCurrent(200)
-		if err != nil {
-			return nil, err
-		}
-		taskArchived := map[int64]bool{}
-		var out []inbox.Review
-		for _, v := range views { // newest first
-			if v.Status != "done" && v.Status != "blocked" {
-				continue
-			}
-			archived, ok := taskArchived[v.TaskID]
-			if !ok {
-				t, err := db.GetTask(v.TaskID)
-				archived = err != nil || t.ArchivedAt != nil
-				taskArchived[v.TaskID] = archived
-			}
-			if archived {
-				continue
-			}
-			failing := make([]string, 0, len(v.Gates))
-			for _, g := range v.Gates {
-				if g.Failing() {
-					failing = append(failing, g.ID)
-				}
-			}
-			var axes []inbox.ItemAxis
-			for _, a := range v.Axes {
-				axes = append(axes, inbox.ItemAxis{Axis: string(a.Axis), Verdict: a.SeatVerdict, Status: a.Status, Reason: a.BlockedReason})
-			}
-			out = append(out, inbox.Review{ID: v.ID, TaskID: v.TaskID, Verdict: v.Verdict, Status: v.Status, Stale: v.Stale,
-				ValidationID: v.ValidationID, HeadSHA: v.HeadSHA, PRNumber: v.PRNumber, FailingGates: failing, CreatedAt: v.CreatedAt, Axes: axes})
-		}
-		return out, nil
-	})
-	// A landed review changes the inbox (a review row appears or replaces a
-	// verdict row) and steward.updated alone does not re-derive it, so the
-	// service's publish pokes the inbox too.
-	origStewardPublish := stewardSvc.Publish
-	stewardSvc.Publish = func(taskID, id int64, status string) {
-		origStewardPublish(taskID, id, status)
-		inboxH.Poke()
-	}
 	for method, h := range inboxHandlers(inboxH) {
 		hs[method] = h
 	}
@@ -760,11 +698,11 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		}),
 		Brief: func(taskID int64) string { return wsmode.TaskBrief(db, taskID) },
 		MaxPerHour: func() int {
-			c, err := configSteward()
+			c, err := config.Load()
 			if err != nil {
 				return 0
 			}
-			return c.ModeMaxPerHour
+			return c.Steward.ModeMaxPerHour
 		},
 	}))
 	for method, h := range workspaceModeHandlers(db) {
@@ -868,11 +806,6 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	hs["forge.status"] = handleForgeStatus(fauth)
 	hs["forge.setToken"] = handleForgeSetToken(fauth)
 	hs["forge.logout"] = handleForgeLogout(fauth)
-	learning := newLearningHost(db, bus)
-	for method, h := range learningHandlers(learning) {
-		hs[method] = h
-	}
-	hs["workspace.delete"] = learning.beforeWorkspaceDelete(hs["workspace.delete"])
 	clientViews := newClientViewHost(db)
 	for method, h := range clientViewHandlers(clientViews) {
 		hs[method] = h
@@ -891,7 +824,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pluginReg.bindNotifier(&pluginNotifier{db: db, lim: newNoticeLimiter(), poke: inboxH.Poke})
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
-	api := &API{toolGuard: &toolGuard{db: db, runs: reg}, daemonHooks: hooks, gate: gs, criteria: criteria, plans: plans, digest: digest, autoEnqueue: autoEnq, goalRunner: runnerG, inbox: inboxH, policySweep: policySweep, automations: automations, workflows: workflows, knowledge: knowledgeSvc, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, clientViews: clientViews, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
+	api := &API{toolGuard: &toolGuard{db: db, runs: reg}, daemonHooks: hooks, gate: gs, criteria: criteria, plans: plans, digest: digest, autoEnqueue: autoEnq, goalRunner: runnerG, inbox: inboxH, policySweep: policySweep, automations: automations, knowledge: knowledgeSvc, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, clientViews: clientViews, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
 	api.connectivity = ct
 	api.humanPresence = presence
 	// Baseline for config.reload: the config the daemon started with.

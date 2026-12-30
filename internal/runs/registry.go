@@ -177,9 +177,6 @@ type Registry struct {
 	launchHooksSlot launchHooksSlot
 	observers       []Observer
 
-	// deliveryProvider, set by SetDeliveryProvider, prepares each user
-	// run's learned-skill delivery in drive. Guarded by observersMu.
-	deliveryProvider DeliveryProvider
 	// pluginSkills delivers plugin skills (SetPluginSkills; ADR-0042).
 	pluginSkills PluginSkillSource
 
@@ -336,9 +333,6 @@ type Registry struct {
 	// runEnvSource supplies a run's extra MCP environment by task (ADR-0045:
 	// the validator seat's verdict entry). Nil = none.
 	runEnvSource func(taskID int64) (map[string]string, bool)
-	// seatSource supplies a daemon-owned seat's spec by task (ADR-0047: the
-	// Steward review seat). Nil = none.
-	seatSource func(taskID int64) (SeatSpec, bool)
 
 	// archiving holds the task ids currently mid-archive (TryBeginArchive
 	// adds, its release func removes). While a task id is in it, every
@@ -775,8 +769,8 @@ type run struct {
 	// persisted on the run row (store.Run.Model) so history shows the ask.
 	model string
 
-	// purpose is "" for a user run, else the system purpose ("reflect",
-	// "curate"; ADR-0026). Set at Start, immutable, persisted on the row.
+	// purpose is "" for a user run, else the system purpose.
+	// Set at Start, immutable, persisted on the row.
 	purpose string
 
 	// origin is who authored the prompt (human|orchestrator|agent, "" =
@@ -828,11 +822,6 @@ type run struct {
 	attachments attach.Set
 	attachStore *attach.Store
 
-	// offered is what the delivery provider offered this run (ADR-0026);
-	// set once in drive before the turn starts, read by finish. Guarded
-	// by mu.
-	offered OfferedInfo
-
 	// rateSignal is the latest rejected rate-limit signal the backend
 	// reported during the run (nil = none); failureKind/Window/ResetAt are
 	// the classified terminal reason of an error run (ADR-0041 B1). Guarded
@@ -858,10 +847,6 @@ type run struct {
 	// (system runs only; see WithIsolation). Not persisted: nothing
 	// re-drives a rehydrated run.
 	isolation *taskrunner.IsolationOptions
-
-	// probe, when set, drives the turn through RunPromptProbe (a sandboxed
-	// learning probe arm, system runs only; see WithProbe). Not persisted.
-	probe *taskrunner.ProbeOptions
 
 	// toolCallIDs is the set of distinct non-empty ToolCallIDs record saw
 	// on EventTypeToolCall events; its size is RunFinished.ToolCalls.
@@ -1232,9 +1217,6 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	if err := validateIsolation(provider, opts); err != nil {
 		return "", err
 	}
-	if err := validateProbe(provider, opts); err != nil {
-		return "", err
-	}
 	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, startModel(opts), reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider, false)
 	if err != nil {
 		return "", err
@@ -1360,7 +1342,6 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		attachments:        resolveStartOptions(opts).attachments,
 		attachStore:        resolveStartOptions(opts).attachStore,
 		isolation:          resolveStartOptions(opts).isolation,
-		probe:              resolveStartOptions(opts).probe,
 		worktree:           worktree,
 		startedAt:          time.Now(),
 		ctx:                runCtx,
@@ -1941,9 +1922,7 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 
 	decider := runPermissionDecider{reg: reg, r: r}
 	var err error
-	if r.probe != nil {
-		err = runner.RunPromptProbe(ctx, r.taskID, r.chatID, r.provider, r.prompt, r.model, *r.probe, events)
-	} else if r.isolation != nil {
+	if r.isolation != nil {
 		err = runner.RunPromptIsolated(ctx, r.taskID, r.chatID, r.provider, r.prompt, r.model, *r.isolation, events)
 	} else {
 		prompt := r.prompt
@@ -2271,16 +2250,6 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 			PermissionResolution: PermissionResolvedBySystem,
 		})
 		return optionID, "", nil
-	}
-
-	// A daemon-owned seat's floor (ADR-0047) judges every request before
-	// AutoAccept and the policy engine: it is always on, never parks a
-	// request and never notifies, and allow=false resolves to a deny.
-	if optionID, denyReason, handled := d.applySeatFloor(requestID, summary, detail, options); handled {
-		if optionID == "" {
-			return "", "", fmt.Errorf("runs: seat floor: no reject option offered for request %q: %+v", requestID, options)
-		}
-		return optionID, denyReason, nil
 	}
 
 	// A goal run's money and legal MCP calls (#1583) are refused before
@@ -2839,7 +2808,6 @@ func (reg *Registry) finish(r *run, err error) {
 	}
 	usage := r.usage
 	toolCalls := len(r.toolCallIDs)
-	offered := r.offered
 	cause := agentErrorCause(r.history)
 	rateSignal := r.rateSignal
 	permCause := r.permCause
@@ -2887,7 +2855,7 @@ func (reg *Registry) finish(r *run, err error) {
 		if permissionCause := permissionFailureCause(stopReason, permCause, err); permissionCause != "" {
 			errMsg = joinErrorCause(permissionCause, errMsg)
 		}
-		if r.isolation != nil || r.probe != nil {
+		if r.isolation != nil {
 			errMsg = clipErrMsg(errMsg)
 		}
 	default:
@@ -2978,7 +2946,7 @@ func (reg *Registry) finish(r *run, err error) {
 		}
 		// ADR-0041 F1: a rate limit with a known, future reset puts the
 		// provider on cooldown. An unknown reset sets none (never guess a
-		// time); system runs (probe/reflect/curate) and model-scoped windows
+		// time); system runs and model-scoped windows
 		// never do.
 		now := time.Now()
 		if failure.IsPlanLimit(fail.Kind) && fail.ResetAt != nil && fail.ResetAt.After(now) && r.purpose == "" && windowBlocksProvider(fail.Window) {
@@ -3034,7 +3002,6 @@ func (reg *Registry) finish(r *run, err error) {
 	reg.notifyObservers(RunFinished{
 		RunID: r.id, TaskID: r.taskID, ChatID: r.chatID, Provider: string(r.provider),
 		Purpose: observerPurpose(r.purpose), Status: string(status), StopReason: stopReason, Model: r.model, Origin: r.origin, FailureKind: fail.Kind, FailureAction: failureActionOf(fail.Kind, string(r.provider), r.model, fail.Window, fail.ResetAt, nil, 0), ToolCalls: toolCalls,
-		OfferedSkillIDs: offered.SkillIDs, OfferedMeasured: offered.Measured,
 	})
 	reg.stage("published")
 

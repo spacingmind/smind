@@ -53,11 +53,6 @@ const STORED: Record<string, AutomationView> = {
     rails: { maxRunsPerHour: 1, dedupeWindowMinutes: 0, pauseAfterFailures: 3, memoryEnabled: false, memoryMaxBytes: 16384 },
     target: { taskId: 5, chatId: 6 },
   }),
-  "a workflow-backed automation": automation({
-    id: 5,
-    template: { profileId: 0, model: "", mode: "default", titleTemplate: "T", promptTemplate: "P", budgetUsd: 1, maxRunMinutes: 20, workflowId: 9 },
-    rails: FULL_RAILS,
-  }),
 };
 
 describe("automation form round trip (#1735)", () => {

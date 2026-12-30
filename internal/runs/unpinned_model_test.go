@@ -350,7 +350,7 @@ func TestUnpinnedClaude_AlwaysGetsExplicitModel_SystemRuns(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(*e.task.WorktreePath, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	// Learning / reflector runs pin their own model.
+	// Isolated runs pin their own model.
 	id, err := e.reg.Start(context.Background(), e.wm, e.runner, e.task.ID, 0, taskrunner.ProviderClaudeNative, "reflect", taskrunner.PermissionSettings{}, "",
 		WithPurpose("reflect"), WithIsolation(testIso), WithModel(unpinnedDefault), WithOrigin(""))
 	if err != nil {

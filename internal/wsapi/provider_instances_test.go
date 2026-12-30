@@ -9,13 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spacingmind/smind/internal/learning"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/testutil"
 )
 
-// These tests mutate the process-wide providers.Default (the table learning,
+// These tests mutate the process-wide providers.Default (the table
 // runs and profiles read), so none is parallel and each restores it.
 
 func resetProviders(t *testing.T) {
@@ -139,8 +138,8 @@ func TestProviderRegistry_AddACPProvider_NoSwitchEdits(t *testing.T) {
 			}
 		}},
 		{"delivery", func(t *testing.T) {
-			if !learning.EmitsToolEvents(id) || providers.Delivery(id) != providers.DeliveryPreface || learning.CanReflect(id) {
-				t.Fatalf("learning flags: tool=%v delivery=%q reflect=%v", learning.EmitsToolEvents(id), providers.Delivery(id), learning.CanReflect(id))
+			if got := providers.Delivery(id); got != providers.DeliveryPreface {
+				t.Fatalf("delivery = %q, want preface", got)
 			}
 		}},
 		{"profile", func(t *testing.T) {

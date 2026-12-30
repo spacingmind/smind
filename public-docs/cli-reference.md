@@ -13,7 +13,7 @@ home directory than `~/.smind`.
 
 ## Command summary
 
-This block is generated from `smind --help`. Do not edit it by hand: run
+This block is generated from `smind help --all`. Do not edit it by hand: run
 `task docs:cli` to refresh it.
 
 <!-- BEGIN GENERATED: smind --help -->
@@ -27,9 +27,9 @@ Usage:
   smind status                                            which daemon (address, home, config) the CLI talks to
 
   smind config get [path]                                 show the settable keys as stored (server.*, providers.<id>.defaultModel,
-                                                           fleet.enabled, plugins.enabled, learning.enabled, automations.enabled|paused)
-  smind config set <path> <value>                         change one (comments kept; fleet.enabled and learning.enabled
-                                                           need a restart). Refused inside an agent run; get is allowed
+                                                           fleet.enabled, plugins.enabled, automations.enabled|paused)
+  smind config set <path> <value>                         change one (comments kept; fleet.enabled needs a restart).
+                                                           Refused inside an agent run; get is allowed
   smind config unset <path>                               restore its default (also refused inside an agent run)
   smind set-password [--password-stdin]                   set the password remote clients log in with
                                                            (bcrypt hash in config.yaml; needed to listen beyond localhost)
@@ -83,6 +83,7 @@ Usage:
   smind task mode <runId> [--auto-accept on|off] [<mode>]  change a live run's permission mode or auto-accept (humans only)
   smind task attach <runId>                                stream a run (Ctrl+C to detach)
   smind task logs <runId> [-f|--follow] [--tail N]        show (or follow) a run's history
+  smind task approve <runId> [<requestId>] [<optionId>]   allow a run's pending permission request
   smind task stop <runId>                                  stop a running run
   smind task archive <taskId> [--delete-branch] [--force]  archive a task (shows what it puts at risk first)
   smind task follow <followerTaskId> <targetTaskId>      hear about a task's finished runs without sending to it
@@ -124,8 +125,6 @@ Usage:
 
   smind automation list|show|create|enable|disable|resume|fire|audit|memory|delete
                                                            signal -> task rules (humans only, local only; run "smind automation" for flags)
-  smind workflow save|list|show|delete|start|runs|run|retry|stop
-                                                           resumable multi-step pipelines (writes are human-only; run "smind workflow" for flags)
   smind validation contract submit|show, list|show        write a validation contract before code; read validator verdicts
                                                            (run "smind validation" for flags; smind never merges)
   smind eval run|scheduled|ls|show|compare                 agent eval sets; run and scheduled are live actions (humans only; run "smind eval" for flags)
@@ -134,8 +133,6 @@ Usage:
   smind skill install [--target ...] [--force] [name...]  install the bundled skills (explicit; no daemon needed)
   smind skill uninstall [--target ...] [name...]          remove only the files smind installed
 
-  smind learn status|ls|show|approve|reject|pin|unpin|disable|enable|archive|restore|delete|undo|reflect|curate|mode|forget
-                                                           manage learned skills and proposals (humans only; run "smind learn" for flags)
 
   smind policy init|show|test|audit                       permission policy engine: write the template, show rules, explain a command, list decisions
                                                            (humans only; the engine is off until steward.policy.enabled; run "smind policy" for flags)
@@ -150,8 +147,6 @@ Usage:
                                                            the per-workspace agent browser switch and allowlist (humans only;
                                                            only as strong as the local principal: a local connection that
                                                            does not identify itself counts as the human)
-
-  smind steward review|list|show|cancel                    ask for a read-only review of a task's head commit; read reviews (humans only; run "smind steward" for flags)
 
   smind push test [<device id prefix>]                    send a test notification to phones registered for push
 
@@ -490,12 +485,6 @@ Only a person can trim: an agent run is refused, and `go clean -cache`,
 
 `smind scratch usage [--json]` shows scratch disk usage (task temp dirs);
 `smind scratch clean [--json]` deletes closed tasks' scratch.
-
-### steward
-
-`smind steward review <taskId> [--sha <40 hex>]` asks for a read-only review
-of the task's head commit; `steward list`, `show` and `cancel` read and stop
-reviews. A review is advice: smind never merges.
 
 ### policy
 

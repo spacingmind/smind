@@ -25,8 +25,7 @@ func (h pluginHooks) BeforeStart(ctx context.Context, in runs.HookStart) (runs.H
 	return edits, err
 }
 
-// OnRunFinished delivers run.finished for ordinary runs; system runs
-// (learning, probes) are the daemon's own business.
+// OnRunFinished delivers run.finished for ordinary runs.
 func (h pluginHooks) OnRunFinished(f runs.RunFinished) {
 	if f.Purpose != store.RunPurposeUser {
 		return

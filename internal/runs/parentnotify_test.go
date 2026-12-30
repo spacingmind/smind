@@ -234,7 +234,7 @@ func TestParentNotify_PlainStopDoesNotNotify(t *testing.T) {
 func TestParentNotify_SystemPurposeRunDoesNotNotify(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
-	e.row(t, "sys1", e.child.ID, "done", "", store.RunPurposeProbe, e.parentChat.ID, time.Now())
+	e.row(t, "sys1", e.child.ID, "done", "", "system", e.parentChat.ID, time.Now())
 	evalFollows(t, e.reg, e.child.ID)
 	if !e.notified(t, "sys1") {
 		t.Fatal("system run not claimed")

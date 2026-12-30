@@ -28,6 +28,7 @@ final class Hub {
     let agents = AgentHealth()
     let inbox = Inbox()
     let care = DaemonCare()
+    let tools = ToolSets()
     let changes = Changes()
     let panels = PluginPanels()
     private var link: DaemonLink
@@ -41,7 +42,7 @@ final class Hub {
     private(set) var windows: [AppModel] = []
     var main: AppModel? { windows.first { $0.isMain } }
 
-    private var models: [any DaemonModel] { [sidebar, usage, git, projects, layouts, documents, inbox, care, changes, panels, Look.store] + windows.flatMap(\.models) }
+    private var models: [any DaemonModel] { [sidebar, usage, git, projects, layouts, documents, inbox, care, tools, changes, panels, Look.store] + windows.flatMap(\.models) }
 
     static let startsDaemonKey = "startsDaemon"
 
@@ -79,6 +80,12 @@ final class Hub {
         connection = DaemonConnection(link)
         projects.clientID = { [sidebar] in sidebar.clientID }
         notices.attach(self)
+        tools.onChange = { [weak self] in
+            guard let self else { return }
+            for window in windows { window.checkPage() }
+            if !tools.isOn("automations") { sidebar.filter.automations = false }
+            if settingsPage == .memory && !tools.isOn("memory") { settingsPage = .general }
+        }
     }
 
     func add(_ window: AppModel) {
@@ -161,7 +168,11 @@ final class Hub {
         sidebar.watched = focus.tasks
         git.watched = NSApp?.isActive == true ? (active ?? main)?.selectedTaskID : nil
         git.open(Set(windows.compactMap(\.selectedTaskID)))
-        if NSApp?.isActive == true { usage.refreshIfOld() }
+        if NSApp?.isActive == true {
+            usage.refreshIfOld()
+            // `smind tools` in a terminal only edits config.yaml, so no notice says that a set changed.
+            tools.refresh()
+        }
         notices.tick()
     }
 

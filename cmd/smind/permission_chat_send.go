@@ -20,7 +20,7 @@ func runPermissionChatSend(ctx context.Context, args []string, stdout, stderr io
 		return 2
 	}
 	verb := args[0]
-	a, err := parseLearnArgs(args[1:], nil, []string{"--json"})
+	a, err := parseSubcommandArgs(args[1:], nil, []string{"--json"})
 	if err != nil {
 		fmt.Fprintf(stderr, "smind permission chat-send %s: %v\n%s\n", verb, err, cmdPermissionUsage)
 		return 2

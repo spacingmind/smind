@@ -35,7 +35,6 @@ CREATE TABLE IF NOT EXISTS workspaces (
     updated_at TIMESTAMP NOT NULL,
     setup_script TEXT,
     teardown_script TEXT,
-    learning_mode TEXT NOT NULL DEFAULT 'off', -- 'off' | 'propose' (ADR-0026)
     default_base TEXT, -- ADR-0039: '' / NULL = auto-detect
     data_class TEXT NOT NULL DEFAULT 'private',
     allow_profiles TEXT NOT NULL DEFAULT '',
@@ -106,9 +105,7 @@ CREATE TABLE IF NOT EXISTS chats (
     provider TEXT,
     agent_session TEXT,
     created_at TIMESTAMP NOT NULL,
-    archived_at TIMESTAMP,
-    learn_watermark INTEGER NOT NULL DEFAULT 0,
-    learn_pending INTEGER NOT NULL DEFAULT 0
+    archived_at TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS runs (
@@ -132,7 +129,7 @@ CREATE TABLE IF NOT EXISTS runs (
     base_sha TEXT,
     head_sha TEXT,
     dirty INTEGER,
-    purpose TEXT NOT NULL DEFAULT 'user', -- 'user' | 'reflect' | 'curate' | 'probe' (ADR-0026, ADR-0037)
+    purpose TEXT NOT NULL DEFAULT 'user',
     origin TEXT NOT NULL DEFAULT '', -- who authored the prompt: human|orchestrator|agent; '' = unknown
     interrupt INTEGER NOT NULL DEFAULT 0, -- 1 = delivered as a mid-run interrupt
     attachments TEXT NOT NULL DEFAULT '', -- attach.EncodeSet of the prompt's attachments (ADR-0038); '' = none
@@ -469,182 +466,6 @@ CREATE TABLE IF NOT EXISTS quota_cooldown (
     PRIMARY KEY (account_id, scope_model)
 );
 
--- Self-learning skills (ADR-0026): learned skills, their version history,
--- an append-only ledger, pending patch/bundle proposals, and reflection/
--- curation jobs. Additive tables: CREATE TABLE IF NOT EXISTS applies them
--- to existing databases on the next Open. New columns on existing tables
--- (workspaces.learning_mode, chats.learn_watermark/learn_pending,
--- runs.purpose, tasks.kind) are added both here and by the learning_columns
--- migration in migrate.go.
-
-CREATE TABLE IF NOT EXISTS learned_skills (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
-    name TEXT NOT NULL,
-    category TEXT NOT NULL DEFAULT '',
-    description TEXT NOT NULL,
-    body TEXT NOT NULL,
-    status TEXT NOT NULL,                 -- active|disabled|archived (ADR-0026; proposals live in learned_skill_proposals)
-    pinned INTEGER NOT NULL DEFAULT 0,
-    source TEXT NOT NULL,                 -- reflector|curator|human (who proposed it)
-    created_by_run TEXT NOT NULL DEFAULT '',
-    evidence TEXT NOT NULL DEFAULT '[]',  -- redacted JSON array
-    possible_duplicate_of TEXT NOT NULL DEFAULT '',
-    similarity REAL NOT NULL DEFAULT 0,
-    version INTEGER NOT NULL DEFAULT 1,
-    offered_runs INTEGER NOT NULL DEFAULT 0,
-    loaded_runs INTEGER NOT NULL DEFAULT 0,
-    loads INTEGER NOT NULL DEFAULT 0,
-    loads_via_skill INTEGER NOT NULL DEFAULT 0,
-    loads_via_read INTEGER NOT NULL DEFAULT 0,
-    patched INTEGER NOT NULL DEFAULT 0,
-    reused_after_patch INTEGER NOT NULL DEFAULT 0,
-    measured INTEGER NOT NULL DEFAULT 0,
-    last_offered_at TIMESTAMP,
-    last_loaded_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL,
-    updated_at TIMESTAMP NOT NULL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_learned_skills_ws_name_live ON learned_skills(workspace_id, name) WHERE status IN ('active','disabled');
-CREATE INDEX IF NOT EXISTS idx_learned_skills_ws_status ON learned_skills(workspace_id, status);
-
-CREATE TABLE IF NOT EXISTS learned_skill_versions (
-    skill_id INTEGER NOT NULL REFERENCES learned_skills(id),
-    version INTEGER NOT NULL,
-    description TEXT NOT NULL,
-    body TEXT NOT NULL,
-    actor TEXT NOT NULL,
-    created_at TIMESTAMP NOT NULL,
-    PRIMARY KEY (skill_id, version)
-);
-
-CREATE TABLE IF NOT EXISTS learned_skill_ledger (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
-    skill_id INTEGER,                     -- no FK: survives skill delete
-    skill_name TEXT NOT NULL DEFAULT '',
-    action TEXT NOT NULL,                 -- create|patch|merge|archive|restore|reject|delete|disable|enable|pin|unpin|undo
-    reason TEXT NOT NULL DEFAULT '',
-    evidence TEXT NOT NULL DEFAULT '[]',
-    absorbed_into TEXT NOT NULL DEFAULT '',
-    run_id TEXT NOT NULL DEFAULT '',
-    actor TEXT NOT NULL,                  -- reflector|curator|human|system
-    created_at TIMESTAMP NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_learned_skill_ledger_skill ON learned_skill_ledger(workspace_id, skill_id, id);
-
--- ALL proposals (create, patch, bundle) pending human approval.
--- learned_skills holds only approved skills. Rejected proposals stay
--- (negative examples for the reflector).
-CREATE TABLE IF NOT EXISTS learned_skill_proposals (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
-    kind TEXT NOT NULL,                   -- create|patch|bundle
-    source TEXT NOT NULL,                 -- reflector|curator
-    name TEXT NOT NULL DEFAULT '',        -- create: proposed name; patch: target name; bundle: umbrella name
-    target_skill_id INTEGER,              -- patch/bundle target; NULL for create
-    job_id INTEGER,
-    intents TEXT NOT NULL,                -- JSON array of validated intents
-    evidence TEXT NOT NULL DEFAULT '[]',
-    possible_duplicate_of TEXT NOT NULL DEFAULT '',
-    similarity REAL NOT NULL DEFAULT 0,
-    status TEXT NOT NULL,                 -- pending|approved|rejected
-    note TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMP NOT NULL,
-    decided_at TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_learned_skill_proposals_ws ON learned_skill_proposals(workspace_id, status);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_learned_skill_proposals_ws_pending_create ON learned_skill_proposals(workspace_id, name) WHERE status = 'pending' AND kind = 'create';
-
-CREATE TABLE IF NOT EXISTS learning_jobs (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
-    chat_id INTEGER,
-    kind TEXT NOT NULL,                   -- reflect|curate
-    trigger_kind TEXT NOT NULL,           -- cadence|explicit|tail|schedule
-    window_from_event_id INTEGER NOT NULL DEFAULT 0,
-    window_to_event_id INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL,                 -- queued|running|landed|empty|failed|skipped
-    skip_reason TEXT NOT NULL DEFAULT '',
-    verdicts TEXT NOT NULL DEFAULT '[]',
-    run_id TEXT NOT NULL DEFAULT '',
-    cost_usd REAL,
-    tokens INTEGER,
-    error TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMP NOT NULL,
-    finished_at TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_learning_jobs_ws ON learning_jobs(workspace_id, id);
-
--- Learning probes (ADR-0037): one A/A2/B experiment before a skill
--- proposal is approved. Contrast JSON, arm metrics and check results are
--- stored uninterpreted; the verdict is decided by internal/learning/probe.
-CREATE TABLE IF NOT EXISTS learning_probes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
-    proposal_id INTEGER NOT NULL,         -- no FK: forget-workspace deletes both
-    quick INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL,                 -- queued|running|done|failed|cancelled|unsafe
-    verdict TEXT NOT NULL DEFAULT '',     -- helped|no_effect|never_loaded|hurt|inconclusive|probe_failed|unsafe ('' until decided)
-    verdict_reason TEXT NOT NULL DEFAULT '',
-    est_usd REAL NOT NULL DEFAULT 0,
-    canary_cost_usd REAL NOT NULL DEFAULT 0,
-    source_run_id TEXT NOT NULL DEFAULT '',
-    base_sha TEXT NOT NULL DEFAULT '',
-    contrast TEXT NOT NULL DEFAULT '',    -- JSON, uninterpreted by the store
-    error TEXT NOT NULL DEFAULT '',
-    started_at TIMESTAMP NOT NULL,
-    finished_at TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_learning_probes_ws ON learning_probes(workspace_id, id);
-CREATE INDEX IF NOT EXISTS idx_learning_probes_proposal ON learning_probes(proposal_id, id);
-
-CREATE TABLE IF NOT EXISTS learning_probe_arms (
-    probe_id INTEGER NOT NULL REFERENCES learning_probes(id),
-    role TEXT NOT NULL,                   -- A|A2|B
-    seq INTEGER NOT NULL,                 -- execution order, 0-based
-    status TEXT NOT NULL,                 -- pending|running|done|capped|timeout|turns|output|killed|error
-    run_id TEXT NOT NULL DEFAULT '',
-    projection_hash TEXT NOT NULL DEFAULT '',
-    metrics TEXT NOT NULL DEFAULT '{}',   -- JSON, uninterpreted
-    diff TEXT NOT NULL DEFAULT '',        -- redacted, clipped by the caller (<= 64 KB)
-    final_message TEXT NOT NULL DEFAULT '', -- redacted (<= 8 KB)
-    check_result TEXT NOT NULL DEFAULT '', -- JSON or ''
-    cost_usd REAL NOT NULL DEFAULT 0,
-    started_at TIMESTAMP,
-    finished_at TIMESTAMP,
-    PRIMARY KEY (probe_id, role)
-);
-
--- Delivery counters (ADR-0026 section 6): one row per (skill, run) offer and
--- per (skill, run, via) load, so the learned_skills counters are idempotent
--- under re-delivered run-finished notifications.
-CREATE TABLE IF NOT EXISTS learned_skill_offers (
-    skill_id INTEGER NOT NULL REFERENCES learned_skills(id),
-    run_id TEXT NOT NULL,
-    created_at TIMESTAMP NOT NULL,
-    PRIMARY KEY (skill_id, run_id)
-);
-
-CREATE TABLE IF NOT EXISTS learned_skill_loads (
-    skill_id INTEGER NOT NULL REFERENCES learned_skills(id),
-    run_id TEXT NOT NULL,
-    via TEXT NOT NULL,                    -- skill|read
-    created_at TIMESTAMP NOT NULL,
-    PRIMARY KEY (skill_id, run_id, via)
-);
-
--- Library snapshots (ADR-0026 section 6): a JSON export of a workspace's
--- learned skills and versions taken before each curator run; 5 kept.
-CREATE TABLE IF NOT EXISTS learning_snapshots (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
-    created_at TIMESTAMP NOT NULL,
-    reason TEXT NOT NULL DEFAULT '',
-    payload TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_learning_snapshots_ws ON learning_snapshots(workspace_id, id);
-
 -- task_pr_state: the forge poller's per-task cache and call ledger (ADR-0039
 -- section 2). snapshot is the forge.PR JSON ('' = none yet). Additive, like
 -- quota_poll_state; DeleteTask removes the row.
@@ -930,61 +751,6 @@ CREATE TABLE IF NOT EXISTS fleet_remote_tasks (
     cost_usd REAL,
     updated_at TIMESTAMP NOT NULL,
     PRIMARY KEY (host_id, remote_task_id)
-);
-
--- steward_reviews: one Steward review of {task, head commit} (ADR-0047 §8); additive.
-CREATE TABLE IF NOT EXISTS steward_reviews (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    task_id INTEGER NOT NULL REFERENCES tasks(id),
-    trigger_kind TEXT NOT NULL,              -- human | auto
-    head_sha TEXT NOT NULL,
-    contract_sha256 TEXT NOT NULL DEFAULT '',
-    validation_id INTEGER NOT NULL DEFAULT 0,
-    ci_state TEXT NOT NULL DEFAULT '',
-    digest_json TEXT NOT NULL DEFAULT '',
-    digest_sha256 TEXT NOT NULL DEFAULT '',
-    policy_sha TEXT NOT NULL DEFAULT '',
-    seat_verdict TEXT NOT NULL DEFAULT '',   -- '' | ACCEPTED | CHANGES | BLOCKED (what the seat submitted)
-    verdict TEXT NOT NULL DEFAULT '',        -- '' | ACCEPTED | CHANGES | BLOCKED (clamped, stored)
-    findings_json TEXT NOT NULL DEFAULT '',
-    gates_json TEXT NOT NULL DEFAULT '',
-    summary TEXT NOT NULL DEFAULT '',
-    run_id TEXT NOT NULL DEFAULT '',
-    steward_task_id INTEGER NOT NULL DEFAULT 0,
-    scratch_dir TEXT NOT NULL DEFAULT '',
-    token_hash TEXT NOT NULL DEFAULT '',
-    token_used INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL,                    -- pending | running | done | blocked
-    blocked_reason TEXT NOT NULL DEFAULT '', -- timeout | budget | crashed | scope_violation | cancelled | base_unresolved
-    scope_violation INTEGER NOT NULL DEFAULT 0,
-    cost_usd REAL NOT NULL DEFAULT 0,
-    created_at TIMESTAMP NOT NULL,
-    finished_at TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_steward_reviews_task ON steward_reviews(task_id, id);
-
--- steward_review_passes: one seat run of one review on one axis (ADR-0054); additive.
-CREATE TABLE IF NOT EXISTS steward_review_passes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    review_id INTEGER NOT NULL REFERENCES steward_reviews(id),
-    axis TEXT NOT NULL,                       -- standards | spec
-    status TEXT NOT NULL,                     -- pending | running | done | blocked | skipped
-    profile TEXT NOT NULL DEFAULT '',
-    model TEXT NOT NULL DEFAULT '',
-    run_id TEXT NOT NULL DEFAULT '',
-    steward_task_id INTEGER NOT NULL DEFAULT 0,
-    scratch_dir TEXT NOT NULL DEFAULT '',
-    token_hash TEXT NOT NULL DEFAULT '',
-    token_used INTEGER NOT NULL DEFAULT 0,
-    seat_verdict TEXT NOT NULL DEFAULT '',    -- '' | ACCEPTED | CHANGES | BLOCKED (what this pass submitted)
-    summary TEXT NOT NULL DEFAULT '',
-    findings_json TEXT NOT NULL DEFAULT '',
-    criteria_json TEXT NOT NULL DEFAULT '',   -- spec axis only
-    blocked_reason TEXT NOT NULL DEFAULT '',  -- timeout | budget | crashed | cancelled | scope_violation | base_unresolved | no_spec
-    cost_usd REAL NOT NULL DEFAULT 0,
-    created_at TIMESTAMP NOT NULL,
-    finished_at TIMESTAMP,
-    UNIQUE (review_id, axis)
 );
 
 -- permission_grants: saved "allow always in this project" decisions (ADR-0055
@@ -1677,16 +1443,15 @@ CREATE TABLE IF NOT EXISTS plugin_notices (
     created_at TIMESTAMP NOT NULL,
     UNIQUE (plugin_id, key)
 );
--- Review labels (#1284): the Human's accept/reject of a handoff and
--- agree/disagree with a steward verdict, kept as the eval harness's labelled
--- dataset. One row per (kind, subject): a later label replaces the earlier.
+-- Review labels (#1284): the Human's accept/reject of a handoff, kept as the
+-- eval harness's labelled dataset. One row per (kind, subject): a later label replaces the earlier.
 CREATE TABLE IF NOT EXISTS review_labels (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind       TEXT NOT NULL,              -- handoff | steward
-    subject    TEXT NOT NULL,              -- handoff: run id; steward: review id
+    kind       TEXT NOT NULL,              -- handoff
+    subject    TEXT NOT NULL,              -- handoff: run id
     task_id    INTEGER NOT NULL DEFAULT 0,
-    judged     TEXT NOT NULL DEFAULT '',   -- the labelled call: handoff outcome or steward verdict
-    label      TEXT NOT NULL,              -- handoff: accepted | rejected; steward: agree | disagree
+    judged     TEXT NOT NULL DEFAULT '',   -- the labelled call: handoff outcome
+    label      TEXT NOT NULL,              -- handoff: accepted | rejected
     reason     TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMP NOT NULL,
     UNIQUE (kind, subject)

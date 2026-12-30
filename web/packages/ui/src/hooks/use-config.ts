@@ -52,7 +52,6 @@ export function useConfigSet() {
       queryClient.invalidateQueries({ queryKey: queryKeys.toolsList() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.automationList() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.pluginList() }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.learningStatus() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.fleetHosts() }),
     ]);
   return useMutation({

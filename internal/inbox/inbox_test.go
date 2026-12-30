@@ -1,7 +1,6 @@
 package inbox
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -23,7 +22,6 @@ type fx struct {
 	questions         []runs.PendingQuestion
 	resolvedQuestions []runs.ResolvedQuestion
 	views             []validation.View
-	reviews           []Review
 	stall             map[int64]time.Time
 	pairs             []HostPair
 	issues            []HostLinkIssue
@@ -44,7 +42,6 @@ func newFx(t *testing.T) *fx {
 		Questions:         func() []runs.PendingQuestion { return f.questions },
 		ResolvedQuestions: func() []runs.ResolvedQuestion { return f.resolvedQuestions },
 		Validations:       func() ([]validation.View, error) { return f.views, nil },
-		Reviews:           func() ([]Review, error) { return f.reviews, nil },
 		Stalls:            func() map[int64]time.Time { return f.stall },
 		HostPairs:         func() []HostPair { return f.pairs },
 		FailedRuns:        func() []FailedRun { return f.failed },
@@ -73,11 +70,6 @@ func question(req string, texts ...string) runs.PendingQuestion {
 	}
 	return runs.PendingQuestion{RunID: "r1", TaskID: 1, ChatID: 1, RequestID: req,
 		Request: taskrunner.QuestionRequest{Source: "claude", Questions: qs}}
-}
-
-func review(id, task int64, verdict string) Review {
-	return Review{ID: id, TaskID: task, Verdict: verdict, Status: "done", HeadSHA: "abc1234deadbeef",
-		CreatedAt: time.Date(2026, 10, 27, 11, 30, 0, 0, time.UTC)}
 }
 
 func keysOf(items []Item) string {
@@ -143,152 +135,6 @@ func TestInboxList_StaleVerdictDropsOut(t *testing.T) {
 	}
 }
 
-func TestInboxList_DerivesReviewKind(t *testing.T) {
-	f := newFx(t)
-	f.reviews = []Review{review(11, 2, "ACCEPTED"), review(12, 3, "CHANGES"), review(13, 4, "BLOCKED")}
-	items, err := f.svc.List(Filter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(items) != 3 {
-		t.Fatalf("items = %s", keysOf(items))
-	}
-	got := map[string]Item{}
-	for _, it := range items {
-		got[it.Key] = it
-		if it.Kind != KindReview {
-			t.Errorf("%s kind = %s", it.Key, it.Kind)
-		}
-	}
-	if got["review:11"].Attention != "normal" || got["review:12"].Attention != "normal" || got["review:13"].Attention != "high" {
-		t.Fatalf("only BLOCKED is high: %+v", got)
-	}
-	if got["review:11"].Summary != "At abc1234" {
-		t.Fatalf("summary = %q", got["review:11"].Summary)
-	}
-	if got["review:11"].TaskID != 2 || got["review:11"].Links.TaskID != 2 || got["review:11"].Links.ReviewID != 11 {
-		t.Fatalf("links = %+v", got["review:11"])
-	}
-	if byKind, _ := f.svc.List(Filter{Kinds: []string{KindReview}}); len(byKind) != 3 {
-		t.Fatalf("kind filter = %v", keysOf(byKind))
-	}
-}
-
-func TestInboxList_ReviewReplacesVerdictRow(t *testing.T) {
-	f := newFx(t)
-	f.views = []validation.View{verdict(7, 2, "pass", true, false), verdict(8, 3, "pass", true, false)}
-	f.reviews = []Review{review(21, 2, "ACCEPTED")}
-	items, err := f.svc.List(Filter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if keysOf(items) != "review:21,verdict:8" {
-		t.Fatalf("keys = %q", keysOf(items))
-	}
-	n := 0
-	for _, it := range items {
-		if it.TaskID == 2 {
-			n++
-			if it.Kind != KindReview {
-				t.Errorf("task 2 item kind = %s", it.Kind)
-			}
-		}
-	}
-	if n != 1 {
-		t.Fatalf("task 2 has %d items, want exactly the review", n)
-	}
-}
-
-func TestInboxList_StaleReviewDropsOut(t *testing.T) {
-	f := newFx(t)
-	f.views = []validation.View{verdict(7, 2, "pass", true, false)}
-	r := review(21, 2, "ACCEPTED")
-	r.Stale = "head moved"
-	f.reviews = []Review{r}
-	items, err := f.svc.List(Filter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if keysOf(items) != "verdict:7" {
-		t.Fatalf("a stale review must leave the task's verdict row listed: %q", keysOf(items))
-	}
-}
-
-// TestInboxList_ReviewSummaryRedacted: the summary is only the PR, the
-// first seven head chars and the failing gate ids, clipped to MaxSummary.
-func TestInboxList_ReviewSummaryRedacted(t *testing.T) {
-	f := newFx(t)
-	f.reviews = []Review{{ID: 1, TaskID: 1, Verdict: "CHANGES", Status: "done", HeadSHA: "abc",
-		FailingGates: []string{strings.Repeat("x", 300)}, CreatedAt: f.now}}
-	items, _ := f.svc.List(Filter{})
-	if len(items) != 1 {
-		t.Fatalf("items = %s", keysOf(items))
-	}
-	s := items[0].Summary
-	if rest := strings.TrimPrefix(s, "At abc: failing "); strings.Trim(rest, "x…") != "" {
-		t.Fatalf("summary carries more than the head and gate ids: %q", s)
-	}
-	if len([]rune(s)) > MaxSummary {
-		t.Fatalf("summary = %d runes, at most %d", len([]rune(s)), MaxSummary)
-	}
-}
-
-// TestInboxList_ReviewSummaryCarriesPRNumber: the summary names the PR when
-// the review has one, between the verdict and the head.
-func TestInboxList_ReviewSummaryCarriesPRNumber(t *testing.T) {
-	f := newFx(t)
-	r := review(31, 2, "ACCEPTED")
-	r.PRNumber = 12
-	r.FailingGates = []string{"ci"}
-	f.reviews = []Review{r}
-	items, _ := f.svc.List(Filter{})
-	if len(items) != 1 {
-		t.Fatalf("items = %s", keysOf(items))
-	}
-	if want := "PR #12 at abc1234: failing ci"; items[0].Summary != want {
-		t.Fatalf("summary = %q, want %q", items[0].Summary, want)
-	}
-	f.reviews = []Review{review(32, 2, "ACCEPTED")}
-	items, _ = f.svc.List(Filter{})
-	if items[0].Summary != "At abc1234" {
-		t.Fatalf("summary = %q, want the shape without a PR", items[0].Summary)
-	}
-}
-
-// TestInboxList_ReviewSummaryHasNoVerdictPrefix: the row's chip already shows
-// the verdict, so the summary carries only the PR, the head and the failing
-// gates — and "Review finished" when it carries none of them.
-func TestInboxList_ReviewSummaryHasNoVerdictPrefix(t *testing.T) {
-	f := newFx(t)
-	r := review(41, 2, "ACCEPTED")
-	r.PRNumber = 812
-	f.reviews = []Review{r}
-	items, _ := f.svc.List(Filter{})
-	if want := "PR #812 at abc1234"; items[0].Summary != want {
-		t.Fatalf("summary = %q, want %q", items[0].Summary, want)
-	}
-	r.FailingGates = []string{"scope", "ci"}
-	f.reviews = []Review{r}
-	items, _ = f.svc.List(Filter{})
-	if want := "PR #812 at abc1234: failing scope, ci"; items[0].Summary != want {
-		t.Fatalf("summary = %q, want %q", items[0].Summary, want)
-	}
-	f.reviews = []Review{review(42, 2, "CHANGES")}
-	items, _ = f.svc.List(Filter{})
-	if want := "At abc1234"; items[0].Summary != want {
-		t.Fatalf("summary = %q, want %q (a leading head is capitalised)", items[0].Summary, want)
-	}
-	f.reviews = []Review{{ID: 43, TaskID: 2, Verdict: "ACCEPTED", Status: "done", CreatedAt: f.now}}
-	items, _ = f.svc.List(Filter{})
-	if want := "Review finished"; items[0].Summary != want {
-		t.Fatalf("summary = %q, want %q", items[0].Summary, want)
-	}
-}
-
-// TestInboxList_PolicyAllowedDeniedNotListed documents that only pending
-// permissions derive: a request the policy already resolved (allowed or
-// denied) is no longer pending, so it never reaches the source and never
-// becomes an item.
 func TestInboxList_PolicyAllowedDeniedNotListed(t *testing.T) {
 	f := newFx(t)
 	f.perms = []runs.PendingPermission{perm("pending-1", nil)}
@@ -823,58 +669,6 @@ func TestDerive_RunFailedKeyStable(t *testing.T) {
 	b, _ := f.svc.List(Filter{})
 	if len(a) != 1 || len(b) != 1 || a[0].Key != b[0].Key || !a[0].CreatedAt.Equal(b[0].CreatedAt) || !a[0].CreatedAt.Equal(f.failed[0].FinishedAt) {
 		t.Fatalf("a = %+v, b = %+v", a, b)
-	}
-}
-
-// TestInbox_ReviewItemCarriesAxesAdditively (ADR-0054): a two-axis review's
-// item carries one {axis, verdict, status} per pass and nothing else of the
-// seat's; an ordinary review's item is exactly what it always was, with no
-// "axes" key.
-func TestInbox_ReviewItemCarriesAxesAdditively(t *testing.T) {
-	f := newFx(t)
-	two := review(31, 2, "CHANGES")
-	two.Axes = []ItemAxis{{Axis: "standards", Verdict: "CHANGES", Status: "done"}, {Axis: "spec", Status: "skipped", Reason: "no_spec"}}
-	f.reviews = []Review{two, review(32, 3, "ACCEPTED")}
-	items, err := f.svc.List(Filter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[string]Item{}
-	for _, it := range items {
-		got[it.Key] = it
-	}
-	if a := got["review:31"].Axes; len(a) != 2 || a[0] != two.Axes[0] || a[1] != two.Axes[1] {
-		t.Fatalf("two-axis item axes = %+v", a)
-	}
-	raw, _ := json.Marshal(got["review:31"])
-	if !strings.Contains(string(raw), `"axes":[{"axis":"standards","verdict":"CHANGES","status":"done"},{"axis":"spec","status":"skipped","reason":"no_spec"}]`) {
-		t.Fatalf("two-axis item JSON = %s", raw)
-	}
-	single, _ := json.Marshal(got["review:32"])
-	if strings.Contains(string(single), "axes") || got["review:32"].Axes != nil {
-		t.Fatalf("a single-axis item carries axes: %s", single)
-	}
-	if got["review:31"].Summary != got["review:32"].Summary {
-		t.Fatalf("axes changed the summary: %q vs %q", got["review:31"].Summary, got["review:32"].Summary)
-	}
-}
-
-// TestInbox_ReviewSupersessionUnchanged: axes change nothing about which
-// reviews are items: a two-axis review still replaces the task's verdict row
-// and a stale one still drops out.
-func TestInbox_ReviewSupersessionUnchanged(t *testing.T) {
-	f := newFx(t)
-	f.views = []validation.View{verdict(7, 2, "pass", true, false)}
-	r := review(41, 2, "ACCEPTED")
-	r.Axes = []ItemAxis{{Axis: "standards", Verdict: "ACCEPTED", Status: "done"}, {Axis: "spec", Verdict: "ACCEPTED", Status: "done"}}
-	f.reviews = []Review{r}
-	if items, _ := f.svc.List(Filter{}); keysOf(items) != "review:41" {
-		t.Fatalf("keys = %q, want the review to replace the verdict row", keysOf(items))
-	}
-	r.Stale = "head moved"
-	f.reviews = []Review{r}
-	if items, _ := f.svc.List(Filter{}); keysOf(items) != "verdict:7" {
-		t.Fatalf("keys = %q, want the stale two-axis review to drop out", keysOf(items))
 	}
 }
 

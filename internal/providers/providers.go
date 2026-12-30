@@ -1,9 +1,9 @@
 // Package providers is the daemon's provider registry (ADR-0042, plugins plan
 // P0.1): every provider is ONE Spec, and everything that used to switch on a
 // provider id (the runner's dispatch, permission modes, the health check,
-// learning delivery, the config allowlist) reads the Spec instead.
+// plugin skill delivery, the config allowlist) reads the Spec instead.
 //
-// It is a leaf package (it imports nothing from smind) so config, learning and
+// It is a leaf package (it imports nothing from smind) so config and
 // taskrunner can all depend on it. A built-in provider, a providers.custom ACP
 // entry and a provider instance (an entry that extends another provider with
 // its own overlay) are all the same type; adding an ACP provider needs a Spec
@@ -86,7 +86,7 @@ type Health struct {
 	VersionArg string // argument that makes the binary print its version, e.g. "--version"; "" = skip the version check
 }
 
-// Learning-delivery modes (Spec.Delivery): how learned skills reach a run.
+// Delivery modes (Spec.Delivery): how plugin skills reach a run.
 const (
 	// DeliveryProjection hands the CLI a read-only skills directory (its own
 	// native skill listing); loads are observable, so offers are measured.
@@ -278,10 +278,7 @@ type Spec struct {
 	// ACPOptions holds provider-specific ACP compatibility knobs.
 	ACPOptions ACPOptions
 
-	// Learning capabilities (ADR-0026).
-	ToolEvents bool   // the run streams tool-call events
-	Reflect    bool   // runs may feed the reflector
-	Delivery   string // DeliveryProjection | DeliveryPreface | ""
+	Delivery string // DeliveryProjection | DeliveryPreface | ""
 
 	// TrainsOnData marks a provider whose requests train on user data. The
 	// workspace policy floor refuses it outside open-source workspaces
@@ -328,15 +325,15 @@ func builtins() []Spec {
 		{ID: IDClaudeNative, Label: "Claude Code", Runner: RunnerClaude, CredentialKind: "oauth", AccountProvider: "anthropic",
 			LiveModeSwitch: true, Images: "yes", HealthCommand: []string{"claude"},
 			SupportsSteer: true, SupportsInterrupt: true,
-			ToolEvents: true, Reflect: true, Delivery: DeliveryProjection},
+			Delivery: DeliveryProjection},
 		{ID: IDGLM, Label: "GLM", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "no",
-			Command: acp.GLMCommand(), HealthCommand: acp.GLMCommand(), ToolEvents: true, Delivery: DeliveryPreface},
+			Command: acp.GLMCommand(), HealthCommand: acp.GLMCommand(), Delivery: DeliveryPreface},
 		{ID: IDKimi, Label: "Kimi", Runner: RunnerACP, CredentialKind: "api-key", AccountProvider: "kimi", SupportsAutoAccept: true,
-			LiveModeSwitch: true, Images: "unknown", Command: acp.KimiCommand(), ToolEvents: true, Delivery: DeliveryPreface},
+			LiveModeSwitch: true, Images: "unknown", Command: acp.KimiCommand(), Delivery: DeliveryPreface},
 		{ID: IDCodexNative, Label: "Codex", Runner: RunnerCodex, CredentialKind: "oauth", AccountProvider: "openai", Images: "yes",
 			SupportsSteer: true,
 			Command:       codex.DefaultCommand(), HealthCommand: []string{"codex"}},
-		{ID: IDGrokNative, Label: "Grok (native)", Runner: RunnerGrok, Kind: "cli", Images: "no", SupportsAutoAccept: true, ToolEvents: true,
+		{ID: IDGrokNative, Label: "Grok (native)", Runner: RunnerGrok, Kind: "cli", Images: "no", SupportsAutoAccept: true,
 			Command: []string{"grok"}, HealthCommand: []string{"grok"},
 			Health:      Health{Login: "Authenticate with the grok CLI outside smind", Unverified: true},
 			DefaultMode: "default", Modes: []Mode{
@@ -345,7 +342,7 @@ func builtins() []Spec {
 				{ID: "bypassPermissions", Label: "Always approve", AutoApproves: true},
 			}},
 		{ID: IDOpenCode, Label: "OpenCode", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "yes",
-			Command: []string{"opencode", "acp"}, HealthCommand: []string{"opencode"}, ToolEvents: true, Delivery: DeliveryPreface,
+			Command: []string{"opencode", "acp"}, HealthCommand: []string{"opencode"}, Delivery: DeliveryPreface,
 			// OpenCode auto-allows tools by default; make it ask so smind's
 			// permission modes apply. v2 reads the permissions rules in
 			// OPENCODE_CONFIG_CONTENT; v1 reads OPENCODE_PERMISSION.
@@ -356,20 +353,20 @@ func builtins() []Spec {
 			},
 			Health: Health{Install: "npm i -g opencode-ai (or brew install sst/tap/opencode)", VersionArg: "--version"}},
 		{ID: IDCopilot, Label: "GitHub Copilot", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "unknown",
-			Command: []string{"copilot", "--acp"}, HealthCommand: []string{"copilot"}, ToolEvents: true, Delivery: DeliveryPreface,
+			Command: []string{"copilot", "--acp"}, HealthCommand: []string{"copilot"}, Delivery: DeliveryPreface,
 			Health: Health{Install: "npm i -g @github/copilot", Login: "needs a paid GitHub Copilot plan: run `copilot` once and use /login (ACP is a public preview)", Unverified: true, VersionArg: "--version"}},
 		{ID: IDCline, Label: "Cline", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "unknown",
-			Command: []string{"cline", "--acp"}, HealthCommand: []string{"cline"}, ToolEvents: true, Delivery: DeliveryPreface,
+			Command: []string{"cline", "--acp"}, HealthCommand: []string{"cline"}, Delivery: DeliveryPreface,
 			Health: Health{Install: "npm i -g cline", Login: "needs a provider key configured in Cline: run `cline auth` or set CLINE_API_KEY", Unverified: true, VersionArg: "--version"}},
 		{ID: IDGoose, Label: "Goose", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "unknown",
-			Command: []string{"goose", "acp"}, HealthCommand: []string{"goose"}, ToolEvents: true, Delivery: DeliveryPreface,
+			Command: []string{"goose", "acp"}, HealthCommand: []string{"goose"}, Delivery: DeliveryPreface,
 			Health: Health{Install: "brew install block-goose-cli, or the binary from block.github.io/goose", Login: "run `goose configure` to pick a provider and key", Unverified: true, VersionArg: "--version"}},
 		{ID: IDCursor, Label: "Cursor", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "unknown",
-			Command: []string{"cursor-agent", "acp"}, HealthCommand: []string{"cursor-agent"}, ToolEvents: true, Delivery: DeliveryPreface,
+			Command: []string{"cursor-agent", "acp"}, HealthCommand: []string{"cursor-agent"}, Delivery: DeliveryPreface,
 			// The 2025.09.18 build has no `acp` subcommand.
 			Health: Health{Install: "curl https://cursor.com/install -fsS | bash", Login: "needs a paid Cursor account: run `cursor-agent login` or set CURSOR_API_KEY", Unverified: true, MinVersion: "2026.01.01", VersionArg: "--version"}},
 		{ID: IDAntigravity, Label: "Antigravity", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "unknown",
-			Command: []string{"agy", "acp"}, HealthCommand: []string{"agy"}, ToolEvents: true, Delivery: DeliveryPreface,
+			Command: []string{"agy", "acp"}, HealthCommand: []string{"agy"}, Delivery: DeliveryPreface,
 			Health: Health{
 				Install:    "Install Antigravity CLI (https://antigravity.google/docs/getting-started?tab=cli)",
 				Login:      "run `agy acp --login` (SSH sessions may use a separate token file from the OS keyring)",
@@ -451,7 +448,7 @@ var (
 	defaultReg  *Registry
 )
 
-// Default is the process-wide registry: the daemon's runner, learning and the
+// Default is the process-wide registry: the daemon's runner and the
 // profile validator all read it, and config load/reload writes it.
 func Default() *Registry {
 	defaultOnce.Do(func() { defaultReg = New() })
@@ -570,9 +567,7 @@ func resolve(s Spec, table []Spec) (Spec, error) {
 			return s, fmt.Errorf("extends %q: must name a built-in provider or an earlier providers.custom entry that is not itself an instance", s.Extends)
 		}
 		// An instance is its base's code with its own id, label and
-		// overlay: everything else is inherited, but the reflector (which
-		// runs on the base login) and the smind-held account row stay the
-		// base's.
+		// overlay. The smind-held account stays with the base.
 		inst := *base
 		inst.ID, inst.Label, inst.Extends, inst.Custom = s.ID, s.Label, base.ID, true
 		// The instance's own launch env (config providers.custom[].env) is an
@@ -609,7 +604,6 @@ func resolve(s Spec, table []Spec) (Spec, error) {
 		default:
 			// keep the base's vendor (inst is a copy of base)
 		}
-		inst.Reflect = false
 		inst.AccountProvider = ""
 		inst.CredentialKind = ""
 		return cloneSpec(inst), nil
@@ -632,7 +626,7 @@ func resolve(s Spec, table []Spec) (Spec, error) {
 	}
 	// Custom ACP agents use the ACP session machinery like glm/kimi.
 	s.SupportsAutoAccept, s.LiveModeSwitch = true, true
-	s.ToolEvents, s.Delivery = true, DeliveryPreface
+	s.Delivery = DeliveryPreface
 	if s.DefaultMode == "" && len(s.Modes) > 0 {
 		s.DefaultMode = s.Modes[0].ID
 	}
@@ -736,7 +730,7 @@ func (r *Registry) SetPlugins(byPlugin map[string][]Spec) []PluginProblem {
 				perr = fmt.Errorf("provider %q: %w", s.ID, err)
 				break
 			}
-			res.Plugin, res.Reflect, res.AccountProvider, res.CredentialKind = pid, false, "", ""
+			res.Plugin, res.AccountProvider, res.CredentialKind = pid, "", ""
 			scratch = append(scratch, res)
 			resolved = append(resolved, res)
 		}
@@ -779,16 +773,9 @@ func (r *Registry) IDs() []string {
 }
 
 // The package-level helpers read the Default registry; they exist for
-// callers that hold only a provider id string (learning, the run registry).
+// callers that hold only a provider id string (the run registry).
 
-// ToolEvents reports whether provider streams tool-call events. Unknown
-// providers do not (fail closed).
-func ToolEvents(provider string) bool { s, _ := Default().Get(provider); return s.ToolEvents }
-
-// CanReflect reports whether provider's runs may feed the reflector.
-func CanReflect(provider string) bool { s, _ := Default().Get(provider); return s.Reflect }
-
-// Delivery is the learning-delivery mode of provider ("" for none/unknown).
+// Delivery is the plugin skill delivery mode of provider ("" for none/unknown).
 func Delivery(provider string) string { s, _ := Default().Get(provider); return s.Delivery }
 
 // IsClaude reports whether provider runs on the Claude Code CLI (the base

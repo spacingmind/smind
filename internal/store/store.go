@@ -228,7 +228,7 @@ func isMemoryDSN(path string) bool {
 // for a lock; synchronous comes after journal_mode.
 //
 // _txlock=immediate makes every db.Begin() a BEGIN IMMEDIATE. A deferred
-// transaction that reads first and then writes (the learning store has several)
+// transaction that reads first and then writes
 // fails with SQLITE_BUSY the moment another writer commits in between, and
 // busy_timeout never applies to that failure: 16 goroutines running such a
 // transaction lost 277-383 of 480 of them, in the rollback journal and in WAL.

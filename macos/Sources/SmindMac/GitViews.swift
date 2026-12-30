@@ -358,7 +358,9 @@ struct PullRequestPanel: View {
             .toggleStyle(.switch)
             .controlSize(.small)
             .disabled(pr.state != "open" && page.watch?.isActive != true)
-            FollowUpRow(task: task, number: pr.number, isWatched: page.watch?.isActive == true)
+            if app.hub.tools.isOn("automations") {
+                FollowUpRow(task: task, number: pr.number, isWatched: page.watch?.isActive == true)
+            }
             if !pr.body.isEmpty {
                 DisclosureGroup("Description") { MarkdownView(source: pr.body + (pr.bodyTruncated ? "\n\n…" : "")).padding(.top, 6) }
             }

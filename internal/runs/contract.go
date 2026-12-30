@@ -144,16 +144,6 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 		}
 		return taskrunner.WithRunContract(ctx, c)
 	}
-	if spec, ok := reg.seatSpec(r.taskID); ok {
-		// A daemon-owned seat (ADR-0047) gets the built-in entry plus its
-		// own env, and the provider-level deny list. Policy, never logged.
-		c.Mcp = &taskrunner.McpPolicy{Orchestration: true, Env: reg.mcpBaseEnv(r)}
-		for k, v := range spec.Env {
-			c.Mcp.Env[k] = v
-		}
-		c.DisallowedTools = append(append([]string(nil), disallow...), spec.DisallowedTools...)
-		return taskrunner.WithRunContract(ctx, c)
-	}
 	if p.Name == goal.ChiefOfStaffSeat {
 		// #1589: the Chief of Staff seat gets the built-in entry with its own
 		// fixed catalogue (goal reads and proposals), whatever its profile's

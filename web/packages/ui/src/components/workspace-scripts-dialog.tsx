@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AutoEnqueuePanel } from "@/components/auto-enqueue-panel";
+import { useToolSetOn } from "@/hooks/use-tools";
 import { ReadinessPanel } from "@/components/readiness-panel";
 import { InlineSpinner } from "@/components/ui/inline-spinner";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,7 @@ export function WorkspaceScriptsDialog({
   /** Called after a successful save so the sidebar can refresh the Has*Script flags. */
   onSaved: () => void;
 }) {
+  const autoEnqueueOn = useToolSetOn("auto-enqueue");
   const [setup, setSetup] = useState("");
   const [teardown, setTeardown] = useState("");
   const [defaultBase, setDefaultBase] = useState("");
@@ -175,7 +177,7 @@ export function WorkspaceScriptsDialog({
           )}
           {/* After the editor loads, so the panel does not appear above the fields and then jump below them. */}
           {!loading && <ReadinessPanel client={client} workspaceId={workspace.ID} />}
-          {!loading && workspaceHasGit(workspace) && <AutoEnqueuePanel client={client} workspaceId={workspace.ID} />}
+          {!loading && autoEnqueueOn && workspaceHasGit(workspace) && <AutoEnqueuePanel client={client} workspaceId={workspace.ID} />}
           {error && (
             <p role="alert" data-testid="workspace-scripts-error" className="text-ui-base text-destructive">
               {error}

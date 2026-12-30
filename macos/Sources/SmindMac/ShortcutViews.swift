@@ -33,7 +33,7 @@ struct ShortcutList: View {
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.trouble).font(.ui(.callout)).padding(.bottom, 6) }
             List {
                 ForEach(AppAction.Section.allCases, id: \.self) { section in
-                    let actions = Matching.filter(table.actions.filter { $0.section == section.rawValue }, query) { [($0.title, 1), (table[$0.id]?.description ?? "", 1)] }
+                    let actions = Matching.filter(table.actions.filter { $0.section == section.rawValue && AppAction.named($0.id).isVisible(in: app.hub) }, query) { [($0.title, 1), (table[$0.id]?.description ?? "", 1)] }
                     if !actions.isEmpty { Section(section.rawValue) { ForEach(actions) { row($0, table) } } }
                 }
                 if query.isEmpty {

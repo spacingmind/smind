@@ -17,7 +17,7 @@ import (
 )
 
 // IsolationOptions configures a run that must have no tools and no ambient
-// context (ADR-0026 reflector/curator).
+// context.
 type IsolationOptions struct {
 	// SystemPrompt is required; it is passed via the SDK system-prompt option.
 	SystemPrompt string
@@ -388,10 +388,7 @@ func (r *Runner) RunPromptIsolatedInDir(ctx context.Context, cwd string, provide
 
 // sendFailedUsage meters a run that is about to fail: the model call was made
 // and billed, so when the CLI's result message carries usage it is recorded
-// before the run is reported failed (the daily learning budget reads
-// run_usage whatever the run's final status). A result with no usage (the CLI
-// was killed, or timed out, before it reported) sends nothing: nothing is
-// estimated, and the budget prices such a run pessimistically instead.
+// before the run is reported failed.
 func (r *Runner) sendFailedUsage(ctx context.Context, events chan<- Event, result claudecode.ResultMessage) {
 	u := claudeUsage(result)
 	if u.Source == UsageSourceNotReported {

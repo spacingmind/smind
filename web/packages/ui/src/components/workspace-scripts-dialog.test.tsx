@@ -3,6 +3,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { FakeWsClient } from "@/test/fake-ws-client";
+import { DaemonQueryProvider } from "@/lib/query/daemon-query-provider";
+import { createQueryClient } from "@/lib/query/query-client";
 import { WorkspaceScriptsDialog } from "@/components/workspace-scripts-dialog";
 import type { Workspace, WorkspaceDefaultBase, WorkspaceWithScripts } from "@/lib/types";
 import type { CallOptions, EventFunc, WsClient } from "@/lib/ws-client";
@@ -44,6 +46,7 @@ async function openDialog(
   const client = new ScriptsClient();
   const onSaved = vi.fn();
   const onOpenChange = vi.fn();
+  // No event bridge: it would record an events.subscribe call ahead of the dialog's own.
   render(
     <WorkspaceScriptsDialog
       client={client as unknown as WsClient}
@@ -52,6 +55,7 @@ async function openDialog(
       onOpenChange={onOpenChange}
       onSaved={onSaved}
     />,
+    { wrapper: ({ children }) => <DaemonQueryProvider queryClient={createQueryClient()} client={client as unknown as WsClient} events={null}>{children}</DaemonQueryProvider> },
   );
   expect(client.calls[0]).toMatchObject({ method: "workspace.get", params: { id: 7 } });
   expect(client.calls[1]).toMatchObject({ method: "workspace.defaultBase", params: { workspaceId: 7 } });

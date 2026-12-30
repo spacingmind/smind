@@ -16,7 +16,7 @@ func Test_config_cli_known_keys_match_the_table(t *testing.T) {
 			t.Errorf("writable key %q is not a CLI known key", ck.Key)
 		}
 	}
-	for _, k := range []string{"fleet.enabled", "plugins.enabled", "learning.enabled", "automations.paused"} {
+	for _, k := range []string{"fleet.enabled", "plugins.enabled", "automations.paused"} {
 		if !known[k] {
 			t.Errorf("%q is not among config.KnownKeys()", k)
 		}

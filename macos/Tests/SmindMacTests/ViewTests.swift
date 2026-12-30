@@ -83,6 +83,36 @@ struct ViewTests {
         }
     }
 
+    @Test func optionalPagesFollowTheDaemon() async throws {
+        let app = AppModel(), tools = app.hub.tools
+        let goals = AppAction.named("goals.open"), automations = AppAction.named("automations.open")
+        #expect(app.pages == [.home, .inbox])
+
+        let older = await ScriptedDaemon.client { _, _ in nil }
+        tools.connected(older)
+        for _ in 0..<20 where !tools.unavailable { try await settle() }
+        #expect(app.pages == AppModel.Page.allCases)
+        #expect(goals.isVisible(in: app.hub) && automations.isVisible(in: app.hub))
+        #expect(goals.isEnabled(app) && automations.isEnabled(app))
+        goals.run(app)
+        #expect(app.page == .goals)
+        tools.disconnected()
+        await older.close()
+
+        let client = await ScriptedDaemon.client { method, _ in
+            guard method == "tools.list" else { return nil }
+            return #"{"sets":[{"id":"goals","title":"Goals","summary":"","key":"tools.goals","enabled":false,"restart":false,"tools":[],"loosens":false,"confirm":""}]}"#
+        }
+        tools.connected(client)
+        for _ in 0..<20 where tools.sets == nil { try await settle() }
+        #expect(app.page == .home)
+        #expect(app.pages == [.home, .inbox])
+        #expect(!goals.isVisible(in: app.hub) && !automations.isVisible(in: app.hub))
+        #expect(!goals.isEnabled(app) && !automations.isEnabled(app))
+        tools.disconnected()
+        await client.close()
+    }
+
     /// Ids of workspaces, spaces and tasks overlap. Each task must be selected by its own row and by no other.
     @Test func aSidebarRowSelectsOnlyItself() async throws {
         func task(_ id: Int64, space: Int64? = nil) -> TaskItem {
@@ -104,7 +134,7 @@ struct ViewTests {
         let window = show(content, size: NSSize(width: 700, height: 500))
         defer { window.close() }
 
-        let rows = 6 + AppModel.Page.allCases.count
+        let rows = 6 + app.pages.count
         var found: NSOutlineView?
         for _ in 0..<40 where (found?.numberOfRows ?? 0) < rows {
             try await settle()
@@ -297,11 +327,6 @@ struct ViewTests {
             ("a diff", AnyView(DiffTab(path: "", task: task))),
             ("app update", AnyView(AppUpdateSheet())),
             ("inbox", AnyView(InboxView().frame(width: 700, height: 500))),
-            ("a steward review", AnyView(StewardReviewView(review: try decoder.decode(StewardReview.self, from: Data("""
-            {"id":1,"taskId":1,"headSha":"abcdef012","verdict":"CHANGES","prNumber":3,"stale":"moved",
-             "findings":[{"file":"a.go","line":2,"why":"w","check":"c","axis":"spec"}],"gates":[{"id":"ci","state":"fail","detail":"red"}],
-             "axes":[{"axis":"spec","status":"done","seatVerdict":"CHANGES","criteria":[{"id":"A1","status":"unmet","evidence":"e"}]}]}
-            """.utf8)), open: {}))),
             ("issue", AnyView(IssueSheet(number: 7, workspaceID: 1))),
             ("related", AnyView(RelatedBar())),
             ("a validation", AnyView(ValidationCard(validation: try decoder.decode(Validation.self, from: Data("""

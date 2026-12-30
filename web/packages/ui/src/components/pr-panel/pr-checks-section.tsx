@@ -2,7 +2,7 @@ import { ExternalLink, UntrustedText } from "@/components/pr-panel/pr-text";
 import { PRSection } from "@/components/pr-panel/pr-section";
 import { PRSendButton } from "@/components/pr-panel/pr-send-button";
 import { Icons } from "@/lib/icons";
-import { formatDurationMs } from "@/lib/probe-format";
+import { formatDurationMs } from "@/lib/duration";
 import type { CheckItem, CheckItemState, PRDetails } from "@/lib/types";
 import { cn } from "@/lib/utils";
 

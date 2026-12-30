@@ -4,7 +4,7 @@ import Foundation
 public struct ConfigSwitch: Decodable, Equatable, Sendable {
     public enum Key: String, Sendable {
         case automations = "automations.enabled", automationsPaused = "automations.paused", plugins = "plugins.enabled"
-        case fleet = "fleet.enabled", learning = "learning.enabled"
+        case fleet = "fleet.enabled"
 
         /// What turning it asks first, or nil. The careful way goes at once.
         public func warning(on: Bool) -> String? {
@@ -13,7 +13,6 @@ public struct ConfigSwitch: Decodable, Equatable, Sendable {
             case (.automationsPaused, false): "Automations then start runs again without asking you."
             case (.plugins, true): "The code of installed plugins then runs inside the daemon. Each plugin still needs its own consent."
             case (.fleet, true): "The daemon then opens links to the computers that you paired."
-            case (.learning, true): "The daemon then collects what runs show and writes skills from it, in projects that allow it."
             default: nil
             }
         }
@@ -30,16 +29,24 @@ public struct ConfigSwitch: Decodable, Equatable, Sendable {
     public var override: String? { source == "env" ? env : nil }
 
     public static func read(_ client: RPCClient, _ key: Key) async throws -> ConfigSwitch {
+        try await read(client, key.rawValue)
+    }
+
+    public static func read(_ client: RPCClient, _ key: String) async throws -> ConfigSwitch {
         struct Params: Encodable, Sendable { var keys: [String] }
         struct Reply: Decodable, Sendable { var keys: [ConfigSwitch] }
-        let reply: Reply = try await client.call("config.get", Params(keys: [key.rawValue]))
+        let reply: Reply = try await client.call("config.get", Params(keys: [key]))
         guard let one = reply.keys.first else { throw RPCError(message: "The daemon did not say how it is set.") }
         return one
     }
 
     public static func set(_ client: RPCClient, _ key: Key, _ isOn: Bool) async throws {
+        try await set(client, key.rawValue, isOn)
+    }
+
+    public static func set(_ client: RPCClient, _ key: String, _ isOn: Bool) async throws {
         struct Params: Encodable, Sendable { var key: String; var value: Bool }
-        try await client.send("config.set", Params(key: key.rawValue, value: isOn))
+        try await client.send("config.set", Params(key: key, value: isOn))
     }
 }
 

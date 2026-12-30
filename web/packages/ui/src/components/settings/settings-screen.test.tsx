@@ -54,8 +54,9 @@ describe("SettingsScreen shell", () => {
     expect(screen.queryByTestId("settings-section-appearance")).not.toBeInTheDocument();
   });
 
-  it("groups the nav with Hosts ungrouped and no Connection group", () => {
+  it("groups the nav with Hosts ungrouped and no Connection group", async () => {
     renderScreen();
+    await screen.findByTestId("settings-nav-automations");
 
     // Each group heading renders once, above its first member.
     expect(screen.getAllByText("Agents")).toHaveLength(1);
@@ -86,7 +87,6 @@ describe("SettingsScreen shell", () => {
       "settings-nav-agents",
       "settings-nav-providers",
       "settings-nav-mcp-servers",
-      "settings-nav-learned-skills",
       "settings-nav-plugins",
       "settings-nav-tools",
       "settings-nav-automations",
@@ -104,8 +104,9 @@ describe("SettingsScreen shell", () => {
     ]);
   });
 
-  it("keeps Notifications and Shortcuts out of the Agents group (they precede its heading)", () => {
+  it("keeps Notifications and Shortcuts out of the Agents group (they precede its heading)", async () => {
     renderScreen();
+    await screen.findByTestId("settings-nav-automations");
 
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
     const heading = within(nav).getByText("Agents");
@@ -113,7 +114,7 @@ describe("SettingsScreen shell", () => {
       const item = within(nav).getByTestId(`settings-nav-${id}`);
       expect(item.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    for (const id of ["agents", "mcp-servers", "learned-skills", "plugins", "tools", "automations", "providers"]) {
+    for (const id of ["agents", "mcp-servers", "plugins", "tools", "automations", "providers"]) {
       const item = within(nav).getByTestId(`settings-nav-${id}`);
       expect(heading.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
@@ -664,11 +665,10 @@ describe("SettingsScreen layout", () => {
       expect(section?.order).toBe(order);
     };
 
-    // Agents: Profiles, Providers, MCP servers, Skills (learned), Plugins, Automations, Agent context, Memory, Company profile.
+    // Agents: Profiles, Providers, MCP servers, Plugins, Automations, Agent context, Memory, Company profile.
     expectIn("agents", "Agents", 175);
     expectIn("providers", "Agents", 176);
     expectIn("mcp-servers", "Agents", 177);
-    expectIn("learned-skills", "Agents", 178);
     expectIn("plugins", "Agents", 179);
     expectIn("tools", "Agents", 179.5);
     expectIn("automations", "Agents", 180);

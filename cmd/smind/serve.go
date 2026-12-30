@@ -419,9 +419,7 @@ func cmdServe(args []string) int {
 
 	// ADR-0044: the automation engine ticks only while automations.enabled is
 	// true in config.yaml (read on every tick); it is off by default.
-	// #1294: workflows continue from their stored state after a restart.
-	workflows, stopWorkflows := wireWorkflows(ctx, db, srv.API(), wm, runner)
-	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner, workflows,
+	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner,
 		automation.NewGitHubSource(db, srv.API().ForgeProvider), automation.NewEventSource(db), automation.NewPRSource(db))
 	srv.API().Runs.ResumeSupervisorsAfterRestart(func(ws store.Workspace) bool {
 		return supervisorRestartEnabled(db, cfg, ws.ID)
@@ -473,11 +471,6 @@ func cmdServe(args []string) int {
 	wakeDet := wireWakeReconcile(srv.API(), runner, time.Now, nil)
 	crash.GoFatal("smind.wakeReconcile", func() { wakeDet.Run(ctx, 30*time.Second) })
 
-	stopLearning := wireLearning(ctx, learningWiring{
-		Cfg: cfg, DB: db, API: srv.API(), WM: wm, Runner: runner, Reg: srv.API().Runs,
-		Home: config.Dir(), Secrets: []string{token},
-	})
-
 	for _, ln := range listeners {
 		crash.GoFatal("smind.serveListener", func() {
 			log.Printf("smind listening on http://%s", ln.Addr())
@@ -526,11 +519,9 @@ func cmdServe(args []string) int {
 	}
 
 	srv.API().CloseConnections() // clients see the stop immediately instead of after run teardown
-	stopLearning()               // before the run registry closes: in-flight jobs end failed, watermarks untouched
 	stopGitState()
 	stopPluginWatch()
 	stopAutomations()
-	stopWorkflows()
 	// SIGTERM, grace, then kill the process group of every plugin: none may outlive the daemon.
 	srv.API().StopPlugins()
 	stopStall()    // no tick may publish after the push runtime closes

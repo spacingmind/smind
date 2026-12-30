@@ -14,8 +14,7 @@ import (
 	"github.com/spacingmind/smind/internal/runs"
 )
 
-// Wire codes for the push.* RPCs (see rpcCodeError); the generic ones
-// (codeInvalid, codeForbidden) live in learning.go.
+// Wire codes for the push.* RPCs (see rpcCodeError).
 const (
 	codePushDisabled        = "push_disabled"
 	codeUnsupportedProvider = "unsupported_provider"

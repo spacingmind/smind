@@ -231,15 +231,6 @@ redirect adds a write path to the segment.
   file redirect outside the worktree asks, and the floor still applies.
 - Heredocs (`<<EOF`) and here-strings are unchanged: they are not auto-allowed.
 
-### Seat floor
-
-A daemon-owned seat (a task started with a seat profile, such as the
-validator or steward seat) resolves requests through its own floor function
-before the policy engine and before auto-accept
-(`internal/runs/seat_source.go`, `applySeatFloor`). It never parks a request
-and writes no policy audit rows; an allow the provider offered no
-allow-once option for becomes a deny.
-
 ### Validator contract commands
 
 (#1211.) A validator task with an open validation runs the exact test,
@@ -370,7 +361,7 @@ The daemon decides who is calling from the connection:
 `permpolicy.HumanOnlyRPCs` (`internal/permpolicy/humanonly.go`) lists the
 methods only a human may call: answering permissions and questions, saved
 grants, `inbox.resolve`, heredoc reveals, host and device pairing,
-workspace clone, browser settings, `config.set`, `config.reload`, `workspace.policy.set`, `workspace.agentContext.set`, the company profile (`company.profile.set`), writing goals and moving them between states (`goal.create`, `goal.edit`, `goal.setState`, `goal.import`), running a goal's criteria script (`goal.runCriteria`), linking tasks to goals and setting the goal price table (`goal.linkTask`, `goal.unlinkTask`, `goal.setPrices`), releasing a workspace line stop (`line.stop.release`), turning a workspace's merge-queue auto-enqueue on or off (`workspace.autoEnqueue.set`), editing, approving and deleting agent memory (`memory.set`, `memory.activate`, `memory.delete`), trimming the shared Go build cache (`cache.trim`; `cache.usage` also refuses agents), labelling a steward verdict and exporting the review labels (`steward.label`, `review.labels.export`, `smind eval labels`), the Tailscale listener
+workspace clone, browser settings, `config.set`, `config.reload`, `workspace.policy.set`, `workspace.agentContext.set`, the company profile (`company.profile.set`), writing goals and moving them between states (`goal.create`, `goal.edit`, `goal.setState`, `goal.import`), running a goal's criteria script (`goal.runCriteria`), linking tasks to goals and setting the goal price table (`goal.linkTask`, `goal.unlinkTask`, `goal.setPrices`), releasing a workspace line stop (`line.stop.release`), turning a workspace's merge-queue auto-enqueue on or off (`workspace.autoEnqueue.set`), editing, approving and deleting agent memory (`memory.set`, `memory.activate`, `memory.delete`), trimming the shared Go build cache (`cache.trim`; `cache.usage` also refuses agents), exporting the review labels (`review.labels.export`, `smind eval labels`), the Tailscale listener
 switch (`daemon.tailscale.set`) and `daemon.setPassword`. Handlers refuse a run-scoped
 caller (`refuseAgent`, `refuseRunScoped` in `internal/wsapi`), a test keeps
 these methods off `RunScopedMethods`, and the floor rule `no-self-approve`
@@ -428,7 +419,7 @@ Claude runs also get git deny rules written into their settings
 - `internal/secretdeny` builds Claude permission rules that keep built-in tools
   and obvious shell readers away from the daemon's own secrets under one
   `SMIND_HOME`. It is a cheap provider-side defence, not a boundary.
-- `internal/learning/redact` redacts audit rows and stored text.
+- `internal/redact` redacts audit rows and stored text.
 - The `no-secrets` floor rule refuses environment dumps and secret reads.
 
 ## Content guardrails (issue #1155, off by default)
@@ -455,7 +446,7 @@ is rarely a leak).
   (direct, queued delivery, failover). `redact` replaces each match with
   `[redacted by guardrail: <kind>]` and records a session note in the run's
   timeline; `block` refuses the start with the findings and hit ids. System
-  runs (compaction, steward, probes) are not checked. A prompt waiting in a
+  runs (compaction, probes) are not checked. A prompt waiting in a
   chat's queue is checked when it is delivered, so the queue row keeps the
   text as typed until then.
 - **Tool results.** wsapi checks every result a run-scoped connection (the
@@ -507,7 +498,7 @@ When enabled (`auth.enabled: true`, restart required; `internal/auth/roles.go`,
 | Role | Allowed surface | Refused |
 |---|---|---|
 | `read-only` | Read/observation RPCs (`*.list`, `*.get`, `run.logs`, `daemon.info`, `events.subscribe`, `policy.audit`, etc.) | Sending prompts (`run.start`, `task.prompt`), approving/denying permissions, mutating tasks/workspaces/terminals, admin |
-| `service-account` | Read-only + automation ops (`task.create`, `task.prompt`, `run.start`, `run.stop`, `workflow.run/start/stop`, `automation.fire`, `tree.post`) | Password login (token-only), permission approvals (`run.respondPermission`, `run.answerPermission`, `run.answerQuestion`), grants, terminals, admin |
+| `service-account` | Read-only + automation ops (`task.create`, `task.prompt`, `run.start`, `run.stop`, `automation.fire`, `tree.post`) | Password login (token-only), permission approvals (`run.respondPermission`, `run.answerPermission`, `run.answerQuestion`), grants, terminals, admin |
 | `operator` | Read-only + automation ops + day-to-day task/run/chat/terminal/inbox ops and permission approvals | Daemon/config/provider/account/plugin/profile/policy administration (`config.set`, `daemon.setPassword`, `account.add`, `provider.setSecret`, `workspace.policy.set`, `workspace.delete`, `POST /api/shutdown`, `POST /api/drain`) |
 | `admin` | Full access, composed with existing `local`/`strictLocal`, human-only, and permission policy floors | Never weakens existing floors |
 
@@ -559,7 +550,7 @@ When enabled (`auth.enabled: true`, restart required; `internal/auth/roles.go`,
   `goja` VM (`internal/codemode`) with no `fs`, `process`, `require`, or network access. Every inner call (`search`, `read`,
   `outline`, `list`, `edit`, `check`) is checked against the worktree root (symlink-resolved), `secretdeny`/permission floor,
   and `permpolicy` under its real tool name (`Read`, `Edit`, `Bash` allow-only), returning generic `refused by the permission policy`
-  errors without leaking rule IDs. Output, return values, and errors are scrubbed via `internal/learning/redact` (and guardrail
+  errors without leaking rule IDs. Output, return values, and errors are scrubbed via `internal/redact` (and guardrail
   when enabled), and capped at 15 s default / 60 s max (enforced via `vm.Interrupt` and subprocess cancellation), 100 host
   calls per script, and 64 KiB combined output. The server name `smind-code` is reserved across all runs.
 

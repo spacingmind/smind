@@ -1,7 +1,6 @@
 package wsapi
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -80,19 +79,7 @@ func Test_git_methods_on_an_in_place_task_answer_not_tracked(t *testing.T) {
 	if _, e := val.Head(task.ID); !errors.Is(e, workspace.ErrNoVCS) {
 		t.Errorf("validation head: %v", e)
 	}
-	steward := newStewardService(db, nil, val)
-	if _, e := steward.Head(task.ID); !errors.Is(e, workspace.ErrNoVCS) {
-		t.Errorf("steward head: %v", e)
-	}
-	collector := newStewardCollector(db, val, nil)
-	if _, e := collector.collect(context.Background(), task.ID, ""); !errors.Is(e, workspace.ErrNoVCS) {
-		t.Errorf("collect: %v", e)
-	}
-	resp := callWS(t, conn, "steward.review", map[string]any{"taskId": task.ID})
-	if resp.Error == nil || resp.Error.Code != "not_tracked" {
-		t.Errorf("review: %+v", resp.Error)
-	}
-	resp = callWS(t, conn, "validation.request", map[string]any{"taskId": task.ID})
+	resp := callWS(t, conn, "validation.request", map[string]any{"taskId": task.ID})
 	if resp.Error == nil || resp.Error.Code != "not_tracked" {
 		t.Errorf("validation request: %+v", resp.Error)
 	}

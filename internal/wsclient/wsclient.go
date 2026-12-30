@@ -59,8 +59,7 @@ type cancelParams struct {
 type RPCError struct {
 	Message string
 	// Code is the server's machine-readable error code ("" when the server
-	// sent none), and Data its optional structured detail (for example the
-	// findings of a "gate_rejected" learning error). Both are additive.
+	// sent none), and Data its optional structured detail.
 	Code string
 	Data json.RawMessage
 }

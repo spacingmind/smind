@@ -68,6 +68,36 @@ func TestStore_DeleteTask(t *testing.T) {
 	}
 }
 
+// A task that was validated, handed over or undone still has to go: those
+// tables point at the task or its runs without a cascade.
+func TestStore_DeleteTaskWithReviewHistory(t *testing.T) {
+	t.Parallel()
+
+	s := newTestStore(t)
+	ws, err := s.CreateWorkspace(Workspace{Path: "/repo", Title: "repo", RoutingPolicy: "hard"})
+	if err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	task := createTestTaskWithRunData(t, s, ws.ID, nil, "t1")
+	if _, err := s.db.Exec(`
+		INSERT INTO turn_undos (run_id, undone_at) VALUES ('run-t1', '2026-01-01');
+		INSERT INTO run_handoffs (run_id, task_id, outcome, summary, candidate, verification, submitted_at)
+			VALUES ('run-t1', ?1, 'delivered', 's', '{}', '{}', '2026-01-01');
+		INSERT INTO handoff_gates (task_id, sha, command, state, created_at) VALUES (?1, 'abc', 'true', 'PASS', '2026-01-01');
+		INSERT INTO validation_contracts (id, task_id, version, sha256, body_json, created_at) VALUES (1, ?1, 1, 'x', '{}', '2026-01-01');
+		INSERT INTO validations (task_id, contract_id, commit_sha, token_hash, created_at) VALUES (?1, 1, 'abc', 'h', '2026-01-01');`,
+		task.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.DeleteTask(task.ID); err != nil {
+		t.Fatalf("DeleteTask() error = %v", err)
+	}
+	if err := s.DeleteWorkspace(ws.ID); err != nil {
+		t.Fatalf("DeleteWorkspace() error = %v", err)
+	}
+}
+
 func TestStore_DeleteTaskMissing(t *testing.T) {
 	t.Parallel()
 

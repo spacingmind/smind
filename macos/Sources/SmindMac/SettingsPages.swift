@@ -103,7 +103,7 @@ extension ErrorText {
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general, appearance, notifications, shortcuts, terminal
     case connections, daemon, remote, fleet
-    case providers, profiles, learnedSkills, plugins, toolServers, memory, agentContext, company, gitHub
+    case providers, profiles, plugins, toolServers, tools, memory, agentContext, company, gitHub
     case permissions, projectPolicy, grants, rules, browser
     case about
 
@@ -111,7 +111,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     static let groups: [(name: String?, pages: [SettingsPage])] = [
         (nil, [.general, .appearance, .notifications, .shortcuts, .terminal]),
-        ("Agents", [.providers, .profiles, .learnedSkills, .plugins, .toolServers, .memory, .agentContext, .company]),
+        ("Agents", [.providers, .profiles, .plugins, .toolServers, .tools, .memory, .agentContext, .company]),
         ("Safety", [.permissions, .projectPolicy, .grants, .rules, .browser]),
         (nil, [.gitHub]),
         ("Daemon", [.connections, .daemon, .remote, .fleet]),
@@ -121,7 +121,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .toolServers: "Tool Servers"
-        case .learnedSkills: "Learned Skills"
         case .agentContext: "Project Notes"
         case .company: "Company Profile"
         case .projectPolicy: "What May Run"
@@ -144,9 +143,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .daemon: "gearshape.2"
         case .providers: "cpu"
         case .profiles: "person.crop.rectangle.stack"
-        case .learnedSkills: "graduationcap"
         case .plugins: "puzzlepiece.extension"
         case .toolServers: "wrench.and.screwdriver"
+        case .tools: "switch.2"
         case .memory: "brain"
         case .agentContext: "note.text"
         case .company: "building.2"
@@ -172,7 +171,7 @@ struct SettingsView: View {
             List(selection: Binding { hub.settingsPage } set: { if let page = $0 { hub.settingsPage = page } }) {
                 ForEach(Array(SettingsPage.groups.enumerated()), id: \.offset) { _, group in
                     Section {
-                        ForEach(group.pages) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                        ForEach(group.pages.filter { $0 != .memory || hub.tools.isOn("memory") }) { Label($0.title, systemImage: $0.symbol).tag($0) }
                     } header: {
                         if let name = group.name { Text(name) }
                     }
@@ -207,8 +206,8 @@ struct SettingsView: View {
         case .providers: ProvidersPage()
         case .profiles: ProfilesPage()
         case .toolServers: ToolServersPage()
-        case .learnedSkills: LearnedSkillsPage()
         case .plugins: PluginsPage()
+        case .tools: ToolsPage()
         case .memory: MemoryPage()
         case .agentContext: AgentContextPage()
         case .company: CompanyPage()
@@ -222,5 +221,29 @@ struct SettingsView: View {
         case .gitHub: GitHubPage()
         case .about: AboutSettings()
         }
+    }
+}
+
+private struct ToolsPage: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let tools = app.hub.tools
+        Form {
+            if let sets = tools.sets {
+                ForEach(sets.filter { !$0.loosens }) { ConfigToggle($0) }
+                let risks = sets.filter(\.loosens)
+                if !risks.isEmpty {
+                    Section("Lifts a protection") {
+                        ForEach(risks) { ConfigToggle($0) }
+                    }
+                }
+            } else if tools.unavailable {
+                Text("This daemon could not list its tool sets.")
+            } else {
+                ProgressView("Loading tools…")
+            }
+        }
+        .formStyle(.grouped)
     }
 }

@@ -5,36 +5,29 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { InboxRowView } from '../../inbox/view';
-import { RelayConnection } from '../../relay/RelayConnection';
 import { AppTheme, withAlpha } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { AppIcon } from '../../ui/AppIcon';
-import { AxisChip, PartialChip } from '../../ui/AxisChip';
 import { Badge } from '../../ui/Badge';
-import { ReviewRowChip } from '../steward/ReviewRowChip';
 
 export function InboxRow({
   row,
   onOpen,
   onMore,
-  conn,
 }: {
   row: InboxRowView;
   onOpen: (row: InboxRowView) => void;
   onMore: (row: InboxRowView) => void;
-  /** The relay connection a review row's verdict chip subscribes with; without it no chip is drawn. */
-  conn?: RelayConnection;
 }) {
   const theme = useAppTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const waiting = row.tone === 'waiting';
   const warning = row.tone === 'warning';
-  const axesText = row.axes.length > 0 ? ` Axes: ${row.axes.map((a) => `${a.label} ${a.text}`).join(', ')}.` : '';
   return (
     <View style={[styles.card, waiting && styles.waiting, warning && styles.warning]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${row.label}${row.unseen ? ', new' : ''}: ${row.title}. ${row.summary}.${axesText} ${row.time}`}
+        accessibilityLabel={`${row.label}${row.unseen ? ', new' : ''}: ${row.title}. ${row.summary}. ${row.time}`}
         onPress={() => onOpen(row)}
         style={styles.main}
       >
@@ -51,18 +44,6 @@ export function InboxRow({
           <Text style={styles.summary} numberOfLines={2}>
             {row.summary}
           </Text>
-          {row.axes.length > 0 && (
-            <View style={styles.chips}>
-              {row.axes.map((a, i) => (
-                <AxisChip key={`${a.axis}:${i}`} text={`${a.label}: ${a.text}`} tone={a.tone} icon={a.icon} />
-              ))}
-            </View>
-          )}
-          {row.kind === 'review' && row.reviewId !== null && conn !== undefined ? (
-            <ReviewRowChip conn={conn} reviewId={row.reviewId} partial={row.partial} />
-          ) : (
-            row.partial && <PartialChip />
-          )}
           <Text style={styles.time}>{`${row.label} · ${row.time}`}</Text>
         </View>
       </Pressable>
@@ -93,7 +74,6 @@ function makeStyles(theme: AppTheme) {
     top: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing[2] },
     title: { ...theme.type.label, color: theme.foreground, flexShrink: 1 },
     summary: { ...theme.type.small, color: theme.foregroundSubtle },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing[2] },
     time: { ...theme.type.small, color: theme.foregroundSubtle },
     more: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   });

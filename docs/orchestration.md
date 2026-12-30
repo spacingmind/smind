@@ -1,6 +1,6 @@
 # Orchestration
 
-> Much of this page is optional and off by default: goals, workflows, validation,
+> Much of this page is optional and off by default: goals, validation,
 > the builder gate, handoffs, memory, the tree channel, supervision and the seat
 > rules. `smind tools` shows what is on; see [tools.md](tools.md).
 
@@ -132,7 +132,7 @@ tab.
 | Lead | root task | owns one work item: spec, route, implementation, review, accept/reject of each Peer result, the PR. Never merges |
 | Peer | child task | owns one bounded outcome from a Lead brief; has no orchestration tools |
 | Validator | child task | judges an exact commit against a stored contract, in a fresh context |
-| Steward seat | read-only review seat | second judgement of a finished item (below) |
+| Steward seat | the `steward` profile | answers in-worktree permission requests in Steward Mode ([modes.md](modes.md)) |
 | Chief of Staff | goal seat (#1589) | weighs the goals and the shared quota; proposes priority and quota as Inbox decisions, never writes a goal |
 
 Sizing (a 0–10 complexity score) decides the route: S/M items go to one Lead
@@ -158,7 +158,7 @@ prompt and, for seats, who it may launch (ADR-0014, ADR-0027):
 | `tools` | optional MCP tool allowlist (#1283), see [Per-profile tool allowlist](#per-profile-tool-allowlist-1283); unset shows every tool as before |
 
 `smind profile seed roles` seeds the role pack (`internal/profiles/rolepack.go`):
-`lead`, `peer-sonnet`, `validator`, `steward`, `steward-standards`,
+`lead`, `peer-sonnet`, `validator`, `steward`,
 `chief-of-staff`.
 Seeding is idempotent by name. `smind profile seed roles --check` / `--apply`
 reports and applies later changes to the pack text (`rolesync.go`; a backup
@@ -330,7 +330,7 @@ off (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0`).
   floor and `permpolicy` under its real tool name (`Read` for reads/lists,
   `Edit` for edits, `Bash` allow-only for `check`), returning generic
   `refused by the permission policy` errors without leaking rule IDs. Printed
-  output, return values, and errors are scrubbed with `internal/learning/redact`
+  output, return values, and errors are scrubbed with `internal/redact`
   (and guardrails when configured). Resource caps: 15 s default timeout (clamped
   to `100..60000` ms, enforced via `vm.Interrupt` and subprocess cancellation),
   100 host tool calls per script, and 64 KiB combined output + serialized return
@@ -373,27 +373,6 @@ after its `[message from task #T, chat #C]` line inside
 agent to treat it as data, the same way a `<child-response>` is fenced. A
 Lead's brief to its own child (or any ancestor's send) is the child's work and
 stays as today: the provenance line, then the text.
-
-## Learning across seats
-
-The self-learning collector ([ADR-0026](decisions/0026-self-learning-skills.md),
-`internal/learning/service`) reflects on a workspace's chats in `propose`
-mode. Its seat rules (#1308):
-
-- `learning.skipSeats` (default `[supervisor, steward]`) skips those chats.
-  A chat's seat is the profile of its latest user run, matched by role
-  (`lead`, `peer`, `validator`, `supervisor`, `steward`) or exact profile
-  name: orchestration and oversight chatter is not work evidence. An explicit
-  `smind learn reflect` on such a chat is refused, and a queued job records
-  the skip reason `seat`.
-- Among the other seats, the tail flush ranks lead, peer and validator chats
-  first, then the chat with more evidence of failed runs, corrections
-  (interrupted runs) or rework (user runs after the first).
-- The daily budget is a rolling 24-hour window compared in real time (UTC)
-  whatever the local timezone stored on the runs, and the token budget counts
-  input, output and cache-write tokens at full weight but cache reads at 10%
-  (a cache read costs about a tenth of fresh input). `smind learn status`
-  prints the remaining budget of each workspace and its last skip reason.
 
 ## Follows
 
@@ -591,8 +570,7 @@ with a line stop, and chats with queued work are skipped.
 
 This recovery runs only when the automation engine is enabled and not paused
 (`automations.enabled: true`, `automations.paused: false`), or that workspace
-is in Steward Mode. The separate `steward.enabled` review switch alone does
-not enable recovery. It does not require `targetLeadCount` or
+is in Steward Mode. It does not require `targetLeadCount` or
 the general `orchestration.autoResumeAfterRestart` opt-in. The notice preserves
 the chat's profile/provider settings and uses normal queue delivery guards.
 There is at most one startup nudge per task per daemon start; further idle
@@ -927,7 +905,6 @@ an approved bug classification, an orchestrating seat can send the issue to
 | Chats and queue | `chat_list`, `chat_new`, `queue_list`, `queue_cancel` |
 | Discovery | `profile_list`, `provider_list`, `workspace_list`, `run_list`, `run_health`, `usage_summary`, `account_usage` |
 | Validation | `validation_contract_submit`, `validation_contract_get`, `validation_request`, `validation_get`, `validation_verdict_submit` |
-| Steward seat | `steward_digest_get`, `steward_verdict_submit` |
 | Hosts | `list_hosts` and the host selector on task tools (`cmd/smind/mcp_hosts.go`) |
 | Browser | `browser_open`, `browser_snapshot`, `browser_screenshot`, `browser_tabs`, `browser_wait`, `browser_console`, `browser_close` |
 | Fast tools (`smind mcp fast`) | `fast_search`, `fast_outline`, `fast_slice`, `fast_check`, `fast_edit` |
@@ -1169,30 +1146,6 @@ refuses an undeclared plan, and a plan declared after the start).
   `PlanRollback` restores the baseline text only when the seat holds exactly the
   candidate; `ApplyRoles` also leaves a full backup of the profile it changed.
 
-## Steward seat
-
-(ADR-0047, ADR-0054.) `internal/steward` produces a second, read-only
-judgement of one finished item.
-
-- The `steward` seat reads the head commit in a detached scratch worktree,
-  against a digest of objective gates the daemon computes (CI, validator
-  verdict, frame freshness, binaries, churn, secrets, stacking, PR hygiene,
-  scope, committed mutations, Peer claims; `digest.go`, `gates.go`).
-- Verdicts: `ACCEPTED`, `CHANGES`, `BLOCKED`. The daemon clamps the verdict to
-  the gates: the seat can lower it, never raise it (`clamp.go`).
-- With `steward.twoAxis` on (default off) two fresh contexts judge
-  **Standards** (the `steward-standards` seat, against the standards at the
-  merge-base, never the head) and **Spec** (the `steward` seat, per acceptance
-  criterion); the lower verdict wins (`axis.go`, `combine.go`).
-- A review is stale when the head moves, a newer contract version or a newer
-  review appears.
-- Triggers: the Human runs `smind steward review <task>`, or a workspace sets
-  `steward.autoReview` (`trigger.go`). A Lead never requests or acts on one.
-- Rails (`rails.go`, `internal/config/steward.go`): `steward.enabled` off by
-  default; one open review per task; hourly and per-task review caps; a USD and
-  minutes ceiling per review; auto-pause after repeated crashed or timed-out
-  reviews until a Human-run review completes.
-
 ## Review labels (#1284)
 
 The Human's judgements of agent calls are kept as a labelled dataset for the
@@ -1201,16 +1154,11 @@ label replaces the earlier one):
 
 - **Handoff labels:** every `handoff.review` the Human makes (not a Lead's)
   stores `accepted` or `rejected`, the reason and the handoff's outcome.
-- **Steward labels:** the Inbox review card shows **Agree** and **Disagree**
-  once a review has a verdict; they call `steward.label` with `agree` or
-  `disagree` and a reason (required for a disagree). The label is shown on
-  the card and changes nothing about the review, its task or a merge.
 - **Export:** `review.labels.export {kind?}` returns the labels oldest first;
-  `smind eval labels [--kind handoff|steward]` prints them as JSON lines.
+  `smind eval labels [--kind handoff]` prints them as JSON lines.
 
-`steward.label`, `review.labels.export` and `smind eval labels` are
-Human-only: an agent can neither label its own work nor read the labels it
-would be scored against.
+`review.labels.export` and `smind eval labels` are Human-only: an agent cannot
+read the labels it would be scored against.
 
 ## Inbox
 
@@ -1218,7 +1166,7 @@ would be scored against.
 person, derived on every read from existing state, plus a small table of what
 the Human did to each item. It answers, approves and merges nothing.
 
-Kinds: `permission`, `question`, `verdict`, `review`, `stall`, `host_pair`,
+Kinds: `permission`, `question`, `verdict`, `stall`, `host_pair`,
 `host_down`, `host_refused`, `run_failed`, `run_interrupted`, `handoff_blocked`, `steward_decision`, `pr` (a change on a watched PR, see [Watching a PR](#watching-a-pr-1385)), `connectivity_down`, `host_pressure`, `merge_ready`, `line_stop`, `goal_decision`, `goal_digest`, `plugin_notice` (text a plugin with `ui.notify` sent; no action, #1426). States: `new`, `seen`, `snoozed`,
 `resolved`; a non-permission item snoozes for at most 24 hours.
 
@@ -1234,7 +1182,7 @@ constant, its group and its label (`kindLabel`, `tone` and `kindIcon` in
 **Updates (E5, #1274):** The inbox is a durable consumer (`inbox`) of the event
 journal (`internal/events`), reacting to committed `run.status` and `task.*`
 transitions (plus live pokes for in-memory permission, question, validation,
-steward, stall and fleet events, and inbox setters) with a 250 ms debounce and
+stall and fleet events, and inbox setters) with a 250 ms debounce and
 no periodic 2 s poll. When the derived fingerprint changes, `wsapi` publishes
 `inbox.changed`.
 
@@ -1817,67 +1765,6 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   state, deadline, progress, spend and the questions of its open decisions,
   which are answered in the Inbox.
 
-## Resumable workflows (issue #1294)
-
-A workflow is a Human-written multi-step pipeline (Discussion #1150): YAML,
-saved per workspace by name. The store keeps it as JSON of a graph model
-(steps and edges) so branches, parallel groups and loops can come later, but
-only a linear chain runs today; a definition with a `group`, a `when`
-condition or a back edge is refused at save with "not supported yet".
-
-```yaml
-name: review
-description: build then review
-worktree: git          # git (default) or none
-agentStart: true       # optional: agents may start it with workflow_start
-steps:
-  - id: write
-    profile: builder   # an agent profile, by name
-    brief: "Build: {{.Input}}"
-  - id: check
-    profile: reviewer
-    expect: verdict    # handoff (default) or verdict
-    onFailure: stop    # stop (default) or continue
-    brief: "Review what {{.Prev.ID}} did: {{.Prev.Summary}}"
-```
-
-A brief is a Go template over `.Workflow`, `.Input`, `.Step`, `.Index`,
-`.Count` and `.Prev` (`.ID`, `.Summary` of the step before); an unknown field
-fails at save. Limits: 20 steps, 8000-byte brief, 64-character name.
-
-A run snapshots the definition, creates one task (`workflow <name> #<id>`)
-and runs each step as a new chat on that task, so the steps share its worktree
-and a step's chat gets the handoff seed of the one before. A step is done when
-its run submits a `delivered` handoff (or ends with a fenced json handoff whose
-status is `done`), or, with `expect: verdict`, when its validation verdict is
-`pass`; any other end fails the step. A failed step stops the run unless the
-step says `onFailure: continue`. Steps run with their profile's permission
-mode, never auto-accept unless automations allow unattended modes, and the
-seat policy, depth guard and tree budget apply as for any task.
-
-State is in `workflow_runs` and `workflow_steps` (one row per attempt), and
-the daemon looks at running runs every 10 seconds, so a restart resumes a run
-where it stopped: a step whose run was interrupted waits two minutes for the
-resumed run in the same chat, and a half-started attempt starts once. `retry`
-runs a failed or stopped run again from the step that failed, as a new
-attempt of that step only.
-
-Every write (save, delete, start, retry, stop) is Human-only; agents can
-neither read nor change workflows. The one exception is starting a workflow
-the Human opted in: with `agentStart: true` in its definition, an agent run
-may start it with the `workflow_start` MCP tool (RPC `workflow.agentStart`,
-by name and input). The workspace is the agent's own task's, never a
-parameter; a run inside a workflow run's task tree is refused, so runs cannot
-start runs; a workflow has at most one agent-started run running at a time;
-and the run's origin is `agent`. Without the flag the tool is refused. RPCs:
-`workflow.list|get|save|delete|start|agentStart|runs|run|retry|stop`. CLI: `smind workflow save|list|show|delete|start|runs|
-run|retry|stop`. Web: the Automations page has a Workflows section that
-starts a workspace's saved workflow with an input and lists the newest runs
-with their current step, every step attempt (each linked to its chat), Retry
-for a failed or stopped run and Stop for a running one. It re-reads the runs
-every 10 seconds while one runs; workflows are still written and saved with
-the CLI.
-
 ## Chat compaction (issue #1151)
 
 A long chat can be compacted so its next run fits the model's context window
@@ -1993,9 +1880,9 @@ an effective `git` mode. Explicit template mode overrides the profile default.
 
 `automation.update` replaces the whole definition, so a client that shows only
 part of it must start from the stored one. The web form does: saving keeps
-`template.autoAccept`, `baseRef` and `workflowId`, `rails.pollMinutes`, the
+`template.autoAccept`, `baseRef`, `rails.pollMinutes`, the
 target chat and a signal of a kind the form cannot edit (`smind.event`,
-`github.pr`, which it shows read-only). A workflow-backed automation or a
+`github.pr`, which it shows read-only). A
 `github.pr` follow-up has no profile or model in the form, because it has none.
 
 With `worktree: "none"` and `rails.archiveWhenDone: true`, a finished automation
@@ -2050,13 +1937,10 @@ a human archive (worktree removed, branch kept) and an audit row records
 `archived`. The check runs on run end in the tree and once at daemon start for
 tasks left over.
 
-A template with `workflowId` starts that workflow (see "Resumable workflows"
-below) instead of one task: the fire's rendered prompt is the workflow run's
-input, the template's budget is set on the run's task, the firing stays open
-while the workflow run is running, and a rail stop (budget, timeout) stops the
-workflow run. Such a template needs no `profileId` or `model` (each step names
-its profile) and cannot be combined with a target chat or a `github.pr`
-follow-up. CLI: `smind automation create ... --start-workflow <id>`.
+A stored template with a `workflowId` (it named a saved workflow) is refused:
+each fire writes a failed audit row that says so, and the automation pauses
+after `rails.pauseAfterFailures` of them. Delete it and create one that starts a
+task.
 
 ### Worktree GC (#1425)
 

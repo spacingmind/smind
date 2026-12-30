@@ -7,7 +7,6 @@ export const WRITABLE_CONFIG_KEYS = [
   "automations.paused",
   "plugins.enabled",
   "fleet.enabled",
-  "learning.enabled",
 ] as const;
 
 export type WritableConfigKey = (typeof WRITABLE_CONFIG_KEYS)[number];
@@ -25,7 +24,6 @@ export const CONFIG_CONFIRM: Record<WritableConfigKey, string> = {
   "automations.paused": "Pausing the engine records every signal as paused and fires nothing until you resume.",
   "plugins.enabled": "Turning plugins on lets installed plugin code run inside the daemon; each plugin still needs its own consent.",
   "fleet.enabled": "Turning the fleet on opens links to peer hosts you have paired; it applies after the daemon restarts.",
-  "learning.enabled": "Turning learning on lets sMind collect run evidence and distill skills in workspaces that opted in.",
 };
 
 /** One row of a `config.get` answer. All values are strings; `env` is a variable NAME, never its value. */

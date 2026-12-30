@@ -64,27 +64,4 @@ struct InboxTests {
         #expect(decision.proposedBudget == "Proposed budget: $5.00")
         #expect(try item("goal_decision", #","subKind":"stall","budgetUsd":5"#).proposedBudget == nil)
     }
-
-    private func review(_ more: String) throws -> StewardReview {
-        try Wire.decoder().decode(StewardReview.self, from: Data(#"{"id":7,"taskId":4,"headSha":"abcdef0123"\#(more)}"#.utf8))
-    }
-
-    @Test func aReviewSaysWhatItsPassesDid() throws {
-        let done = #","axes":[{"axis":"standards","status":"done","seatVerdict":"ACCEPTED"},{"axis":"spec","status":"\#("done")","seatVerdict":"CHANGES"}]"#
-        #expect(try review(#","verdict":"CHANGES""# + done).sentence == "Changes requested by Spec.")
-        #expect(try review(done).sentence == "Review in progress.")
-        let half = try review(#","verdict":"CHANGES","axes":[{"axis":"spec","status":"done","seatVerdict":"ACCEPTED"},{"axis":"standards","status":"blocked","blockedReason":"not_run"}]"#)
-        #expect(half.isPartial && half.sentence == "Partial review: only the spec axis ran, so it cannot be accepted.")
-        #expect(half.axes?[1].outcome == .init("Not run", .calm) && half.axes?[1].problem == nil)
-        #expect(try review(#","summary":"fine","findings":null"#).sentence == "fine")
-    }
-
-    @Test func findingsAreSortedAndCanBeHandedOver() throws {
-        let found = try review(#","verdict":"CHANGES","findings":[{"file":"b","line":9,"why":"w","check":"c","axis":"spec","rule":"r"},{"file":"b","line":2,"why":"x","check":"c","axis":"spec"},{"file":"a","line":1,"why":"y","check":"c","axis":"standards","severity":"high"}],"gates":[{"id":"x","state":"pass"},{"id":"y","state":"fail"}]"#)
-        #expect(found.findingsByFile.map(\.id) == ["standards/a", "spec/b"] && found.findingsByFile[1].findings.map(\.line) == [2, 9])
-        #expect(found.sortedGates.map(\.id) == ["y", "x"])
-        #expect(found.prompt.split(separator: "\n").map(String.init) == [
-            "Steward review 7 of task 4 at abcdef0: Changes requested", "- b:9 [spec] w (check: c) rule: r", "- b:2 [spec] x (check: c)", "- a:1 [standards] [high] y (check: c)",
-        ])
-    }
 }

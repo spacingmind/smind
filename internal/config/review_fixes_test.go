@@ -46,8 +46,8 @@ func Test_config_effective_bool_spellings(t *testing.T) {
 
 // An unparsable file is an error, not "the defaults" (reviewer 2).
 func Test_config_effective_unreadable_file_is_an_error(t *testing.T) {
-	writeConfig(t, "learning: [unclosed\n")
-	_, err := Effective("learning.enabled")
+	writeConfig(t, "plugins: [unclosed\n")
+	_, err := Effective("plugins.enabled")
 	if !errors.Is(err, ErrConfigUnreadable) {
 		t.Fatalf("Effective on an unparsable file = %v, want ErrConfigUnreadable", err)
 	}

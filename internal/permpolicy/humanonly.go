@@ -135,22 +135,12 @@ var HumanOnlyRPCs = []string{
 	"chat.sendGrant.create",
 	"chat.sendGrant.revoke",
 	"chat.sendGrant.list",
-	// workflow.* writes (#1294): workflows are human-authored (Discussion
-	// #1150 decision 2); an agent cannot define, start or steer one. The
-	// one exception is workflow.agentStart, for a workflow the Human opted in
-	// with agentStart: true (the workflow_start MCP tool).
-	"workflow.save",
-	"workflow.delete",
-	"workflow.start",
-	"workflow.retry",
-	"workflow.stop",
 	// cache.trim (#1452) removes entries of the Go build cache every worktree
 	// shares: only the Human trims it (cache.usage is refused to agents too).
 	"cache.trim",
-	// steward.label and review.labels.export (#1284) are the Human's labels
-	// on agent judgements, the eval harness's dataset: an agent cannot label
-	// its own verdicts or read the labels it would be scored against.
-	"steward.label",
+	// review.labels.export (#1284) reads the Human's labels on agent
+	// judgements, the eval harness's dataset: an agent cannot read the labels
+	// it would be scored against.
 	"review.labels.export",
 }
 

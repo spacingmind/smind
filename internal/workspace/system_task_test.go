@@ -23,7 +23,7 @@ func TestManager_CreateSystemTask_NoGitNoNotifierAndHidden(t *testing.T) {
 	}
 	m.SetNotifier(failNotifier{})
 
-	sys, chat, err := m.CreateSystemTask(w.ID, "learning", repo)
+	sys, chat, err := m.CreateSystemTask(w.ID, "system", repo)
 	if err != nil {
 		t.Fatalf("CreateSystemTask() error = %v", err)
 	}

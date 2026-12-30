@@ -387,8 +387,7 @@ Declare hooks in `contributes.hooks`; they need a `process`.
 `{runId, taskId, chatId, provider, model, origin, status, stopReason?,
 failureKind?, toolCalls}`: ids and states, never the prompt or the output.
 Delivery is best effort from a 64-event queue per plugin (the newest is dropped
-when it is full) so a slow plugin never delays smind. System runs (learning,
-probes) are not reported.
+when it is full) so a slow plugin never delays smind. System runs are not reported.
 
 **`run.beforeStart`** needs the `hooks.beforeRun` capability. Just before an agent
 starts, smind sends the request `hook.run.beforeStart {runId, taskId, chatId,

@@ -109,6 +109,7 @@ import { toast } from "@/components/ui/toast";
 import { offerPermissionSetup } from "@/components/settings/permission-setup-target";
 import { useLocalPathActions, type LocalPathActions } from "@/hooks/use-local-path-actions";
 import { useWindowState } from "@/hooks/use-window-state";
+import { useToolSetOn } from "@/hooks/use-tools";
 import { desktop, desktopOS, isDesktop } from "@/lib/platform";
 import { TRAFFIC_LIGHT_CLUSTER_PX, hasTrafficLights, toggleZoneEndPx } from "@/lib/window-chrome";
 import {
@@ -461,7 +462,9 @@ export function AppSidebar({
   // space bucket filters these roots back down to its own afterwards.
   // The "Started by automation" filter narrows everything the lists derive from; `allTasks` stays whole for pin pruning,
   // notifications and selection. A child whose parent was filtered out is an orphan, which nestTasks makes a root.
-  const automationOnly = useSidebarAutomationFilterStore((s) => s.value);
+  const automationsOn = useToolSetOn("automations");
+  // Without its button the filter could not be cleared, so it does not count while the set is off.
+  const automationOnly = useSidebarAutomationFilterStore((s) => s.value) && automationsOn;
   const setAutomationOnly = useSidebarAutomationFilterStore((s) => s.set);
   const shownWorkspaceIds = useMemo(
     () => (workspaces === allWorkspaces || workspaces === null ? null : new Set(workspaces.map((ws) => ws.ID))),
@@ -657,6 +660,7 @@ export function AppSidebar({
   // owns a dialog is the one that can open it, and `useCommands` is the
   // API that lets it contribute without either file importing the other
   // (docs/design.md §8).
+  const goalsOn = useToolSetOn("goals");
   const paletteCommands = useMemo<Command[]>(() => {
     const commands: Command[] = [
       {
@@ -768,8 +772,9 @@ export function AppSidebar({
         run: () => setCrud({ kind: "task", workspace: ws, spaceId: null }),
       });
     }
-    return commands;
-  }, [workspaces, profiles, onOpenSettings, onOpenAutomations, onOpenGoals]);
+    const off = [...(automationsOn ? [] : ["open-automations"]), ...(goalsOn ? [] : ["open-goals"])];
+    return commands.filter((c) => !off.includes(c.id));
+  }, [workspaces, profiles, onOpenSettings, onOpenAutomations, onOpenGoals, automationsOn, goalsOn]);
   useCommands("sidebar:actions", 5, paletteCommands);
   // Collapsed search (audit-agent-harness.md §3): a header action that
   // expands into a field. An outside click collapses it only while the
@@ -878,8 +883,8 @@ export function AppSidebar({
         <SidebarQuickActions
           onNewWorkspace={() => setCrud({ kind: "workspace" })}
           onSearch={() => setPaletteOpen(true)}
-          onAutomations={() => onOpenAutomations?.()}
-          onGoals={onOpenGoals ? () => onOpenGoals() : undefined}
+          onAutomations={automationsOn ? () => onOpenAutomations?.() : undefined}
+          onGoals={goalsOn && onOpenGoals ? () => onOpenGoals() : undefined}
           searchShortcut={searchShortcut}
         />
       )}
@@ -930,7 +935,7 @@ export function AppSidebar({
                       ]}
                     />
                   )}
-                  {!empty && (
+                  {!empty && automationsOn && (
                     <Button
                       variant="ghost"
                       size="icon-sm"

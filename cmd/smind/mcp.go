@@ -11,7 +11,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spacingmind/smind/internal/goal"
-	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/version"
 	"github.com/spacingmind/smind/internal/wsclient"
 )
@@ -126,18 +125,13 @@ func cmdMcpServe(args []string) int {
 
 // seatServerFor is `mcp serve`'s catalogue decision, split out so a test
 // can drive it without a daemon: the Lead's tools by default, or exactly
-// one seat's catalogue (ADR-0045's validator, ADR-0047 §6's steward,
-// #1589's Chief of Staff, #1585's Support seat, #1586's Growth seat). An
+// one seat's catalogue (ADR-0045's validator, #1589's Chief of Staff, #1585's Support seat, #1586's Growth seat). An
 // invalid seat env fails closed, and both seat envs set is refused
 // outright -- a seat serves one catalogue, never a blend.
 func seatServerFor(client *wsclient.Client) (*mcp.Server, error) {
-	senv, isSteward, serr := stewardEnvFromOS()
 	venv, isValidator, verr := validatorEnvFromOS()
-	if isValidator && isSteward {
-		return nil, fmt.Errorf("both a validator seat env and %s are set: a seat serves exactly one catalogue, never both", steward.EnvReviewID)
-	}
 	seat, isGoalSeat, gerr := goalSeatFromOS()
-	if isGoalSeat && (isValidator || isSteward) {
+	if isGoalSeat && isValidator {
 		return nil, fmt.Errorf("%s is set with another seat env: a seat serves exactly one catalogue, never both", goal.EnvSeat)
 	}
 	if isGoalSeat {
@@ -157,12 +151,6 @@ func seatServerFor(client *wsclient.Client) (*mcp.Server, error) {
 			return nil, verr
 		}
 		return newValidatorMCPServer(client, venv), nil
-	}
-	if isSteward {
-		if serr != nil {
-			return nil, serr
-		}
-		return newStewardMCPServer(client, senv), nil
 	}
 	allow, aerr := allowlistFromEnv()
 	if aerr != nil {

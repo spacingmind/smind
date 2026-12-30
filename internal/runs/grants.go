@@ -113,13 +113,10 @@ func (d runPermissionDecider) buildGrantOffer(detail *taskrunner.PermissionDetai
 	if class != permpolicy.GrantReadOnly && class != permpolicy.GrantRunner {
 		return nil
 	}
-	// An attended run a human started only: no system run, seat, AutoAccept, and
+	// An attended run a human started only: no system run, no AutoAccept, and
 	// no run an agent, an orchestrator, a plugin, a child event or a paired host
 	// queued ("" is a run started from a human surface).
 	if d.r.purpose != "" || d.r.getPerm().AutoAccept || (d.r.origin != "" && d.r.origin != store.ChatQueueSourceHuman) {
-		return nil
-	}
-	if _, seat := d.reg.seatSpec(d.r.taskID); seat {
 		return nil
 	}
 	if detail == nil || detail.Kind != "execute" || detail.GitRule != nil || len(detail.Heredocs) > 0 || detail.Truncated || detail.PolicyTruncated || detail.Policy == nil {

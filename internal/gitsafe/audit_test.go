@@ -52,17 +52,12 @@ var chokePoints = []struct {
 }{
 	{"internal/workspace/git.go", true},
 	{"internal/workspace/task_ref.go", false},
-	{"internal/steward/git.go", true},
 	{"internal/validation/digest.go", true},
 	{"internal/gitstate/runner.go", true},
-	{"internal/learning/probe/sandbox/tripwire.go", false},
-	{"internal/learning/probe/arm/diff.go", false},
 	{"internal/taskrunner/gitrules_detail.go", false},
 	{"internal/wsapi/fleet_read.go", false},
 	{"internal/wsapi/fleet_write.go", false},
 	{"internal/wsapi/forge_auth.go", false},
-	{"internal/wsapi/steward_collect.go", false},
-	{"internal/wsapi/steward_collect_twoaxis.go", false},
 }
 
 // Test_audit_choke_points_use_gitsafe fails when one of those files stops

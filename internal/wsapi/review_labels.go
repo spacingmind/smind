@@ -9,9 +9,8 @@ import (
 )
 
 // handleReviewLabelsExport is review.labels.export (#1284): the Human's
-// review labels -- accepted/rejected handoffs and agree/disagree with
-// steward verdicts -- oldest first, as the labelled dataset for the eval
-// harness (#1153). Human-only: an agent that could read the labels could
+// review labels -- accepted/rejected handoffs -- oldest first, as the
+// labelled dataset for the eval harness (#1153). Human-only: an agent that could read the labels could
 // learn to please them.
 func handleReviewLabelsExport(db *store.Store) handlerFunc {
 	return func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
@@ -26,9 +25,9 @@ func handleReviewLabelsExport(db *store.Store) handlerFunc {
 			return nil, err
 		}
 		switch p.Kind {
-		case "", store.ReviewLabelKindHandoff, store.ReviewLabelKindSteward:
+		case "", store.ReviewLabelKindHandoff:
 		default:
-			return nil, &rpcCodeError{code: codeInvalid, msg: fmt.Sprintf("%s: kind must be handoff or steward, got %q", m, p.Kind)}
+			return nil, &rpcCodeError{code: codeInvalid, msg: fmt.Sprintf("%s: kind must be handoff, got %q", m, p.Kind)}
 		}
 		labels, err := db.ListReviewLabels(p.Kind)
 		if err != nil {

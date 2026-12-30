@@ -8,7 +8,6 @@ type ToolsConfig struct {
 	AutoEnqueue bool `yaml:"autoEnqueue"`
 	Handoffs    bool `yaml:"handoffs"`
 	Goals       bool `yaml:"goals"`
-	Workflows   bool `yaml:"workflows"`
 	Supervision bool `yaml:"supervision"`
 	Memory      bool `yaml:"memory"`
 	Knowledge   bool `yaml:"knowledge"`

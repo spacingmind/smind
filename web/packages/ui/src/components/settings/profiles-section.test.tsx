@@ -548,7 +548,9 @@ describe("profile form uses the shared run-config pickers (ADR-0032 S4)", () => 
 
     async function openEditViaIntent(profiles: unknown[], id = 1) {
       setSettingsIntent({ kind: "editProfile", id });
-      return renderWithProfiles(profiles);
+      const view = await renderWithProfiles(profiles);
+      await screen.findByTestId(`profile-edit-form-${id}-orchestration-tools`);
+      return view;
     }
 
     function updateParams(daemon: FakeUsageDaemon) {

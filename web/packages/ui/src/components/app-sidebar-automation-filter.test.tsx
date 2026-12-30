@@ -8,6 +8,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import { reloadAllPreferenceStores } from "@/stores/create-preference-store";
+import { useSidebarAutomationFilterStore } from "@/stores/sidebar-automation-filter-store";
 import type { Task, Workspace } from "@/lib/types";
 
 const WORKSPACE: Workspace = { vcs: "git",
@@ -42,8 +43,7 @@ async function flush(): Promise<void> {
   });
 }
 
-async function mountSidebar(tasks: Task[]) {
-  const client = new FakeWsClient();
+async function mountSidebar(tasks: Task[], client = new FakeWsClient()) {
   render(
     <SidebarProvider>
       <AppSidebar client={client as never} />
@@ -105,5 +105,16 @@ describe("sidebar automation filter", () => {
     expect(screen.getByText("No automation tasks")).toBeInTheDocument();
     expect(screen.queryByTestId("sidebar-workspace-row")).not.toBeInTheDocument();
     expect(screen.queryByTestId("task-title")).not.toBeInTheDocument();
+  });
+
+  it("is left out while automations are off, and a filter that was left on hides nothing", async () => {
+    act(() => useSidebarAutomationFilterStore.getState().set(true));
+    const client = new FakeWsClient();
+    const callStream = client.callStream.bind(client);
+    client.callStream = ((method: string, ...rest: [unknown?, never?, never?]) =>
+      method === "tools.list" ? Promise.resolve({ sets: [{ id: "automations", enabled: false }] }) : callStream(method, ...rest)) as never;
+    await mountSidebar(TASKS, client);
+    expect(titles()).toHaveLength(3);
+    expect(screen.queryByTestId("sidebar-automation-filter")).toBeNull();
   });
 });

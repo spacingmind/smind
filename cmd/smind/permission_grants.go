@@ -20,7 +20,7 @@ func runPermissionGrants(ctx context.Context, args []string, stdout, stderr io.W
 		return 2
 	}
 	verb := args[0]
-	a, err := parseLearnArgs(args[1:], []string{"--project"}, []string{"--json"})
+	a, err := parseSubcommandArgs(args[1:], []string{"--project"}, []string{"--json"})
 	if err != nil {
 		fmt.Fprintf(stderr, "smind permission grants %s: %v\n%s\n", verb, err, cmdPermissionUsage)
 		return 2

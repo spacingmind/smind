@@ -84,7 +84,7 @@ describe("AppSidebar quick actions", () => {
     fireEvent.click(screen.getByTestId("sidebar-quick-new-workspace"));
     expect(await screen.findByLabelText("Path")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId("sidebar-quick-automations"));
+    fireEvent.click(await screen.findByTestId("sidebar-quick-automations"));
     expect(onOpenAutomations).toHaveBeenCalledTimes(1);
     expect(onOpenSettings).not.toHaveBeenCalled();
   });

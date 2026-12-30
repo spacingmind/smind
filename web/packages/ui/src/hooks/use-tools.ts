@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
@@ -36,9 +37,27 @@ export function useToolsList() {
     queryKey: queryKeys.toolsList(),
     enabled: client !== null,
     retry: false,
+    // `smind tools enable` only edits config.yaml, so no event says a set changed: re-read when the person comes back.
+    refetchOnWindowFocus: "always",
     queryFn: () => {
       if (!client) throw new Error("no daemon connection");
       return client.call<ToolsListResult>("tools.list", {});
     },
   });
+}
+
+/**
+ * Whether a tool set's entries are shown. False while the first answer is loading; true when the daemon cannot say
+ * (no `tools.list`, or the read failed), so nothing disappears by mistake.
+ */
+export function useToolSetCheck(): (id: string) => boolean {
+  const { data, errorUpdateCount } = useToolsList();
+  return useCallback(
+    (id: string) => (data !== undefined ? (data?.sets?.find((s) => s.id === id)?.enabled ?? true) : errorUpdateCount > 0),
+    [data, errorUpdateCount],
+  );
+}
+
+export function useToolSetOn(id: string): boolean {
+  return useToolSetCheck()(id);
 }

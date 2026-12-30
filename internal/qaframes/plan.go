@@ -36,7 +36,6 @@ var mapRules = []mapRule{
 	{"components/pr-panel/", Target{"git-pr", "#/workspace/1/task/1/pr", "open the PR tab"}},
 	{"components/settings/", Target{"settings", "#/", "open Settings from the app menu"}},
 	{"components/plugins/", Target{"plugins", "#/", "open the plugins settings page"}},
-	{"components/learning/", Target{"learning", "#/", "open the learning badge or page"}},
 	{"components/new-task/", Target{"new-task", "#/", "open the new-task dialog"}},
 	{"components/app-sidebar", Target{"shell", "#/", "sidebar at rest and while expanding/collapsing"}},
 	{"components/app-header", Target{"shell", "#/", "header at rest"}},

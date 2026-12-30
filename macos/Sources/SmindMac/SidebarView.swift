@@ -14,7 +14,6 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var app
     @State private var query = ""
     @State private var prefersPinnedRow = false
-    @State private var waitingSkills = 0
 
     var body: some View {
         let sidebar = app.sidebar, isGrouped = sidebar.filter.grouping != .project
@@ -24,10 +23,9 @@ struct SidebarView: View {
         List(selection: selection) {
             if query.isEmpty {
                 // Not a section: one without a title takes a row for it.
-                ForEach(AppModel.Page.allCases, id: \.self) { page in
+                ForEach(app.pages, id: \.self) { page in
                     Label(page.title, systemImage: page.symbol).badge(page == .inbox ? app.hub.inbox.unseen : 0).tag(SidebarRow.page(page))
                 }
-                if waitingSkills > 0 { WaitingSkills(count: waitingSkills) }
             }
             if query.isEmpty, !app.hub.panels.sidebar.isEmpty {
                 Section("Plugins") {
@@ -73,7 +71,6 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        .modifier(CountsWaitingSkills(count: $waitingSkills))
         .scrollContentBackground(SidebarBackground.isOwn ? .hidden : .automatic)
         .background(SidebarBackground())
         .toolbar {
@@ -143,7 +140,9 @@ private struct SidebarOptions: View {
             }
             .pickerStyle(.inline)
             Divider()
-            Toggle("Only Tasks From Automations", isOn: $sidebar.filter.automations)
+            if app.hub.tools.isOn("automations") {
+                Toggle("Only Tasks From Automations", isOn: $sidebar.filter.automations)
+            }
             if sidebar.hasOtherClients || sidebar.filter.hidesOtherClients {
                 Toggle("Hide Projects From Other Clients", isOn: $sidebar.filter.hidesOtherClients)
             }

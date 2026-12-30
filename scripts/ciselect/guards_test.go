@@ -14,9 +14,7 @@ import (
 // notRepoWideScanners are test packages that find the repo root but do not
 // read the source tree, so a change elsewhere cannot fail them. Each entry
 // says what the package reads instead.
-var notRepoWideScanners = map[string]string{
-	"./internal/learning/probe/spike": "globs its own temp files and writes a research ledger; reads no source",
-}
+var notRepoWideScanners = map[string]string{}
 
 // dirReader matches the calls that list or walk directories.
 var dirReader = regexp.MustCompile(`\b(os\.ReadDir|filepath\.WalkDir|filepath\.Walk|filepath\.Glob|fs\.WalkDir|fs\.Glob)\(`)
