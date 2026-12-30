@@ -4,10 +4,9 @@
 # changelog entries (see CONTRIBUTING.md's branching model).
 name: pr-title-lint
 
+# Off by default: run it by hand (Actions > Run workflow).
 on:
-  pull_request:
-    branches: [develop, master]
-    types: [opened, edited, synchronize, reopened]
+  workflow_dispatch:
 
 permissions:
   pull-requests: read

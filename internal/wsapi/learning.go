@@ -917,7 +917,7 @@ func listJobsLearning(_ context.Context, h *learningHost, p struct {
 func (h *learningHost) trigger(method string) (LearningTrigger, error) {
 	d := h.get()
 	if !d.Config().Enabled {
-		return nil, &rpcCodeError{code: codeUnavailable, msg: method + ": learning is disabled"}
+		return nil, &rpcCodeError{code: codeUnavailable, msg: method + ": learning is disabled; turn it on with `smind tools enable learning` and restart the daemon"}
 	}
 	if d.Trigger == nil {
 		return nil, &rpcCodeError{code: codeUnavailable, msg: method + ": learning jobs are not available"}

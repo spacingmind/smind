@@ -1,5 +1,9 @@
 # Orchestration
 
+> Much of this page is optional and off by default: goals, workflows, validation,
+> the builder gate, handoffs, memory, the tree channel, supervision and the seat
+> rules. `smind tools` shows what is on; see [tools.md](tools.md).
+
 How smind runs agents that launch other agents. The contract for people and
 agents working on this repo is [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md);
 this page describes what the daemon does. Related:
@@ -691,9 +695,12 @@ beyond the already-cached PR state (`task_pr_state` and `pr_watch_events`).
 
 | Guard | Default | Where |
 |---|---|---|
-| `orchestration.maxDepth` | 2 (root is depth 0) | `internal/workspace` task creation; `internal/config` |
-| `orchestration.maxConcurrentRunsPerTree` | 4 | `internal/runs/tree_guard.go`; the refusal tells the agent to `task_wait` or `task_stop` |
+| `orchestration.maxDepth` | 0 = no limit (root is depth 0) | `internal/workspace` task creation; `internal/config` |
+| `orchestration.maxConcurrentRunsPerTree` | 0 = no limit | `internal/runs/tree_guard.go`; the refusal tells the agent to `task_wait` or `task_stop` |
 | tree budget (USD, opt-in on the root) | none | `internal/runs/budget.go`; only reported cost counts, runs that reported none are listed as unknown |
+
+Both `orchestration` limits are off by default; a value > 0 enforces it (negative
+values do not load). The cycle and hop bounds on parent-task walks always apply.
 
 A refused launch returns a model-readable error. Remote-origin tasks have a
 hop limit of 1 and no host tools (see [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md)).
@@ -886,8 +893,8 @@ Choosing a profile for a child is an LLM decision; a seat can now record it. `ta
 (and the `run.start` RPC under it) takes an optional `route: {profile, reason, confidence}`:
 `profile` is the profile name the seat chose (as `profile_list` shows it), `reason` one
 sentence (max 500 characters), `confidence` a number from 0 to 1. A bad route (no profile,
-confidence outside 0..1) is refused before anything starts. `task_new` takes no route: it
-creates a task and starts no run; the route belongs to the `task_send` that starts one.
+confidence outside 0..1) is refused before anything starts. `task_new` takes no route (nor a
+brief), also when its `prompt` starts the first run; send with `task_send` to record one.
 `route` is not supported together with `host`, and `smind task send` has no flag for it.
 
 - **Recorded.** The route is stored on the run (`runs.route`, JSON), is kept when the
@@ -916,7 +923,7 @@ an approved bug classification, an orchestrating seat can send the issue to
 
 | Group | Tools |
 |---|---|
-| Tasks | `task_new`, `task_send`, `task_wait`, `task_status`, `task_list`, `task_tree`, `task_stop`, `task_archive`, `task_diff`, `task_logs`, `task_options`, `task_set_mode`, `task_set_option`, `task_permissions` |
+| Tasks | `task_new` (with `prompt` or `promptFile` it also starts the first run and returns `chatId` and `runId`), `task_send`, `task_wait`, `task_status`, `task_list`, `task_tree`, `task_stop`, `task_archive`, `task_diff`, `task_logs`, `task_options`, `task_set_mode`, `task_set_option`, `task_permissions` |
 | Chats and queue | `chat_list`, `chat_new`, `queue_list`, `queue_cancel` |
 | Discovery | `profile_list`, `provider_list`, `workspace_list`, `run_list`, `run_health`, `usage_summary`, `account_usage` |
 | Validation | `validation_contract_submit`, `validation_contract_get`, `validation_request`, `validation_get`, `validation_verdict_submit` |

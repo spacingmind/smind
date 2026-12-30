@@ -153,6 +153,7 @@ memory.list
 memory.search
 memory.set
 memory.write
+model.suggest
 permission.grants.list
 permission.grants.revoke
 permission.revealHeredoc
@@ -277,6 +278,7 @@ terminal.create
 terminal.list
 terminal.resize
 terminal.write
+tools.list
 tree.overview
 tree.post
 tree.read

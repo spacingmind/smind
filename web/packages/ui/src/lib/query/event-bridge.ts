@@ -174,6 +174,7 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
       // {key}: a global config key changed (this or another client). The switch rows re-read config.get, and the
       // screens the key turns on or off (automations, plugins, learning, fleet) re-read their own state.
       void queryClient.invalidateQueries({ queryKey: queryKeys.configGet() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.toolsList() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.automationList() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.pluginList() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.learningStatus() });

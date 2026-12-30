@@ -1,9 +1,8 @@
 name: e2e-weekly-report
 
 # Flake rate and p95 per spec over the last 20 e2e runs (the e2e-timing artifacts).
+# Off by default: run it by hand (Actions > Run workflow).
 on:
-  schedule:
-    - cron: "23 4 * * 1"
   workflow_dispatch:
 
 permissions:

@@ -14,6 +14,21 @@ var wantWritable = map[string]bool{
 	"plugins.enabled":     true,
 	"fleet.enabled":       true,
 	"learning.enabled":    true,
+	"steward.enabled":     true,
+	"tools.validation":    true,
+	"tools.builderGate":   true,
+	"tools.autoEnqueue":   true,
+	"tools.handoffs":      true,
+	"tools.goals":         true,
+	"tools.workflows":     true,
+	"tools.supervision":   true,
+	"tools.memory":        true,
+	"tools.knowledge":     true,
+	"tools.treeChannel":   true,
+	"tools.seatRules":     true,
+	"tools.fullAuto":      true,
+	"tools.anyWorkspace":  true,
+	"tools.autoContinue":  true,
 }
 
 // wantLoopbackOnly is the loopback-only set of ADR-0062 section 3.
@@ -108,7 +123,7 @@ func Test_config_effective_source(t *testing.T) {
 	useHome(t, "")
 	for key, want := range map[string]string{
 		"automations.enabled": "false",
-		"learning.enabled":    "true",
+		"learning.enabled":    "false",
 		"relay.maxDevices":    "16",
 		"server.port":         "4648",
 	} {

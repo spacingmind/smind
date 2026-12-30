@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // holdReadErrLogged limits the "could not read the latest run" line to once
@@ -18,8 +19,12 @@ var holdReadErrLogged sync.Once
 // a person starts a newer run on the chat, which is not a delivery. A latest
 // interrupted run classified "none" (or unclassified) does not hold, and a
 // chat with no interrupted latest run is never held. A store error holds:
-// starting work on a half-finished task is the unsafe direction.
+// starting work on a half-finished task is the unsafe direction. Nothing is
+// held while the auto-continue set is on.
 func (reg *Registry) chatHeldForHuman(chatID int64) (runID string, held bool) {
+	if reg.ToolOn(toolsets.AutoContinue) {
+		return "", false
+	}
 	r, ok, err := reg.st.LatestRunForChat(chatID)
 	if err != nil {
 		holdReadErrLogged.Do(func() {

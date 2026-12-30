@@ -34,11 +34,9 @@ type Manager struct {
 	notifier   Notifier
 
 	// maxTaskDepth caps a task's depth in the hierarchy (see CreateTask's
-	// depth-guard doc comment). Defaults to config.Default()'s value so
-	// every existing New(s) call site -- overwhelmingly test setups that
-	// never call SetMaxDepth -- still enforces the real default rather
-	// than an unbounded (zero-value) depth. cmd/smind/serve.go overrides
-	// it from the loaded config via SetMaxDepth.
+	// depth-guard doc comment); 0 means no limit, which is also
+	// config.Default()'s value. cmd/smind/serve.go overrides it from the
+	// loaded config via SetMaxDepth.
 	maxTaskDepth int
 
 	// attachmentCleanup, if set via SetAttachmentCleanup, is handed the
@@ -187,7 +185,7 @@ func New(s *store.Store) *Manager {
 }
 
 // SetMaxDepth overrides the task hierarchy depth limit CreateTask enforces
-// (default config.Default().Orchestration.MaxDepth). Nil-safe like
+// (0 = no limit; default config.Default().Orchestration.MaxDepth). Nil-safe like
 // SetNotifier, for the same reason.
 func (m *Manager) SetMaxDepth(n int) {
 	if m == nil {

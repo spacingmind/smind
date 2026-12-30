@@ -121,6 +121,7 @@ var methodAccessTable = map[string]methodAccess{
 
 	// Config & daemon
 	"config.get":           accessReadOnly,
+	"tools.list":           accessReadOnly,
 	"config.set":           accessAdmin,
 	"config.reload":        accessAdmin,
 	"daemon.info":          accessReadOnly,
@@ -296,6 +297,7 @@ var methodAccessTable = map[string]methodAccess{
 	"profile.rolePack.apply": accessAdmin,
 
 	// Providers
+	"model.suggest":            accessReadOnly,
 	"provider.list":            accessReadOnly,
 	"provider.recipes":         accessReadOnly,
 	"provider.dirSuggestions":  accessReadOnly,

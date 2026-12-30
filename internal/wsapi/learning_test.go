@@ -387,6 +387,9 @@ func TestLearning_StatusCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	f.api.SetLearning(LearningDeps{Config: func() LearningConfig {
+		return LearningConfig{Enabled: true, DailyBudgetUSD: 0.25, DailyBudgetTokens: 150000}
+	}})
 	var st learningStatusResult
 	f.ok("learning.status", nil, &st)
 	if !st.Enabled || st.Budget != nil || len(st.Workspaces) != 2 {
@@ -528,7 +531,7 @@ func TestLearning_SystemRowsNeverReturned(t *testing.T) {
 	}
 
 	// Reflecting on a system chat is refused.
-	f.api.SetLearning(LearningDeps{Trigger: &fakeTrigger{}})
+	f.api.SetLearning(LearningDeps{Trigger: &fakeTrigger{}, Config: func() LearningConfig { return LearningConfig{Enabled: true} }})
 	f.fail("learning.reflect", map[string]any{"chatId": sysChat.ID}, "invalid_params")
 }
 

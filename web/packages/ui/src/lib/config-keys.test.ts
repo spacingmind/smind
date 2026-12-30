@@ -22,9 +22,12 @@ function rows(): { key: string; writable: boolean; confirm?: string }[] {
   return out;
 }
 
+/** Settings > Tools gets these keys from the daemon's `tools.list`, not from the static list tested here. */
+const isToolSetKey = (key: string) => key.startsWith("tools.") || key === "steward.enabled";
+
 describe("config keys", () => {
   it("config_browser_disabled_never_gets_a_switch", () => {
-    const all = rows();
+    const all = rows().filter((r) => !isToolSetKey(r.key));
     expect(all.length).toBeGreaterThan(10);
     expect(all.some((r) => r.key === "browser.disabled")).toBe(true);
     expect(isWritableConfigKey("browser.disabled")).toBe(false);

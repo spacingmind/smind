@@ -29,6 +29,7 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/terminal"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"github.com/spacingmind/smind/internal/treechannel"
 	"github.com/spacingmind/smind/internal/workspace"
 )
@@ -38,6 +39,7 @@ import (
 func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, reg *runs.Registry, treg *terminal.Registry, profReg *profiles.Registry, mcpReg *mcpservers.Registry, db *store.Store, gh *githubHolder, treeLim *treechannel.Limiter, treeNarrator *treechannel.Narrator, pf *preflightDeps) map[string]handlerFunc {
 	return map[string]handlerFunc{
 		"account.add":              handleAccountAdd(acctReg),
+		"model.suggest":            handleModelSuggest(pf),
 		"provider.list":            handleProviderList(runner, reg, nil, nil),
 		"provider.test":            handleProviderTest(acctReg, runner),
 		"account.list":             handleAccountList(acctReg),
@@ -585,18 +587,44 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			}
 		}
 		if rc != nil && rc.runScoped {
-			// ADR-0041 S2b: an identified agent creates children of its own
-			// task only (S3 adds the policy checks on top).
-			if p.ParentTaskID == nil {
-				own := rc.ident.taskID
-				p.ParentTaskID = &own
-			} else if *p.ParentTaskID != rc.ident.taskID {
-				return nil, fmt.Errorf("task.create: parentTaskId must be your own task #%d", rc.ident.taskID)
-			}
 			// A seat creating a task is an agent launch: refused once its
 			// tree reached the budget (ADR-0041 A5).
-			if err := reg.CheckTreeBudget(*p.ParentTaskID, store.ChatQueueSourceAgent); err != nil {
+			own := rc.ident.taskID
+			if err := reg.CheckTreeBudget(own, store.ChatQueueSourceAgent); err != nil {
 				return nil, err
+			}
+			ownTask, err := db.GetTask(own)
+			if err != nil {
+				return nil, fmt.Errorf("task.create: %w", err)
+			}
+			elsewhere := ownTask.WorkspaceID != p.WorkspaceID
+			// ADR-0041 S2b: a new task is a child of the caller's own task
+			// unless the call names another parent (0 = none). A parent cannot
+			// be in another workspace, so with any-workspace the default there
+			// is none.
+			if p.ParentTaskID == nil {
+				p.ParentTaskID = &own
+				if elsewhere && reg.ToolOn(toolsets.AnyWorkspace) {
+					p.ParentTaskID = new(int64)
+				}
+			}
+			if *p.ParentTaskID != own {
+				if reg.ToolOn(toolsets.SeatRules) {
+					return nil, fmt.Errorf("task.create: parentTaskId must be your own task #%d", own)
+				}
+				if elsewhere && !reg.ToolOn(toolsets.AnyWorkspace) {
+					return nil, fmt.Errorf("task.create: an agent may create tasks only in its own workspace #%d", ownTask.WorkspaceID)
+				}
+				if escapes, err := reg.SpendEscapes(own, *p.ParentTaskID); err != nil {
+					return nil, err
+				} else if escapes {
+					return nil, fmt.Errorf("task.create: your task has a budget or a goal, so a new task must stay under it (parentTaskId %d)", own)
+				}
+				if *p.ParentTaskID == 0 {
+					p.ParentTaskID = nil
+				} else if err := reg.CheckTreeBudget(*p.ParentTaskID, store.ChatQueueSourceAgent); err != nil {
+					return nil, err
+				}
 			}
 		}
 		refModes := 0
@@ -1862,6 +1890,15 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 				return nil, fmt.Errorf("run.start: fromTaskId/fromChatId must be your own (task #%d, chat #%d)", id.taskID, id.chatID)
 			}
 			p.FromTaskID, p.FromChatID = id.taskID, id.chatID
+			// Whatever the source: a profile send rides as human. A send grant
+			// is a Human's own exception.
+			if p.TaskID > 0 && rc.sendGrantID == 0 {
+				if escapes, err := reg.SpendEscapes(id.taskID, p.TaskID); err != nil {
+					return nil, fmt.Errorf("run.start: %w", err)
+				} else if escapes {
+					return nil, fmt.Errorf("run.start: your task has a budget or a goal, and task #%d is outside it; ask the human to start that work", p.TaskID)
+				}
+			}
 			if p.Source == store.ChatQueueSourceOrchestrator {
 				p.Source = store.ChatQueueSourceAgent
 			}
@@ -2063,7 +2100,7 @@ func mergeStartWarnings(lists ...[]string) []string {
 // a running peer are free text. It returns the advisory warnings, or a refusal naming the
 // missing sections.
 func checkSendBrief(wm *workspace.Manager, reg *runs.Registry, profReg *profiles.Registry, agentSend bool, taskID int64, profileID *int64, chatID int64, prompt string) ([]string, error) {
-	if !agentSend || profReg == nil {
+	if !agentSend || profReg == nil || !reg.ToolOn(toolsets.SeatRules) {
 		return nil, nil
 	}
 	// An omitted chatId means the task's default chat: resolve it first, so the sticky
@@ -2897,7 +2934,7 @@ func handleRunSetPermissionMode(reg *runs.Registry) handlerFunc {
 		// caller would amount to the orchestrator approving its own tool
 		// calls, so both are rejected here -- the same guard runs.start
 		// applies at enqueue time.
-		if p.Source != store.ChatQueueSourceHuman {
+		if !reg.MayAutoApprove(p.Source) {
 			if p.ModeID != "" {
 				// Fail closed: if the catalog can't be resolved we can't
 				// tell whether the mode auto-approves, so reject.
@@ -2906,11 +2943,11 @@ func handleRunSetPermissionMode(reg *runs.Registry) handlerFunc {
 					return nil, fmt.Errorf("run.setPermissionMode: %w", err)
 				}
 				if taskrunner.ModeAutoApproves(catalog, taskrunner.PermissionSettings{Mode: p.ModeID}) {
-					return nil, fmt.Errorf("run.setPermissionMode: a non-human caller may not pick an auto-approving permission mode (ADR-0019 decision 6); ask a human to switch modes")
+					return nil, fmt.Errorf("run.setPermissionMode: a non-human caller may not pick an auto-approving permission mode (ADR-0019 decision 6); ask a human to switch modes, or to allow it for agents with `smind tools enable full-auto`")
 				}
 			}
 			if p.AutoAccept != nil && *p.AutoAccept {
-				return nil, fmt.Errorf("run.setPermissionMode: a non-human caller may not set autoAccept=true (ADR-0019 decision 6); ask a human to enable it")
+				return nil, fmt.Errorf("run.setPermissionMode: a non-human caller may not set autoAccept=true (ADR-0019 decision 6); ask a human to enable it, or to allow it for agents with `smind tools enable full-auto`")
 			}
 		}
 		if p.ModeID != "" {

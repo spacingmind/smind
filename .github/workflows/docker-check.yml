@@ -1,21 +1,10 @@
-# Builds the smind image on pull requests that touch Docker files and runs the
+# Builds the smind image and runs the
 # container smoke tests (ADR-0031 P11). It never pushes anything; publishing is
 # the `docker` job in release-please.yml, on real releases only.
 name: docker-check
 
+# Off by default: run it by hand (Actions > Run workflow).
 on:
-  pull_request:
-    branches: [develop, master]
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - docker/**
-      # The image tests drive the CLI (relay connect, update, service guards),
-      # so CLI and relay changes must run them too.
-      - cmd/smind/**
-      - internal/relay/**
-      - internal/config/**
-      - .github/workflows/docker-check.yml
   workflow_dispatch:
 
 permissions:

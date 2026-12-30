@@ -94,7 +94,7 @@ export const SIDEBAR_GROUPS = [
     slugs: ['orchestration', 'automations', 'validator-and-review', 'steward-review', 'permission-policy', 'browser', 'scripting-and-permissions', 'plugins', 'plugins-authoring'],
   },
   { title: 'Hosts and devices', slugs: ['hosts', 'mobile-and-relay'] },
-  { title: 'Operate and reference', slugs: ['running-the-daemon', 'troubleshooting', 'configuration', 'cli-reference'] },
+  { title: 'Operate and reference', slugs: ['running-the-daemon', 'troubleshooting', 'tools', 'configuration', 'cli-reference'] },
 ]
 
 export function sidebarGroups(pages) {

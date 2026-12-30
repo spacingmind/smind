@@ -10,6 +10,7 @@ import "@/components/settings/learned-skills-section";
 import "@/components/settings/mcp-servers-section";
 import "@/components/settings/notifications-section";
 import "@/components/settings/plugins-section";
+import "@/components/settings/tools-section";
 import "@/components/settings/policy-section";
 import "@/components/settings/saved-grants-section";
 import "@/components/settings/browser-section";

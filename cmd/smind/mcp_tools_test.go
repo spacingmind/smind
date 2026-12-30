@@ -158,30 +158,19 @@ func TestMCPTools_TaskHierarchy(t *testing.T) {
 		t.Fatal("task_new with a nonexistent parentTaskId: IsError = false, want the daemon's rejection surfaced")
 	}
 
-	// Depth guard: a grandchild (depth 2) succeeds under the default
-	// maxDepth of 2, but a great-grandchild (depth 3) is rejected through
-	// MCP as a tool error carrying the daemon's depth-limit message.
-	var grandchild struct {
-		Task taskForTest `json:"task"`
-	}
-	if isErr := callMCPTool(t, env.cs, "task_new", map[string]any{
-		"workspaceId": wsID, "title": "grandchild", "parentTaskId": child.Task.ID,
-	}, &grandchild); isErr {
-		t.Fatal("task_new(grandchild) at depth 2 returned an error result, want success")
-	}
-
-	res, err = env.cs.CallTool(context.Background(), &mcp.CallToolParams{
-		Name:      "task_new",
-		Arguments: map[string]any{"workspaceId": wsID, "title": "great-grandchild", "parentTaskId": grandchild.Task.ID},
-	})
-	if err != nil {
-		t.Fatalf("CallTool(task_new, depth 3) error = %v", err)
-	}
-	if !res.IsError {
-		t.Fatal("task_new(great-grandchild) at depth 3: IsError = false, want the depth limit surfaced")
-	}
-	if msg := mcpToolErrorText(res); !strings.Contains(msg, "task depth limit reached (2)") {
-		t.Fatalf("error text = %q, want it to contain the depth-limit message", msg)
+	// No depth limit by default: a grandchild and a great-grandchild are
+	// both accepted through MCP.
+	parentID := child.Task.ID
+	for _, title := range []string{"grandchild", "great-grandchild"} {
+		var next struct {
+			Task taskForTest `json:"task"`
+		}
+		if isErr := callMCPTool(t, env.cs, "task_new", map[string]any{
+			"workspaceId": wsID, "title": title, "parentTaskId": parentID,
+		}, &next); isErr {
+			t.Fatalf("task_new(%s) returned an error result, want success", title)
+		}
+		parentID = next.Task.ID
 	}
 }
 

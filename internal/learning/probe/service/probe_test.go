@@ -707,7 +707,7 @@ func TestRetention_PendingKeepsProbe(t *testing.T) {
 func TestRetention_JanitorRunsPurge(t *testing.T) {
 	t.Parallel()
 	p := newPfx(t, func(d *Deps) {
-		d.Config = func() config.LearningConfig { c := config.DefaultLearning(); c.Probe.RetentionDays = 1; return c }
+		d.Config = func() config.LearningConfig { c := learningOn(); c.Probe.RetentionDays = 1; return c }
 		d.Now = func() time.Time { return time.Now().AddDate(0, 0, 5) }
 	})
 	p.svc.janitorEvery = 10 * time.Millisecond
@@ -931,7 +931,7 @@ func TestBudget_DailyHeadroomClampsPerProbe(t *testing.T) {
 	t.Parallel()
 	p := newPfx(t, func(d *Deps) {
 		d.Config = func() config.LearningConfig {
-			c := config.DefaultLearning()
+			c := learningOn()
 			c.Probe.PerProbeBudgetUSD, c.Probe.DailyBudgetUSD = 1.5, 2.0
 			return c
 		}

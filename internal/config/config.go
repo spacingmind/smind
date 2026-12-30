@@ -45,6 +45,7 @@ type Config struct {
 	Tracing       TracingConfig       `yaml:"tracing"`
 	Instance      InstanceConfig      `yaml:"instance"`
 	Knowledge     KnowledgeConfig     `yaml:"knowledge"`
+	Tools         ToolsConfig         `yaml:"tools"`
 }
 
 // KnowledgeConfig configures per-workspace knowledge indexing and optional
@@ -878,13 +879,14 @@ func ValidateHostname(h string) error {
 // spawning child tasks of its own, e.g. via the MCP task_new tool).
 type OrchestrationConfig struct {
 	// MaxDepth caps how many ancestors a task may have: a root task is at
-	// depth 0, so the default (2) allows a root task's children and
-	// grandchildren but rejects a great-grandchild. Enforced by
+	// depth 0, so 2 allows a root task's children and grandchildren but
+	// rejects a great-grandchild. 0 (the default) means no limit; Load
+	// rejects negative values. Enforced by
 	// internal/workspace.Manager.CreateTask.
 	MaxDepth int `yaml:"maxDepth"`
 	// MaxConcurrentRunsPerTree caps how many runs may be StatusRunning at
 	// once across one task tree (a root task and all its descendants).
-	// Default 4; Load rejects values < 1.
+	// 0 (the default) means no limit; Load rejects negative values.
 	MaxConcurrentRunsPerTree int `yaml:"maxConcurrentRunsPerTree"`
 	// NotifyParent turns the parent notifier (ADR-0041 B3) on or off: when a
 	// child task's subtree goes quiet the daemon queues one message on the
@@ -1064,7 +1066,7 @@ type FollowConfig struct {
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, GoalDigestTime: DefaultGoalDigestTime, GoalShareRunSlots: DefaultGoalShareRunSlots, GoalStallPasses: DefaultGoalStallPasses, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch(), Memory: DefaultMemory()},
+		Orchestration: OrchestrationConfig{MaxDepth: 0, MaxConcurrentRunsPerTree: 0, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, GoalDigestTime: DefaultGoalDigestTime, GoalShareRunSlots: DefaultGoalShareRunSlots, GoalStallPasses: DefaultGoalStallPasses, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch(), Memory: DefaultMemory()},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,
@@ -1142,8 +1144,11 @@ func LoadFile(path string) (Config, error) {
 	if _, _, _, err := cfg.Worktrees.Ports.PortRange(); err != nil {
 		return cfg, fmt.Errorf("config %s: %w", path, err)
 	}
-	if n := cfg.Orchestration.MaxConcurrentRunsPerTree; n < 1 {
-		return cfg, fmt.Errorf("config %s: orchestration.maxConcurrentRunsPerTree must be >= 1, got %d", path, n)
+	if n := cfg.Orchestration.MaxDepth; n < 0 {
+		return cfg, fmt.Errorf("config %s: orchestration.maxDepth must be >= 0 (0 = no limit), got %d", path, n)
+	}
+	if n := cfg.Orchestration.MaxConcurrentRunsPerTree; n < 0 {
+		return cfg, fmt.Errorf("config %s: orchestration.maxConcurrentRunsPerTree must be >= 0 (0 = no limit), got %d", path, n)
 	}
 	if n := cfg.Orchestration.NotifyDebounceSeconds; n < 0 {
 		return cfg, fmt.Errorf("config %s: orchestration.notifyDebounceSeconds must be >= 0, got %d", path, n)

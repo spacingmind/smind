@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/spacingmind/smind/internal/connectivity"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"log"
 	"net/http"
 	"path/filepath"
@@ -542,6 +543,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pruner := runs.NewPruner(reg, db, retentionDays)
 	hs["runs.prune"] = handleRunsPrune(pruner)
 	hs["config.get"] = handleConfigGet()
+	hs["tools.list"] = handleToolsList()
 	hooks := &daemonHooks{}
 	hs["daemon.tailscale.get"] = handleTailscaleGet(hooks)
 	hs["daemon.tailscale.set"] = handleTailscaleSet(hooks, func(key string) {
@@ -853,7 +855,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	// handoff.review records the Lead's accepted/rejected, with no
 	// permission effect (the names deliberately match neither approve,
 	// deny nor respond, ADR-0017 #1).
-	hs["handoff.submit"] = handleHandoffSubmit(wm, reg, newBuilderGate(wm, db))
+	bgate := newBuilderGate(wm, db)
+	bgate.off = func() bool { return !reg.ToolOn(toolsets.BuilderGate) }
+	hs["handoff.submit"] = handleHandoffSubmit(wm, reg, bgate)
 	hs["handoff.review"] = handleHandoffReview(reg, admit, db)
 	hs["review.labels.export"] = handleReviewLabelsExport(db)
 	hs["handoff.show"] = handleHandoffShow(db)

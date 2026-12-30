@@ -188,7 +188,8 @@ func (reg *Registry) starterDeps() (*workspace.Manager, *taskrunner.Runner, bool
 // 'orchestrator', 'agent'); an agent source with fromTaskID/fromChatID
 // gets the [message from task #T, chat #C] delivery header. An
 // orchestrator source may not enqueue an auto-approving permission
-// configuration (ADR-0019 decision 6, at enqueue time per ADR-0021 §6).
+// configuration (ADR-0019 decision 6, at enqueue time per ADR-0021 §6) while
+// the full-auto set is off.
 func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, whenBusy WhenBusy, source string, fromTaskID, fromChatID int64, opts ...StartOption) (StartOutcome, error) {
 	model := startModel(opts)
 	if resolveStartOptions(opts).isolation != nil {
@@ -234,7 +235,15 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// so an inherited auto on a gateway is dropped there, with the note,
 	// against the instance spec at delivery time (AC15).
 	requestedPerm := perm
-	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, model, reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider)
+	// ADR-0019 decision 6 at enqueue time (ADR-0021 §6): every non-human
+	// caller is barred from auto-approving permission configurations (but see
+	// MayAutoApprove); only a human-authored profile may carry one, and a
+	// human source here is the interactive wire caller. A grant-authorized
+	// follow-up (Issue #1203) is exempt because its settings were resolved
+	// from the chat's inherited human-authored profile/last run (admission
+	// blocked caller overrides).
+	refuseAutoApprove := sendGrantID == 0 && !reg.MayAutoApprove(source)
+	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, model, reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider, refuseAutoApprove)
 	if err != nil {
 		return StartOutcome{}, err
 	}
@@ -244,17 +253,6 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 				log.Printf("runs: restore chat %d provider after failed start: %v", p.chatID, rerr)
 			}
 		}
-	}
-	// ADR-0019 decision 6 at enqueue time (ADR-0021 §6): every non-human
-	// caller (orchestrator or agent) is barred from auto-approving
-	// permission configurations; only a human-authored profile may carry
-	// one, and a human source here is the interactive wire caller. A
-	// grant-authorized follow-up (Issue #1203) is exempt because its
-	// settings were resolved from the chat's inherited human-authored
-	// profile/last run (admission blocked caller overrides).
-	if sendGrantID == 0 && source != store.ChatQueueSourceHuman && taskrunner.ModeAutoApproves(p.catalog, p.perm) {
-		restoreSwitched()
-		return StartOutcome{}, fmt.Errorf("runs: start: a non-human caller may not pick an auto-approving permission configuration (ADR-0019); ask a human, or use a human-authored profile: pass profileId of a human-authored profile with the mode you need (see profile_list), or choose a mode that is not marked autoApproves in provider_list")
 	}
 	taskID, chatID, provider, prompt, perm, thinkingLevel = p.taskID, p.chatID, p.provider, p.prompt, p.perm, p.thinkingLevel
 	if err := reg.requireActiveSendGrant(sendGrantID, taskID, chatID); err != nil {
@@ -567,8 +565,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		// is not a concurrent run, but delivering it immediately would be;
 		// a busy chat's enqueue below is unaffected because we never reach
 		// here with busyRunID set).
-		if running := reg.runningInTreeLocked(treeRoot); running >= reg.maxConcurrentRunsPerTreeLocked() {
-			treeFull = &TreeBusyError{RootTaskID: treeRoot, Limit: reg.maxConcurrentRunsPerTreeLocked(), Running: running}
+		if treeFull = reg.treeFullLocked(treeRoot); treeFull != nil {
 			return
 		}
 		// #1068 (ADR-0027 R5): the caller-profile cap on running runs in

@@ -125,7 +125,6 @@ const DefaultHaikuModel = "claude-haiku-5-5"
 // DefaultLearning returns the built-in learning defaults.
 func DefaultLearning() LearningConfig {
 	return LearningConfig{
-		Enabled:                true,
 		CadenceToolCalls:       50,
 		TailFlushPending:       10,
 		TailIdleMinutes:        30,

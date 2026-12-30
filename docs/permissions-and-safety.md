@@ -26,7 +26,8 @@ provider's own mode ids, and the provider defines what it means
 The daemon serves each provider's catalog (`ModeInfo` with id, label,
 description, `autoApproves`); clients do not hard-code modes. A mode the
 provider treats as auto-approving is flagged `AutoApproves`, and an
-orchestrating agent may not pick one on its own. Modes switch mid-session
+orchestrating agent may not pick one on its own unless the Human turned the
+`full-auto` set on ([tools.md](tools.md)). Modes switch mid-session
 (`task_set_mode`, `smind task` CLI, the web composer).
 
 ## Permission requests

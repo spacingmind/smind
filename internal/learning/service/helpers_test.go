@@ -135,6 +135,7 @@ func newFx(t *testing.T, mode string) *fx {
 	}
 	t.Cleanup(func() { st.Close() })
 	f := &fx{t: t, st: st, clk: &clock{t: t0}, exec: &fakeExec{}, notify: &recNotifier{}, cfg: config.DefaultLearning()}
+	f.cfg.Enabled = true // off by default
 	f.ws, err = st.CreateWorkspace(store.Workspace{Path: "/repo/" + t.Name(), Title: "repo", RoutingPolicy: "hard"})
 	if err != nil {
 		t.Fatal(err)

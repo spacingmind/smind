@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,6 +25,7 @@ type taFixture struct {
 	t    *testing.T
 	wm   *workspace.Manager
 	db   *store.Store
+	api  *API
 	ws   *websocket.Conn
 	wsID int64
 	dial func() *websocket.Conn
@@ -33,8 +35,14 @@ func newTAFixture(t *testing.T) *taFixture {
 	t.Helper()
 	wm, db := newTestWorkspaceManager(t)
 	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	f := &taFixture{t: t, wm: wm, db: db}
+	api, err := New(wm, newTestAccountsRegistry(t), runner, db, "tok")
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	t.Cleanup(api.Close)
+	srv := httptest.NewServer(api.Handler)
+	t.Cleanup(srv.Close)
+	f := &taFixture{t: t, wm: wm, db: db, api: api}
 	f.dial = func() *websocket.Conn { return dialWS(t, srv, "tok") }
 	f.ws = f.dial()
 	w, err := wm.CreateWorkspace(newTestRepo(t), "W", "hard", nil)
@@ -714,10 +722,11 @@ func TestStopTree_CancelsQueuedPromptsBeforeStopping(t *testing.T) {
 func TestStopTree_FreesSlotsUnderTheTreeGuard(t *testing.T) {
 	t.Parallel()
 	f := newTAFixture(t)
+	f.api.Runs.SetMaxConcurrentRunsPerTree(4) // no limit by default
 	root := f.task("root", 0, "hang")
 	var kids []int64
 	f.startRun(f.ws, root)
-	for i := 0; i < 3; i++ { // the default per-tree limit is 4
+	for i := 0; i < 3; i++ {
 		id := f.task("k", root, "hang")
 		kids = append(kids, id)
 		f.startRun(f.ws, id)

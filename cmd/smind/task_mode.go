@@ -55,14 +55,15 @@ const cmdTaskModeUsage = `usage: smind task mode <runId> [--auto-accept on|off] 
 
 Changes a live run's permission settings. For humans: it can turn on
 auto-accept (the run then approves every tool call itself) or pick an
-auto-approving mode, which the MCP tools and agents are refused.
+auto-approving mode, which the MCP tools and agents are refused unless you
+turned the full-auto tool set on (smind tools).
 
   --auto-accept on|off   approve every permission prompt automatically (ACP agents)
   <mode>                 a permission mode the provider advertises (see "smind task options"
                          or the provider's modes), e.g. acceptEdits, plan
 
-Turning auto-accept on, or picking a mode that approves tool calls itself,
-asks you to type "yes" and needs a terminal.`
+Turning auto-accept on, or picking a mode that agents are refused, asks you to
+type "yes" and needs a terminal.`
 
 // taskModeRequest is what `task mode` was asked to do.
 type taskModeRequest struct {
@@ -134,8 +135,9 @@ func cmdTaskMode(args []string) int {
 // a mode that approves tool calls itself (bypassPermissions, full-access, ...).
 // The command does not keep its own list of such modes. It asks the daemon,
 // which owns that knowledge: the mode is first requested as the *orchestrator*
-// source, which the daemon refuses for any auto-approving mode. If that
-// succeeds the mode is safe and already applied; if it fails for any reason
+// source, which the daemon refuses for any auto-approving mode (unless a person
+// turned the full-auto set on: then no mode needs a yes). If that succeeds the
+// mode is allowed and already applied; if it fails for any reason
 // the mode is treated as auto-approving (fail closed) and confirmed before the
 // human-source call.
 func runTaskMode(args []string, stdin io.Reader, stdout, stderr io.Writer, interactive bool, dial func(context.Context) (daemonCaller, error)) int {

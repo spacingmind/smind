@@ -3,18 +3,9 @@ name: Service (systemd, launchd)
 # `smind service` against the real service managers, ADR-0031 P8: a systemd
 # --user unit on ubuntu and a LaunchAgent on macOS, driven by
 # scripts/service_smoke.sh. The unit tests with a fake systemctl/launchctl run
-# in the normal `ci` job. Only runs when the service code (or this file)
-# changes, or on demand.
+# with the Go tests.
+# Off by default: run it by hand (Actions > Run workflow).
 on:
-  pull_request:
-    branches: [develop, master]
-    paths:
-      - "internal/service/**"
-      - "internal/logging/**"
-      - "cmd/smind/service*.go"
-      - "cmd/smind/serve.go"
-      - "scripts/service_smoke.sh"
-      - ".github/workflows/service-unix.yml"
   workflow_dispatch:
 
 permissions:

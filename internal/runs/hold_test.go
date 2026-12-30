@@ -9,6 +9,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // seedInterrupted seeds a "running" run with evs on e's default chat and
@@ -72,6 +73,18 @@ func Test_queued_item_is_not_delivered_after_a_side_effect_interrupt(t *testing.
 	if n := e.runCount(t, chatID); n != 1 {
 		t.Fatalf("runs on chat = %d, want 1 (only the interrupted one)", n)
 	}
+}
+
+func Test_queued_item_is_delivered_after_a_side_effect_interrupt_with_auto_continue(t *testing.T) {
+	t.Parallel()
+	e := newQueuedTestEnv(t, "")
+	item, _ := e.enqueueHeld(t, "next", nil)
+	reg2, _ := e.seedInterrupted(t, "r-int", shellCall)
+
+	reg2.SetToolSwitch(onlySets(toolsets.AutoContinue))
+	reg2.DeliverQueued()
+	got := pollItem(t, e.st, item.ID, store.ChatQueueStatusDelivered, 5*time.Second)
+	waitForStatus(t, reg2, *got.RunID, StatusDone, 5*time.Second)
 }
 
 func Test_queued_item_is_still_delivered_after_a_pure_read_interrupt(t *testing.T) {

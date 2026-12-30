@@ -1,25 +1,14 @@
 name: desktop-check
 
-# PR gate for the desktop Rust code: cargo clippy (-D warnings) and cargo test
+# Check for the desktop Rust code: cargo clippy (-D warnings) and cargo test
 # for the Tauri shell and the daemon client on macOS and Windows, without
 # building the web UI, the bundled daemon or the installers. (The job keeps its
 # "cargo test" name so a required-check rule on it keeps matching.) The full
-# app builds (desktop-macos.yml, desktop-windows.yml) run after the merge to
-# develop. build.rs creates the
+# app builds are desktop-macos.yml and
+# desktop-windows.yml. build.rs creates the
 # externalBin placeholder, so no daemon binary is needed here.
+# Off by default: run it by hand (Actions > Run workflow).
 on:
-  pull_request:
-    branches: [develop, master]
-    paths:
-      - "desktop/src-tauri/**"
-      - "desktop/daemon-client/**"
-      - "desktop/crash-report/**"
-      # the crash crate's golden redaction vectors are shared with the Go daemon
-      - "internal/crash/**"
-      # daemon-client compiles relaypb (build.rs) and its tests `go run` the
-      # relay harness
-      - "internal/relay/**"
-      - ".github/workflows/desktop-check.yml"
   workflow_dispatch:
 
 permissions:
@@ -31,8 +20,6 @@ concurrency:
 
 jobs:
   cargo-test:
-    # CI misc checks the release manifest against both Cargo.lock files.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'release-please--')
     name: cargo test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45

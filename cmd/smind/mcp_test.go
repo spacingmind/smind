@@ -41,7 +41,7 @@ func newMCPSessionWithAgentArgs(t *testing.T, agentArgs ...string) *mcpTestEnv {
 }
 
 // newMCPSessionWithRunCap is newMCPSessionWithAgentArgs with the daemon's
-// per-task-tree concurrent-run cap raised to maxRunsPerTree (0 = default 4),
+// per-task-tree concurrent-run cap raised to maxRunsPerTree (0 = no limit),
 // for tests that need many genuinely concurrent runs in one tree.
 func newMCPSessionWithRunCap(t *testing.T, maxRunsPerTree int, agentArgs ...string) *mcpTestEnv {
 	t.Helper()

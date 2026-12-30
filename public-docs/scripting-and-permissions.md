@@ -168,7 +168,8 @@ passes.
 
 The server deliberately has no approval tools. An agent can show you a pending
 permission, but only you approve it, in the web UI or with `smind task approve`.
-For the same reason an agent cannot turn on auto-approval itself.
+For the same reason an agent cannot turn on auto-approval itself, unless you
+allow it with `smind tools enable full-auto` (see [Optional tools](tools.md)).
 
 `smind mcp add`, `ls`, `rm`, `enable` and `disable` manage the MCP servers that
 your agents use. See the [CLI reference](cli-reference.md).

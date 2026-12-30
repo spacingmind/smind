@@ -443,3 +443,32 @@ func itoa64(v int64) string {
 	}
 	return string(buf[i:])
 }
+
+// While the knowledge set is off the consumer indexes and embeds nothing, and
+// the index asks for a rebuild.
+func TestKnowledge_OffIndexesNothing(t *testing.T) {
+	ctx := context.Background()
+	st, ws, _ := openTestStore(t)
+	svc := NewService(st, Options{})
+	if _, err := svc.RebuildWorkspace(ctx, ws.ID); err != nil {
+		t.Fatal(err)
+	}
+	svc.SetSwitch(func() bool { return false })
+	disp := events.NewDispatcher(st.DB(), events.Retention{})
+	if err := disp.Register(ctx, svc.Consumer(), events.FromLatest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateMemory(ws.ID, 0, store.MemoryWrite{Kind: store.MemoryKindFact, Body: "Kept out of the index.", Author: store.MemoryAuthorHuman}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := disp.DispatchOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.Search(ctx, SearchRequest{WorkspaceID: ws.ID, Query: "Kept out"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Untrusted.Results) != 0 || res.Freshness.Status != FreshnessStale {
+		t.Fatalf("results = %+v, freshness = %q; want none and stale", res.Untrusted.Results, res.Freshness.Status)
+	}
+}

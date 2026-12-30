@@ -52,6 +52,7 @@ func newTreeGuardEnv(t *testing.T, children int, grandchild bool) *treeGuardEnv 
 		taskrunner.WithACPCommand(taskrunner.ProviderGLM, []string{fakeACPAgentPath}))
 	reg := newTestRegistry(t, st)
 	reg.SetStarter(wm, runner)
+	reg.SetMaxConcurrentRunsPerTree(4) // the guard is opt-in
 	e := &treeGuardEnv{wm: wm, st: st, runner: runner, reg: reg, root: root}
 	for i := 0; i < children; i++ {
 		child, err := wm.CreateTask(root.WorkspaceID, nil, "child", workspace.WithParentTask(root.ID))
@@ -419,11 +420,11 @@ func TestTreeGuard_ConfiguredLimitHonoured(t *testing.T) {
 		t.Fatalf("TreeBusyError = {limit %d, running %d}, want {2, 2}", tb.Limit, tb.Running)
 	}
 
-	// Restoring the default lifts the cap again.
+	// 0 (the default) means no limit.
 	e.reg.SetMaxConcurrentRunsPerTree(0)
 	_, err = e.reg.Start(context.Background(), e.wm, e.runner, e.root.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
 	if err != nil {
-		t.Fatalf("Start after restoring default limit: error = %v, want nil", err)
+		t.Fatalf("Start with no limit: error = %v, want nil", err)
 	}
 }
 

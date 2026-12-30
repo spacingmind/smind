@@ -216,6 +216,46 @@ func waitForStatus(t *testing.T, reg *Registry, runID string, want Status, timeo
 	}
 }
 
+// A run rebuilt from a row that still says running has no driver to stop:
+// CloseAll must not wait for it.
+func TestCloseAll_IgnoresARebuiltRunThatSaysRunning(t *testing.T) {
+	t.Parallel()
+	e := newQueuedTestEnv(t, "")
+	r := rehydrateMeta(e.st, store.Run{ID: "stale", TaskID: e.task.ID, Status: string(StatusRunning), StartedAt: time.Now()})
+	e.reg.mu.Lock()
+	e.reg.runs[r.id] = r
+	e.reg.mu.Unlock()
+	done := make(chan struct{})
+	go func() { e.reg.CloseAll(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		e.reg.mu.Lock()
+		delete(e.reg.runs, r.id) // lets the loop end
+		e.reg.mu.Unlock()
+		t.Fatal("CloseAll did not return")
+	}
+}
+
+// waitForSettled waits until the journal has the run's run.settled event,
+// written a moment after the registry reports the final status. It is what
+// starts a follow evaluation outside tests.
+func waitForSettled(t *testing.T, st *store.Store, runID string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var settled bool
+		err := st.DB().QueryRow(`SELECT EXISTS (SELECT 1 FROM events WHERE kind = 'run.settled' AND run_id = ?)`, runID).Scan(&settled)
+		if err == nil && settled {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("run %q has no run.settled event (err %v)", runID, err)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // waitForPermissionRequest polls runID's history for its first
 // taskrunner.EventTypePermissionRequest event, returning it once found.
 func waitForPermissionRequest(t *testing.T, reg *Registry, runID string, timeout time.Duration) taskrunner.Event {

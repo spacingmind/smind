@@ -64,7 +64,7 @@ func TestMCPTools_TaskSendRejectsAutoApprovingMode(t *testing.T) {
 		"taskId": taskID, "provider": "claude-native", "prompt": "hi",
 		"permissionMode": "bypassPermissions",
 	})
-	if !strings.Contains(msg, "bypassPermissions") || !strings.Contains(msg, "auto-approves") {
+	if !strings.Contains(msg, "bypassPermissions") || !strings.Contains(msg, "auto-approving") || !strings.Contains(msg, "smind tools enable full-auto") {
 		t.Fatalf("bypass rejection = %q, want it to name the mode and the rule", msg)
 	}
 
@@ -119,6 +119,11 @@ func TestMCPTools_TaskSendRejectsAutoApprovingMode(t *testing.T) {
 	taskSendErr(t, env, map[string]any{
 		"taskId": taskID, "prompt": "hi", "profileId": bypassProfile,
 		"permissionMode": "bypass_permissions",
+	})
+
+	// So is autoAccept.
+	taskSendErr(t, env, map[string]any{
+		"taskId": taskID, "prompt": "hi", "profileId": bypassProfile, "autoAccept": true,
 	})
 
 	// profileId plus a contradicting provider is rejected: a
@@ -330,6 +335,33 @@ func TestProfile_ModelOverriddenByCall(t *testing.T) {
 	}
 }
 
+// An explicit mode next to a profile replaces its whole permission setting: a
+// safe mode starts the run without the profile's auto-approval.
+func TestMCPTools_TaskSendSafeModeOverridesProfile(t *testing.T) {
+	env := newMCPSession(t)
+	client := dialTestClient(t, env.srvURL)
+	taskID := newTestRepoTask(t, client)
+	profile := createTestProfile(t, env, "glm", "bypass_permissions", true)
+
+	var sent taskSendOutput
+	if isErr := callMCPTool(t, env.cs, "task_send", map[string]any{
+		"taskId": taskID, "prompt": "hi", "profileId": profile, "permissionMode": "default",
+	}, &sent); isErr {
+		t.Fatal("task_send with a safe mode next to a profile was rejected")
+	}
+	var runs []struct {
+		ID             string
+		PermissionMode string
+		AutoAccept     bool
+	}
+	if err := client.Call(context.Background(), "run.list", map[string]any{}, &runs); err != nil {
+		t.Fatalf("run.list: %v", err)
+	}
+	if len(runs) != 1 || runs[0].ID != sent.RunID || runs[0].PermissionMode != "default" || runs[0].AutoAccept {
+		t.Fatalf("runs = %+v, want run %s in mode default without autoAccept", runs, sent.RunID)
+	}
+}
+
 // TestMCPTools_TaskSendModelDoesNotUnlockAutoApproving: picking a model is
 // not a permission decision (ADR-0025) -- a model next to an auto-approving
 // permissionMode or autoAccept is still rejected (ADR-0019 decision 6).
@@ -342,7 +374,7 @@ func TestMCPTools_TaskSendModelDoesNotUnlockAutoApproving(t *testing.T) {
 		"taskId": taskID, "provider": "claude-native", "prompt": "hi",
 		"model": "claude-opus-5-5", "permissionMode": "bypassPermissions",
 	})
-	if !strings.Contains(msg, "auto-approves") {
+	if !strings.Contains(msg, "auto-approving") {
 		t.Fatalf("rejection = %q, want the auto-approve guard", msg)
 	}
 	taskSendErr(t, env, map[string]any{

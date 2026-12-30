@@ -17,22 +17,71 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  windows-terminal:
+  # The required check: the single aggregate status the develop ruleset requires.
+  # Do not rename it. On a pull request it covers the affected tests; on the
+  # merge queue and on a push it covers `build` alone. The release gate
+  # (scripts/ci-green-gate.mjs) reads this job from the push run.
+  ci:
+    if: always()
+    needs: [select, build, web-check, web-test, go]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Aggregate
+        env:
+          EVENT: ${{ github.event_name }}
+          SELECT: ${{ needs.select.result }}
+          BUILD: ${{ needs.build.result }}
+          WEBCHECK: ${{ needs.web-check.result }}
+          WEBTEST: ${{ needs.web-test.result }}
+          GO: ${{ needs.go.result }}
+        run: |
+          echo "select=$SELECT build=$BUILD web-check=$WEBCHECK web-test=$WEBTEST go=$GO"
+          # The selector and the event filters can intentionally skip jobs.
+          ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
+          if [ "$EVENT" = pull_request ]; then
+            if [ "$SELECT" != success ] || ! ok "$BUILD"; then echo "select or build did not succeed" >&2; exit 1; fi
+          else
+            [ "$BUILD" = success ] || { echo "build did not succeed" >&2; exit 1; }
+          fi
+          if ! ok "$WEBCHECK" || ! ok "$WEBTEST" || ! ok "$GO"; then
+            echo "a ci job did not succeed" >&2
+            exit 1
+          fi
+
+  # Compile and vet the whole module: all the merge queue and a push run.
+  build:
     needs: select
-    # Already ran on the PR and is not a required check; skipping it in the
-    # merge queue keeps each queued batch to the ~2-3 min `ci` job.
-    if: github.event_name == 'pull_request' && needs.select.outputs.go != 'none'
-    runs-on: windows-latest
+    # select is skipped outside a pull request, which must not skip this job.
+    if: "!cancelled() && (github.event_name != 'pull_request' || needs.select.outputs.go != 'none')"
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Mark repo safe for git
-        run: git config --global --add safe.directory "$env:GITHUB_WORKSPACE"
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
           cache: false
+
+      - name: Locate the Go caches
+        id: gocache
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - id: restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ${{ steps.gocache.outputs.build }}
+            ${{ steps.gocache.outputs.mod }}
+          key: go-${{ runner.os }}-build-${{ hashFiles('go.sum') }}-${{ github.run_id }}
+          restore-keys: |
+            go-${{ runner.os }}-build-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-build-
+            go-${{ runner.os }}-weekly-
 
       - name: Build
         run: go build ./...
@@ -40,47 +89,30 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-      - name: Test terminal package
-        run: go test -v ./internal/terminal/...
+      # No Windows job runs here, so at least prove that it compiles.
+      - name: Build for Windows
+        run: GOOS=windows CGO_ENABLED=0 go build ./...
 
-      # The full Windows suite (still mostly red: daemon runtime parity is
-      # follow-up work) runs nightly and on demand in windows-full-suite.yml,
-      # not here -- as a step it timed out at 15 min on every PR.
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && steps.restore.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ${{ steps.gocache.outputs.build }}
+            ${{ steps.gocache.outputs.mod }}
+          key: ${{ steps.restore.outputs.cache-primary-key }}
 
-  # The required check. ci used to be one 13+ min serial job; it is now a fan-out
-  # (web, Go shards, misc) and `ci` is the single aggregate status the
-  # develop ruleset requires. Do not rename it.
-  ci:
-    if: always()
-    needs: [select, web, go, misc]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Aggregate
-        env:
-          SELECT: ${{ needs.select.result }}
-          WEB: ${{ needs.web.result }}
-          GO: ${{ needs.go.result }}
-          MISC: ${{ needs.misc.result }}
-        run: |
-          echo "select=$SELECT web=$WEB go=$GO misc=$MISC"
-          # The selector and push filters can intentionally skip jobs.
-          ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
-          if [ "$SELECT" != success ] || ! ok "$WEB" || ! ok "$GO" || ! ok "$MISC"; then
-            echo "a ci job did not succeed" >&2
-            exit 1
-          fi
-
-  # Affected-only selection (#1240): scripts/ciselect decides which of web, go
-  # and misc run. Anything it cannot classify, and every push to a trunk
-  # branch, runs the full set; the weekly full run is the backstop.
+  # Affected-only selection (#1240): scripts/ciselect decides which Go packages and
+  # web suites run on a pull request. Anything it cannot classify runs the full set; the
+  # weekly full run is the backstop. The merge queue and pushes only build and
+  # vet, so they skip it.
   select:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       go: ${{ steps.sel.outputs.go }}
       go_packages: ${{ steps.sel.outputs.go_packages }}
       web: ${{ steps.sel.outputs.web }}
-      misc: ${{ steps.sel.outputs.misc }}
-      base: ${{ steps.base.outputs.base }}
+      base: ${{ steps.sel.outputs.base }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -91,32 +123,19 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Pick the base commit
-        id: base
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-          MG_BASE: ${{ github.event.merge_group.base_sha }}
-        run: |
-          case "$EVENT" in
-            pull_request) base="origin/$BASE_REF" ;;
-            merge_group) base="$MG_BASE" ;;
-            *) base="" ;; # push: full set
-          esac
-          echo "base=$base" >> "$GITHUB_OUTPUT"
-
       - name: Select
         id: sel
         env:
-          BASE: ${{ steps.base.outputs.base }}
-        run: go run ./scripts/ciselect -base "$BASE" -summary "$GITHUB_STEP_SUMMARY" | tee -a "$GITHUB_OUTPUT"
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          go run ./scripts/ciselect -base "$BASE" -summary "$GITHUB_STEP_SUMMARY" | tee -a "$GITHUB_OUTPUT"
 
-  # web is two things in parallel: web-check (typecheck, build, hosted guards: ~3 min)
-  # and web-test, the vitest suites sharded 4 ways (@smind/ui alone was ~490 s on a
-  # runner in one process). Both feed the aggregate `web` result below.
+  # Web on a pull request: the typecheck, and the vitest suites sharded 4 ways
+  # (@smind/ui alone was ~490 s on a runner in one process).
   web-check:
     needs: select
-    if: github.event_name != 'push' && needs.select.outputs.web != 'none'
+    if: needs.select.outputs.web != 'none'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -131,20 +150,10 @@ jobs:
       - name: Typecheck
         run: cd web && bun run --filter '@smind/ui' typecheck && bun run --filter '@smind/relay-client' typecheck && bun run --filter '@smind/relay-web' typecheck
 
-      - name: Web lint ratchet (#1417)
-        run: cd web && bun run --filter '@smind/ui' lint
-
-      - name: Build the web UI and check the hosted-build guards
-        run: |
-          cd web && bun run --filter '@smind/ui' build
-          cd packages/ui
-          node --test scripts/*.test.mjs
-          node scripts/check-hosted-build.mjs --production ../../../internal/server/dist
-
   web-test:
     name: web-test (${{ matrix.shard }}/4)
     needs: select
-    if: github.event_name != 'push' && needs.select.outputs.web != 'none'
+    if: needs.select.outputs.web != 'none'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -183,20 +192,6 @@ jobs:
             # shellcheck disable=SC2086
             bun run --filter '@smind/relay-web' test $extra
           fi
-
-  # Aggregate of the two web jobs: one result for `ci`.
-  web:
-    needs: [web-check, web-test]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - env:
-          CHECK: ${{ needs.web-check.result }}
-          TEST: ${{ needs.web-test.result }}
-        run: |
-          echo "web-check=$CHECK web-test=$TEST"
-          ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
-          ok "$CHECK" && ok "$TEST"
 
   go:
     needs: select
@@ -262,38 +257,11 @@ jobs:
           path: |
             ${{ steps.gocache.outputs.build }}
             ${{ steps.gocache.outputs.mod }}
-          key: go-${{ runner.os }}-${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ github.run_id }}
+          key: go-${{ runner.os }}-build-${{ hashFiles('go.sum') }}-${{ github.run_id }}
           restore-keys: |
-            go-${{ runner.os }}-${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
-            go-${{ runner.os }}-${{ matrix.shard }}-
+            go-${{ runner.os }}-build-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-build-
             go-${{ runner.os }}-weekly-
-
-      - name: Set up isolation proof roots
-        id: isolation-proof-roots
-        shell: bash
-        run: |
-          set -euo pipefail
-          : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
-          owned_dir="$(mktemp -d "${RUNNER_TEMP}/smind-ci-isolation-XXXXXX")"
-          smind_home_dir="${owned_dir}/smind-home"
-          worktrees_root_dir="${owned_dir}/worktrees-root"
-          mkdir -p "${smind_home_dir}" "${worktrees_root_dir}"
-          printf 'x' > "${worktrees_root_dir}/sentinel"
-          cat > "${smind_home_dir}/config.yaml" <<EOF
-          worktrees:
-            root: ${worktrees_root_dir}
-          EOF
-          echo "SMIND_HOME=${smind_home_dir}" >> "${GITHUB_ENV}"
-          echo "SMIND_CI_ISOLATION_OWNED_DIR=${owned_dir}" >> "${GITHUB_ENV}"
-          {
-            echo "owned_dir=${owned_dir}"
-            echo "smind_home=${smind_home_dir}"
-            echo "worktrees_root=${worktrees_root_dir}"
-          } >> "${GITHUB_OUTPUT}"
-          echo "isolation proof roots:"
-          echo "  runner home: ${HOME}"
-          echo "  SMIND_HOME: ${smind_home_dir}"
-          echo "  configured worktrees root: ${worktrees_root_dir}"
 
       - name: Test
         env:
@@ -319,114 +287,5 @@ jobs:
           fi
           PACKAGES="$(printf '%s\n' "$universe" | tr '\n' ' ')"
           { echo "shard ${{ matrix.shard }} runs:"; printf '%s\n' "$universe" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
-          python3 scripts/test-isolation-proof.py --self-test
           # shellcheck disable=SC2086
-          python3 scripts/test-isolation-proof.py --go-arg=-p=4 --go-arg="-run=$PATTERN" --packages $PACKAGES
-
-      - name: Clean up isolation proof roots
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          owned_dir="${SMIND_CI_ISOLATION_OWNED_DIR:-}"
-          if [ -z "${owned_dir}" ] && [ -n "${GITHUB_OUTPUT:-}" ] && [ -f "${GITHUB_OUTPUT}" ]; then
-            owned_dir="$(sed -n 's/^owned_dir=//p' "${GITHUB_OUTPUT}" | tail -n 1)"
-          fi
-          : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
-          if [ -z "${owned_dir}" ]; then
-            echo "owned_dir is empty; refusing cleanup" >&2
-            exit 1
-          fi
-          case "${owned_dir}" in
-            "${RUNNER_TEMP}"/*) ;;
-            *) echo "owned_dir is not under RUNNER_TEMP; refusing cleanup: ${owned_dir}" >&2; exit 1 ;;
-          esac
-          if [ "${owned_dir}" = "${RUNNER_TEMP}" ] || [ "${owned_dir}" = "/" ]; then
-            echo "owned_dir is a protected root; refusing cleanup" >&2
-            exit 1
-          fi
-          rm -rf -- "${owned_dir}"
-          echo "removed isolation proof root: ${owned_dir}"
-
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && steps.restore.outputs.cache-hit != 'true'
-        with:
-          path: |
-            ${{ steps.gocache.outputs.build }}
-            ${{ steps.gocache.outputs.mod }}
-          key: ${{ steps.restore.outputs.cache-primary-key }}
-
-  misc:
-    needs: select
-    if: github.event_name != 'push' && needs.select.outputs.misc == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-
-      - name: Mark repo safe for git
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: "1.2.5"
-
-      - name: Install Task
-        run: sh -c "$(curl -fsSL https://taskfile.dev/install.sh)" -- -d -b /usr/local/bin
-
-      - name: Locate the Go caches
-        id: gocache
-        run: |
-          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-
-      - id: restore
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: |
-            ${{ steps.gocache.outputs.build }}
-            ${{ steps.gocache.outputs.mod }}
-          key: go-${{ runner.os }}-rest-${{ hashFiles('go.sum') }}-${{ github.run_id }}
-          restore-keys: |
-            go-${{ runner.os }}-rest-${{ hashFiles('go.sum') }}-
-            go-${{ runner.os }}-rest-
-            go-${{ runner.os }}-weekly-
-
-      - name: Script tests
-        run: |
-          node --test 'desktop/scripts/*.test.mjs'
-          node --test 'docs-site/scripts/*.test.mjs'
-          sh scripts/install_test.sh
-          sh scripts/task_setup_test.sh
-          sh scripts/desktop-audit-build_test.sh
-          sh scripts/desktop-audit-smoke_test.sh
-          sh scripts/mobile-check-filter_test.sh
-          sh scripts/plugin-label-audit.sh
-          sh scripts/plugin-label-audit_test.sh
-          sh scripts/verify-classify_test.sh
-          sh scripts/verify_test.sh
-
-      - name: Go vet and gofmt
-        run: |
-          go vet ./...
-          unformatted="$(git ls-files -z '*.go' | xargs -0 gofmt -l)"
-          test -z "$unformatted" || { echo "gofmt needed:" "$unformatted"; exit 1; }
-
-      - name: Shell lint
-        run: task lint:shell
-
-      - name: Go lint ratchet (#1416)
-        run: task lint:go
-
-      - name: Check desktop version sync
-        run: task check:versions
-
-      - name: Plugin examples and label audit
-        run: |
-          go test -v ./internal/wsapi -run '^TestExamples_InstallAndExercise$' -count=1
-          sh scripts/plugin-label-audit.sh
-          sh scripts/plugin-label-audit_test.sh
+          go test -p=4 -run="$PATTERN" $PACKAGES

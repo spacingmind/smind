@@ -26,6 +26,7 @@ import (
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/goal"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -298,7 +299,9 @@ func (a *API) StartGoalCriteria(interval time.Duration) {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				a.criteria.measureAll(ctx)
+				if a.Runs.ToolOn(toolsets.Goals) {
+					a.criteria.measureAll(ctx)
+				}
 			}
 		}
 	})

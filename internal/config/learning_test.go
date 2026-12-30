@@ -170,6 +170,9 @@ func TestConfig_LearningEnvKillSwitch(t *testing.T) {
 func TestConfig_LearningEnvKillSwitchAcceptedValues(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("SMIND_HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("learning:\n  enabled: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, v := range []string{"0", "false", "off", "no", "n", "f", "disabled", " FALSE ", "No", "DISABLED", "Off"} {
 		t.Setenv(EnvLearning, v)
 		cfg, err := Load()

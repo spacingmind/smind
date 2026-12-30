@@ -36,6 +36,7 @@ import (
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/goal"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // GoalRunnerInterval is the fallback tick of the goal runner.
@@ -452,14 +453,18 @@ func (a *API) StartGoalRunner(interval time.Duration) {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				r.passAll(ctx, goal.PassTick)
+				if a.Runs.ToolOn(toolsets.Goals) {
+					r.passAll(ctx, goal.PassTick)
+				}
 			case <-r.kick:
 				if settle == nil {
 					settle = time.After(goalRunnerSettle)
 				}
 			case <-settle:
 				settle = nil
-				r.passAll(ctx, goal.PassEvent)
+				if a.Runs.ToolOn(toolsets.Goals) {
+					r.passAll(ctx, goal.PassEvent)
+				}
 			}
 		}
 	})

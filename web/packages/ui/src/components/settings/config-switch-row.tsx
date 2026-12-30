@@ -44,15 +44,7 @@ export function OpenDaemonSettingsButton({ testId }: { testId: string }) {
  * one (no optimistic state), and every refusal is the daemon's sentence. Turning a key on, or resuming the
  * automations engine, asks first with the daemon's confirm sentence; turning off or pausing (the brake) does not.
  */
-export function ConfigSwitchRow({
-  configKey,
-  label,
-  description,
-  testId,
-  flush,
-  noRestartNotes,
-}: {
-  configKey: WritableConfigKey;
+type ConfigSwitchRowProps = {
   label: string;
   description: ReactNode;
   testId: string;
@@ -60,14 +52,55 @@ export function ConfigSwitchRow({
   flush?: boolean;
   /** The page already says what a restart changes (Hosts has its own state line): no restart line or link here. */
   noRestartNotes?: boolean;
-}) {
-  if (!isWritableConfigKey(configKey)) return null;
-  return <Row configKey={configKey} label={label} description={description} testId={testId} flush={flush} noRestartNotes={noRestartNotes} />;
+} & (
+  | { configKey: WritableConfigKey; allowDaemonKey?: false; fallback?: never; confirm?: never }
+  | {
+      /** Daemon-advertised key (e.g. from `tools.list`): still gated by `config.get`'s `writable` verdict. */
+      configKey: string;
+      allowDaemonKey: true;
+      fallback?: { enabled: boolean; restart: boolean };
+      /** The daemon's sentence to ask with before turning the key on; without one the switch acts at once. */
+      confirm?: string;
+    }
+);
+
+export function ConfigSwitchRow(props: ConfigSwitchRowProps) {
+  if (!props.allowDaemonKey && !isWritableConfigKey(props.configKey)) return null;
+  return (
+    <Row
+      configKey={props.configKey}
+      label={props.label}
+      description={props.description}
+      testId={props.testId}
+      flush={props.flush}
+      noRestartNotes={props.noRestartNotes}
+      fallback={props.fallback}
+      confirm={props.confirm}
+    />
+  );
 }
 
-function Row({ configKey, label, description, testId, flush, noRestartNotes }: { configKey: WritableConfigKey; label: string; description: ReactNode; testId: string; flush?: boolean; noRestartNotes?: boolean }) {
+function Row({
+  configKey,
+  label,
+  description,
+  testId,
+  flush,
+  noRestartNotes,
+  fallback,
+  confirm,
+}: {
+  configKey: string;
+  label: string;
+  description: ReactNode;
+  testId: string;
+  flush?: boolean;
+  noRestartNotes?: boolean;
+  fallback?: { enabled: boolean; restart: boolean };
+  confirm?: string;
+}) {
   const px = flush ? "px-0" : undefined;
-  const { view, isPending, error } = useConfigKey(configKey);
+  const { view: queriedView, isPending, error } = useConfigKey(configKey);
   const set = useConfigSet();
   const [confirming, setConfirming] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -76,7 +109,7 @@ function Row({ configKey, label, description, testId, flush, noRestartNotes }: {
   const onWord = isPause ? "Paused" : "On";
   const offWord = isPause ? "Not paused" : "Off";
 
-  if (isPending && !view) {
+  if (isPending && !queriedView) {
     return (
       <SettingsRow
         label={label}
@@ -87,7 +120,7 @@ function Row({ configKey, label, description, testId, flush, noRestartNotes }: {
       />
     );
   }
-  if (error && !view) {
+  if (error && !queriedView) {
     return (
       <SettingsRow label={label} description={description} testId={testId} className={px}>
         <p data-testid={`${testId}-load-error`} className="text-ui-sm text-foreground-muted">
@@ -96,13 +129,26 @@ function Row({ configKey, label, description, testId, flush, noRestartNotes }: {
       </SettingsRow>
     );
   }
+  const view =
+    queriedView ??
+    (fallback
+      ? {
+          key: configKey,
+          value: fallback.enabled ? "true" : "false",
+          default: "false",
+          source: "default" as const,
+          restart: fallback.restart,
+          writable: false,
+        }
+      : undefined);
   if (!view) return null;
 
   const on = view.value === "true";
   const busy = set.isPending;
   const envLocked = view.source === "env" && Boolean(view.env);
-  // A change in the "risky" direction asks first: on, or resume. The brake (off, pause) goes straight through.
-  const needsConfirm = (next: boolean) => (isPause ? !next : next);
+  const confirmDescription = isPause ? RESUME_CONFIRM : isWritableConfigKey(configKey) ? CONFIG_CONFIRM[configKey] : (confirm ?? null);
+  // A change in the "risky" direction asks first when the daemon has a confirm sentence: on, or resume. The brake (off, pause) goes straight through.
+  const needsConfirm = (next: boolean) => Boolean(confirmDescription) && (isPause ? !next : next);
 
   async function send(next: boolean): Promise<boolean> {
     setSaved(false);
@@ -196,25 +242,27 @@ function Row({ configKey, label, description, testId, flush, noRestartNotes }: {
           {set.error && !confirming && <Alert variant="error" testId={`${testId}-error`} description={messageOf(set.error)} />}
         </div>
       )}
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={(open) => {
-          setConfirming(open);
-          if (!open) set.reset();
-        }}
-        title={isPause ? "Resume automations" : label}
-        description={isPause ? RESUME_CONFIRM : CONFIG_CONFIRM[configKey]}
-        confirmLabel={isPause ? "Resume" : "Turn on"}
-        pending={busy}
-        error={set.error ? messageOf(set.error) : null}
-        destructive={false}
-        testId={`${testId}-dialog`}
-        onConfirm={() => {
-          void send(!isPause).then((ok) => {
-            if (ok) setConfirming(false);
-          });
-        }}
-      />
+      {confirmDescription !== null && (
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={(open) => {
+            setConfirming(open);
+            if (!open) set.reset();
+          }}
+          title={isPause ? "Resume automations" : label}
+          description={confirmDescription}
+          confirmLabel={isPause ? "Resume" : "Turn on"}
+          pending={busy}
+          error={set.error ? messageOf(set.error) : null}
+          destructive={false}
+          testId={`${testId}-dialog`}
+          onConfirm={() => {
+            void send(!isPause).then((ok) => {
+              if (ok) setConfirming(false);
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

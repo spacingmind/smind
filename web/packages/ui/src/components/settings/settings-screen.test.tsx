@@ -88,6 +88,7 @@ describe("SettingsScreen shell", () => {
       "settings-nav-mcp-servers",
       "settings-nav-learned-skills",
       "settings-nav-plugins",
+      "settings-nav-tools",
       "settings-nav-automations",
       "settings-nav-workspace-agent-context",
       "settings-nav-memory",
@@ -112,7 +113,7 @@ describe("SettingsScreen shell", () => {
       const item = within(nav).getByTestId(`settings-nav-${id}`);
       expect(item.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    for (const id of ["agents", "mcp-servers", "learned-skills", "plugins", "automations", "providers"]) {
+    for (const id of ["agents", "mcp-servers", "learned-skills", "plugins", "tools", "automations", "providers"]) {
       const item = within(nav).getByTestId(`settings-nav-${id}`);
       expect(heading.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
@@ -669,6 +670,7 @@ describe("SettingsScreen layout", () => {
     expectIn("mcp-servers", "Agents", 177);
     expectIn("learned-skills", "Agents", 178);
     expectIn("plugins", "Agents", 179);
+    expectIn("tools", "Agents", 179.5);
     expectIn("automations", "Agents", 180);
     expectIn("workspace-agent-context", "Agents", 181);
     expectIn("memory", "Agents", 182);

@@ -160,6 +160,8 @@ type Registry struct {
 	loopCfg atomic.Pointer[loopConfig]
 	// memoryCfg is orchestration.memory (#1293); nil = the defaults.
 	memoryCfg atomic.Pointer[MemorySettings]
+	// toolSwitch answers which optional tool sets are on; nil = all of them.
+	toolSwitch atomic.Pointer[func(string) bool]
 	// maxExchanges caps agent sends between one parent and child task (#1282); 0 = off.
 	maxExchanges atomic.Int64
 	exchanges    exchangeCounter
@@ -319,8 +321,8 @@ type Registry struct {
 	wakeMu    sync.Mutex
 	wakeTimer *time.Timer
 
-	// maxConcurrentRunsPerTree overrides defaultMaxConcurrentRunsPerTree
-	// when > 0 (see SetMaxConcurrentRunsPerTree). Guarded by mu.
+	// maxConcurrentRunsPerTree is the per-tree running-run cap, 0 = no limit
+	// (see SetMaxConcurrentRunsPerTree). Guarded by mu.
 	maxConcurrentRunsPerTree int
 	// goalShareRunSlots and goalShareDailyUSD (#1590) are the run slots
 	// and daily spend active goals share; 0 turns that share off. Guarded
@@ -1233,7 +1235,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	if err := validateProbe(provider, opts); err != nil {
 		return "", err
 	}
-	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, startModel(opts), reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider)
+	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, startModel(opts), reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider, false)
 	if err != nil {
 		return "", err
 	}
@@ -1416,8 +1418,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 				return
 			}
 		}
-		if running := reg.runningInTreeLocked(treeRoot); running >= reg.maxConcurrentRunsPerTreeLocked() {
-			treeFull = &TreeBusyError{RootTaskID: treeRoot, Limit: reg.maxConcurrentRunsPerTreeLocked(), Running: running}
+		if treeFull = reg.treeFullLocked(treeRoot); treeFull != nil {
 			return
 		}
 		// #1068 (ADR-0027 R5): the caller-profile cap on running runs in
@@ -1682,8 +1683,9 @@ func (reg *Registry) explicitMode(opts []StartOption, mode string) bool {
 // prepareStart is Start's validation half: unknown task, chat resolution
 // and archiving, provider bind/match, the provider catalog, permission
 // settings (with default-mode normalization), and thinking level. Every
-// error is wrapped "runs: start: ..." exactly as before.
-func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, model string, explicitLevel, explicitMode, switchProvider bool) (startParams, error) {
+// error is wrapped "runs: start: ..." exactly as before. refuseAutoApprove
+// says the caller may not pick settings that approve tool calls by themselves.
+func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, model string, explicitLevel, explicitMode, switchProvider, refuseAutoApprove bool) (startParams, error) {
 	var switched *store.Chat
 	restore := func() {
 		if switched != nil {
@@ -1735,23 +1737,14 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 	if err := reg.checkPluginProviderAvailable(runner, checkProv); err != nil {
 		return fail(err)
 	}
-	if chat.Provider == nil {
-		if chat, err = wm.BindChatProvider(chat.ID, string(provider)); err != nil {
-			return fail(fmt.Errorf("runs: start: bind chat %d provider: %w", chat.ID, err))
-		}
+	boundElsewhere := func() error {
+		return fmt.Errorf("runs: start: chat %d is bound to provider %q, got %q: start a new chat for this provider (CLI: smind task chat new %d, then --chat <id>)", chat.ID, *chat.Provider, provider, taskID)
 	}
-	// Re-checked against chat as BindChatProvider actually left it, not
-	// just the pre-bind read above: store.BindChatProvider is a
-	// write-if-still-NULL, so two concurrent first prompts to the same
-	// unbound chat with different providers both reach this point seeing
-	// Provider == nil, but only one of them actually wins the bind -- the
-	// other's write silently no-ops and must still be rejected here rather
-	// than proceeding as if it had bound its own value.
 	var prevRun *store.Run
 	hadProviderSession := false
-	if *chat.Provider != string(provider) {
+	if chat.Provider != nil && *chat.Provider != string(provider) {
 		if !switchProvider {
-			return fail(fmt.Errorf("runs: start: chat %d is bound to provider %q, got %q: start a new chat for this provider (CLI: smind task chat new %d, then --chat <id>)", chat.ID, *chat.Provider, provider, taskID))
+			return fail(boundElsewhere())
 		}
 		if g := reg.gateFor(string(provider), time.Now()); g != nil && g.Hard() {
 			switch g.Reason {
@@ -1815,6 +1808,9 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 	if perm.Mode == "" {
 		perm.Mode = catalog.DefaultMode
 	}
+	if refuseAutoApprove && taskrunner.ModeAutoApproves(catalog, perm) {
+		return fail(fmt.Errorf("runs: start: a non-human caller may not pick an auto-approving permission configuration (permissionMode %q, autoAccept %t; ADR-0019); ask a human, or use a human-authored profile: pass profileId of a human-authored profile with the mode you need (see profile_list), or choose a mode that is not marked autoApproves in provider_list; a human can allow it for agents with `smind tools enable full-auto`", perm.Mode, perm.AutoAccept))
+	}
 
 	if !thinkingLevel.IsValid() {
 		return fail(fmt.Errorf("runs: start: invalid thinking level %q", thinkingLevel))
@@ -1828,6 +1824,19 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 	if explicitLevel {
 		if _, _, err := taskrunner.ResolveLevel(catalog, runner.RunnerKind(provider), model, thinkingLevel, true); err != nil {
 			return fail(fmt.Errorf("runs: start: %w", err))
+		}
+	}
+
+	// The bind is permanent, so it comes after every check above: a refused mode
+	// or a mistyped provider must not stay on the chat. It is a
+	// write-if-still-NULL: of two concurrent first prompts with different
+	// providers one wins, and the other is refused here.
+	if chat.Provider == nil {
+		if chat, err = wm.BindChatProvider(chat.ID, string(provider)); err != nil {
+			return fail(fmt.Errorf("runs: start: bind chat %d provider: %w", chat.ID, err))
+		}
+		if *chat.Provider != string(provider) {
+			return fail(boundElsewhere())
 		}
 	}
 
@@ -3372,7 +3381,14 @@ func (reg *Registry) CloseAll() {
 			r.mu.Lock()
 			isRunning := r.status == StatusRunning
 			r.mu.Unlock()
-			if isRunning {
+			if !isRunning {
+				continue
+			}
+			select {
+			case <-r.closedCh:
+				// Rebuilt from a row that still said running: nothing drives
+				// it, so stopping it changes nothing and this would never end.
+			default:
 				running = append(running, r)
 			}
 		}

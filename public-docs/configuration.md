@@ -111,8 +111,8 @@ The daemon refuses to start without one. The daemon always also listens on
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `orchestration.maxDepth` | `2` | How many ancestors a task may have. A root task is depth 0. |
-| `orchestration.maxConcurrentRunsPerTree` | `4` | Runs that may be active at once in one task tree. Must be 1 or more. |
+| `orchestration.maxDepth` | `0` | How many ancestors a task may have. A root task is depth 0. `0` means no limit. |
+| `orchestration.maxConcurrentRunsPerTree` | `0` | Runs that may be active at once in one task tree. `0` means no limit. |
 | `orchestration.notifyParent` | `true` | When a followed task goes quiet, queue one message on the follower chat (the parent, or the sender of a grant send). |
 | `orchestration.follow.pendingLimitMinutes` | `30` | How long a follow stays silent while the target still has queued work or busy children. |
 | `orchestration.follow.onSend` | `true` | A non-parent agent send follows its own run. The parent always follows its children. |
@@ -323,15 +323,38 @@ See [Plugins](plugins.md).
 | `steward.maxReviewsPerHour` | `6` | Reviews across all tasks per hour, at most 24. |
 | `steward.maxReviewsPerTask` | `5` | Reviews per task. |
 
+### tools
+
+The optional tool sets. Each is off until you turn it on, here, with
+`smind tools enable <id>` or in Settings > Tools. A change applies without a
+restart. See [Optional tools](tools.md).
+
+| Key | Default | Set |
+| --- | --- | --- |
+| `tools.validation` | `false` | `validation` |
+| `tools.builderGate` | `false` | `builder-gate` |
+| `tools.autoEnqueue` | `false` | `auto-enqueue` |
+| `tools.handoffs` | `false` | `handoffs` |
+| `tools.goals` | `false` | `goals` |
+| `tools.workflows` | `false` | `workflows` |
+| `tools.supervision` | `false` | `supervision` |
+| `tools.memory` | `false` | `memory` |
+| `tools.knowledge` | `false` | `knowledge` |
+| `tools.treeChannel` | `false` | `tree-channel` |
+| `tools.seatRules` | `false` | `seat-rules` |
+| `tools.fullAuto` | `false` | `full-auto` (lifts a protection) |
+| `tools.anyWorkspace` | `false` | `any-workspace` (lifts a protection) |
+| `tools.autoContinue` | `false` | `auto-continue` (lifts a protection) |
+
 ### learning
 
-Learning is on by default. Set `learning.enabled: false` to stop collection and
+Learning is off by default. Set `learning.enabled: true` (or run `smind tools enable learning`) to start collection and
 delivery everywhere. Defaults for the other keys are tuned already; change
 them only if you know you need to.
 
 | Key | Default |
 | --- | --- |
-| `learning.enabled` | `true` |
+| `learning.enabled` | `false` |
 | `learning.cadenceToolCalls` | `50` |
 | `learning.tailFlushPending` | `10` |
 | `learning.tailIdleMinutes` | `30` |

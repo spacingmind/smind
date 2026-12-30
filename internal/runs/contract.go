@@ -11,6 +11,7 @@ import (
 	"github.com/spacingmind/smind/internal/skills"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 var (
@@ -174,8 +175,11 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 	// catalogue: the allowlist cannot widen, and those seats are not user-narrowed.
 	c.Tools = append([]string(nil), p.Tools...)
 	if p.OrchestrationTools != nil {
-		c.Mcp = &taskrunner.McpPolicy{Orchestration: *p.OrchestrationTools}
-		if *p.OrchestrationTools {
+		// Hiding the tools from a seat is a seat rule: while those are off, a
+		// profile is a preset and every agent has the tools.
+		tools := *p.OrchestrationTools || !reg.ToolOn(toolsets.SeatRules)
+		c.Mcp = &taskrunner.McpPolicy{Orchestration: tools}
+		if tools {
 			c.Mcp.Env = reg.mcpBaseEnv(r)
 		}
 		// #1296: a managed seat (a lead or a peer) gets the read-only fast

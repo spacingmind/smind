@@ -1,5 +1,9 @@
 # Workspace protocol — Human/Steward → Lead → (optional Peers)
 
+This protocol is optional. It applies when a workspace turns on the seat rules
+(`smind tools enable seat-rules handoffs validation`) or a Human asks for it;
+otherwise agents are started directly with any provider and model.
+
 This is the working contract for agent work on this repo, as smind hosts it
 itself (ADR-0041, amended 2026-10-25 after the single-agent-loop audit). One
 shape: the Human, or a Steward acting for them, briefs a **Lead** directly; the

@@ -2,7 +2,7 @@
 # `smind-docs` at spacingmind.com/docs and its legacy-domain redirect Worker. It used to be GitHub Pages (docs-pages.yml).
 #
 # What runs when:
-#   - A pull request, and a push to develop on the docs paths: build, test and check the built pages only. Broken docs are caught
+#   - A push to develop on the docs paths: build, test and check the built pages only. Broken docs are caught
 #     early; nothing is deployed.
 #   - A release: release-please.yml calls this workflow (workflow_call) with ref = the new tag, once the release is published, so
 #     production always matches the released version. (A `release: published` trigger would never fire: release-please publishes with
@@ -21,12 +21,6 @@ on:
       - "docs-site/**"
       - ".github/workflows/docs-deploy.yml"
       - ".release-please-manifest.json"
-  pull_request:
-    paths:
-      - "public-docs/**"
-      - "docs-site/**"
-      - ".github/workflows/docs-deploy.yml"
-    branches: [develop, master]
   workflow_call:
     inputs:
       ref:

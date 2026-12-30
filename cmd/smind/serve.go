@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"io"
 	"log"
 	"net"
@@ -223,6 +224,10 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetProviderQuota(&providerQuotaAdapter{pu: pu, inst: zsrc, routing: uc.Routing, thresholdPct: float64(uc.ExhaustThresholdPct)})
 	srv.API().Runs.SetProviderUsageRecorder(&providerUsageRecorderAdapter{pu: pu, store: db, reg: providers.Default()})
 	srv.API().Runs.SetHeadroomSource(&cachedHeadroomAdapter{reg: providers.Default(), pu: pu, poller: poller, accts: registry, passive: passive})
+	for _, s := range toolsets.All() {
+		toolsets.On(s.ID) // reads each switch once, so a later broken config.yaml keeps it
+	}
+	srv.API().Runs.SetToolSwitch(toolsets.On)
 	srv.API().Runs.SetHeadroomScope(cfg.Orchestration.Headroom.Scope)
 	srv.API().Runs.SetHeadroomStaleAfter(time.Duration(cfg.Orchestration.Headroom.StaleMinutes) * time.Minute)
 	srv.API().Runs.SetHeadroomPreferenceOrder(cfg.Orchestration.Headroom.PreferenceOrder)
@@ -253,6 +258,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetLoopDetector(cfg.Orchestration.LoopRepeats, cfg.Orchestration.LoopWindow)
 	srv.API().Runs.SetMemorySettings(runs.MemorySettings{ReadBudgetTokens: cfg.Orchestration.Memory.ReadBudgetTokens, Approve: cfg.Orchestration.Memory.Approve})
 	if ksvc := srv.API().Knowledge(); ksvc != nil {
+		ksvc.SetSwitch(func() bool { return toolsets.On(toolsets.Knowledge) })
 		emb, err := knowledge.NewEmbedder(knowledge.EmbeddingConfig{
 			Provider:  cfg.Knowledge.Embedding.Provider,
 			Model:     cfg.Knowledge.Embedding.Model,

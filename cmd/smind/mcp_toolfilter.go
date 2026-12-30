@@ -40,12 +40,19 @@ func applyToolAllowlist(srv *mcp.Server, patterns []string) {
 	if len(patterns) == 0 {
 		return
 	}
+	applyToolVisibility(srv, func(name string) bool { return toolfilter.ToolVisible(patterns, builtinMcpName, name) },
+		"tool %q is not available to this profile")
+}
+
+// applyToolVisibility leaves the tools visible does not accept out of
+// tools/list and refuses their calls with refusal (a format taking the name).
+func applyToolVisibility(srv *mcp.Server, visible func(name string) bool, refusal string) {
 	srv.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			if method == "tools/call" {
 				if cr, ok := req.(*mcp.CallToolRequest); ok && cr.Params != nil &&
-					!toolfilter.ToolVisible(patterns, builtinMcpName, cr.Params.Name) {
-					return nil, fmt.Errorf("tool %q is not available to this profile", cr.Params.Name)
+					!visible(cr.Params.Name) {
+					return nil, fmt.Errorf(refusal, cr.Params.Name)
 				}
 			}
 			res, err := next(ctx, method, req)
@@ -55,7 +62,7 @@ func applyToolAllowlist(srv *mcp.Server, patterns []string) {
 			if lr, ok := res.(*mcp.ListToolsResult); ok && lr != nil {
 				kept := make([]*mcp.Tool, 0, len(lr.Tools))
 				for _, t := range lr.Tools {
-					if toolfilter.ToolVisible(patterns, builtinMcpName, t.Name) {
+					if visible(t.Name) {
 						kept = append(kept, t)
 					}
 				}
