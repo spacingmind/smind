@@ -22,7 +22,7 @@ func TestRelayOfferOfficialHostDoesNotEmit444(t *testing.T) {
 	if code != 1 || stdout != "" {
 		t.Fatalf("code %d stdout %q stderr %q", code, stdout, stderr)
 	}
-	if !strings.Contains(stderr, "mobile pairing is not available on the public host yet") || !strings.Contains(stderr, "desktop-only") || !strings.Contains(stderr, "Mobile is not supported") {
+	if !strings.Contains(stderr, "mobile pairing is not available on the public host") || !strings.Contains(stderr, "has been retired") {
 		t.Fatalf("stderr %q", stderr)
 	}
 	if strings.Contains(stdout, ":444") || strings.Contains(stderr, ":444") || strings.Contains(stderr, "Pairing window") {

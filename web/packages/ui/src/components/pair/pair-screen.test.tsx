@@ -230,7 +230,7 @@ it("pair_screen_explains_self_hosted_relay_requirement", () => {
 
   const relayNote = screen.getByTestId("pair-relay-note");
   expect(relayNote).toHaveTextContent(/self-hosted relay/i);
-  expect(relayNote).toHaveTextContent(/public relay refuses/i);
+  expect(relayNote).toHaveTextContent(/WebSocket listener/i);
   expect(relayNote).toHaveTextContent(OFFER_COMMAND);
 
   expect(screen.getByTestId("pair-relay-docs-inline")).toHaveAttribute("href", RELAY_DOCS_URL);

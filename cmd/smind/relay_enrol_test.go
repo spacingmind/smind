@@ -58,6 +58,7 @@ func (p enrolStubProbe) Fingerprint(string) (string, error) { return p.fp, p.fpE
 
 func TestRelayConnectNoArgsRefusesWithoutPassword(t *testing.T) {
 	t.Setenv("SMIND_PASSWORD", "")
+	t.Setenv(relayAddressEnv, "relay.example.com")
 	dir := t.TempDir()
 	enroller := &fakeEnroller{hostID: "h_aaaaaaaaaaaaaaaaaaaaaaaaaa", secret: bytes.Repeat([]byte{0x42}, 32)}
 	var out, errOut bytes.Buffer
@@ -215,9 +216,26 @@ func TestRelayConnectNoArgsShowsConsentThenEnrols(t *testing.T) {
 	}
 }
 
-func TestRelayConnectNoArgsStoresEmptyFingerprintAndMode0600(t *testing.T) {
+func TestRelayConnectNoArgsNeedsARelayAddress(t *testing.T) {
 	t.Setenv("SMIND_PASSWORD", "")
 	t.Setenv(relayAddressEnv, "")
+	dir := t.TempDir()
+	writeDaemonPasswordConfig(t, dir)
+
+	enroller := &fakeEnroller{hostID: "h_abcdefghijklmnopqrstuvwxyz", secret: bytes.Repeat([]byte{0xab}, 32)}
+	var out, errOut bytes.Buffer
+	code := runRelayConnectWith([]string{"--yes"}, dir, enrolStubProbe{verifyErr: nil}, enroller, strings.NewReader(""), &out, &errOut)
+	if code != 2 || enroller.called != 0 || !strings.Contains(errOut.String(), "--relay") || !strings.Contains(errOut.String(), relayAddressEnv) {
+		t.Fatalf("code = %d, calls = %d, stderr=%q", code, enroller.called, errOut.String())
+	}
+	if _, ok, err := bridge.LoadConfig(dir); ok || err != nil {
+		t.Fatalf("config saved = %v, err = %v", ok, err)
+	}
+}
+
+func TestRelayConnectNoArgsStoresEmptyFingerprintAndMode0600(t *testing.T) {
+	t.Setenv("SMIND_PASSWORD", "")
+	t.Setenv(relayAddressEnv, "relay.example.com")
 	dir := t.TempDir()
 	writeDaemonPasswordConfig(t, dir)
 
@@ -231,8 +249,8 @@ func TestRelayConnectNoArgsStoresEmptyFingerprintAndMode0600(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d, stdout=%q stderr=%q", code, out.String(), errOut.String())
 	}
-	if enroller.called != 1 || enroller.lastAdr != "relay.spacingmind.com:443" || enroller.lastFP != "" {
-		t.Fatalf("enroller call = %+v, want relay.spacingmind.com:443 with empty fp", enroller)
+	if enroller.called != 1 || enroller.lastAdr != "relay.example.com:443" || enroller.lastFP != "" {
+		t.Fatalf("enroller call = %+v, want relay.example.com:443 with empty fp", enroller)
 	}
 	cfg, ok, err := bridge.LoadConfig(dir)
 	if err != nil || !ok {

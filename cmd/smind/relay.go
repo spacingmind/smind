@@ -527,8 +527,8 @@ func runRelayBan(args []string, defaultDataDir string, stdout, stderr io.Writer)
 }
 
 // cmdRelayConnect implements `smind relay connect`:
-//   - No positional args (P16): open enrolment against the default hosted relay
-//     (or `--relay <addr>` / SMIND_RELAY_ADDRESS). Requires a daemon password,
+//   - No positional args (P16): open enrolment against the relay named by
+//     `--relay <addr>` or SMIND_RELAY_ADDRESS. Requires a daemon password,
 //     shows a consent notice (unless `--yes`), verifies TLS, calls `Enrol`,
 //     and saves credentials at mode 0600.
 //   - `<relay-url>`: pastes one `relay://` URL.
@@ -583,8 +583,8 @@ const relayConnectUsage = `usage: smind relay connect [--relay <addr>] [--finger
        smind relay connect [--fingerprint <hex>] <relay-url>
        smind relay connect [--fingerprint <hex>] <relay-address> <host-id> <secret>
 
-With no positional arguments, enrols this daemon on the hosted relay (or the
-relay named by --relay / SMIND_RELAY_ADDRESS) after showing a consent notice.
+With no positional arguments, enrols this daemon on the relay named by --relay
+or SMIND_RELAY_ADDRESS after showing a consent notice. There is no default relay.
 Requires a daemon password first (run "smind set-password"). Pass --yes to
 accept the consent notice non-interactively.
 
@@ -608,7 +608,7 @@ func runRelayConnectWith(args []string, dir string, probe relayTLSProbe, enrolle
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprint(stderr, relayConnectUsage) }
 	wantFP := fs.String("fingerprint", "", "pin this hex SHA-256 certificate fingerprint (no prompt); the relay must present it")
-	relayAddr := fs.String("relay", "", "relay address for open enrolment (default relay.spacingmind.com:443 or SMIND_RELAY_ADDRESS)")
+	relayAddr := fs.String("relay", "", "relay address for open enrolment (default SMIND_RELAY_ADDRESS)")
 	yes := fs.Bool("yes", false, "accept the enrolment consent notice without prompting")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
@@ -672,7 +672,7 @@ func normalizeRelayConnectAddr(raw string) (string, error) {
 		raw = strings.TrimSpace(os.Getenv(relayAddressEnv))
 	}
 	if raw == "" {
-		raw = net.JoinHostPort(connecturi.OfficialHost, "443")
+		return "", fmt.Errorf("no relay address; pass --relay <addr> or set %s", relayAddressEnv)
 	}
 	if strings.Contains(raw, "://") {
 		return "", fmt.Errorf("relay address must be host or host:port, not a URL")
@@ -821,7 +821,7 @@ func finishRelayConnect(stdout io.Writer, address, hostID, trust, transport stri
 
 func relayConnectFollowup(address string) string {
 	if connecturi.IsOfficial(address) {
-		return "The public host is desktop-only for now. Mobile is not supported on it."
+		return "The public relay has been retired. Connect to a relay you run yourself."
 	}
 	return "Run `smind relay offer` for a pairing link for a mobile device or the desktop app."
 }
@@ -1029,7 +1029,7 @@ automatically; any other new device waits for "smind relay devices approve".
 	}, base, *desktop)
 	if err != nil {
 		if errors.Is(err, pairing.ErrPublicRelayMobile) {
-			fmt.Fprintln(stderr, "smind relay offer: mobile pairing is not available on the public host yet. The public host is desktop-only for now. Mobile is not supported on it.")
+			fmt.Fprintln(stderr, "smind relay offer: mobile pairing is not available on the public host. The public relay has been retired. Connect to a relay you run yourself.")
 			return 1
 		}
 		fmt.Fprintf(stderr, "smind relay offer: %v\n", err)
@@ -1177,8 +1177,8 @@ Usage:
                                                            ban an IP, CIDR, or relay host id
   smind relay ban rm <ip|cidr|host-id> [--data-dir <dir>] remove an IP, CIDR, or relay host id from the ban list
   smind relay connect [--relay <addr>] [--fingerprint <hex>] [--yes]
-                                                           enrol this daemon on a relay with open enrolment (default
-                                                           relay.spacingmind.com:443); requires a daemon password and
+                                                           enrol this daemon on a relay with open enrolment (named by
+                                                           --relay or SMIND_RELAY_ADDRESS); requires a daemon password and
                                                            consent (--yes skips the prompt)
   smind relay connect [--fingerprint <hex>] <relay-url>   paste one relay:// URL (method=grpc or method=socket; omitted means grpc)
   smind relay connect [--fingerprint <hex>] <address> <host-id> <secret>
@@ -1201,7 +1201,7 @@ is pinned. Otherwise (a self-signed relay, the default) it shows the certificate
 fingerprint and asks you to confirm it, or takes --fingerprint <hex>; it never
 pins a certificate silently.
 
-The public host is desktop-only for now. Mobile is not supported on it.
+There is no public relay: run your own, or use a link from a relay operator.
 A relay:// URL writes method=grpc or method=socket. No port means 443. The
 port is the port of that transport. Choosing WebSocket does not build a
 mobile app; it only records method=socket and dials the existing WebSocket.
@@ -1210,8 +1210,7 @@ A relay host is one daemon's mailbox on a relay: a host id plus an admission
 secret. ("smind relay workspace ..." is the deprecated name for "smind relay
 host ...".) Host changes take effect when the relay restarts.
 
-"smind relay offer --desktop" carries the native gRPC address for a second desktop,
-including relay.spacingmind.com:443. Mobile and browser offers still refuse there.
+"smind relay offer --desktop" carries the native gRPC address for a second desktop.
 
 "smind relay offer" prints the pairing link on stdout; on a terminal, or with
 --qr, it also draws a QR code on stderr, and --png writes one to a file. Treat
