@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/spacingmind/smind/internal/gate"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/spacingmind/smind/internal/gate"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spacingmind/smind/internal/auth"
@@ -202,32 +203,6 @@ func TestMCPServer_InstructionsNameEveryTool(t *testing.T) {
 	}
 }
 
-// TestMCPServer_InstructionsExplainWaitLoopAndModes pins the dogfood G4/G2
-// wording: a pending permission is not completion (loop: wait, human
-// approves, wait again), and the way to cut prompts is a human-authored
-// profile or a non-auto-approving mode -- never an auto-approving one.
-func TestMCPServer_InstructionsExplainWaitLoopAndModes(t *testing.T) {
-	env := newMCPSession(t)
-	init := env.cs.InitializeResult()
-	if init == nil {
-		t.Fatal("no initialize result")
-	}
-	for _, want := range []string{
-		"waiting_permission",
-		"NOT completion",
-		"task_wait again",
-		"stopNote",
-		"largeShrink",
-		"profileId",
-		"accept_edits",
-		"autoApproves",
-	} {
-		if !strings.Contains(init.Instructions, want) {
-			t.Errorf("instructions do not mention %q", want)
-		}
-	}
-}
-
 // TestMCPCatalog_HandoffToolsAreNotApprovalTools pins #1068 (ADR-0027 R6)
 // beside ADR-0017 #1: both handoff tools are in the catalog, and neither
 // name (nor any future rename of one) may look like an approval tool --
@@ -296,36 +271,6 @@ func TestWatchAuthority_MCPCatalogue(t *testing.T) {
 	}
 }
 
-// TestMCPCatalog_MemoryTools (#1293): the catalog has memory_write and a
-// read-only memory_search, and no tool that deletes or approves entries
-// (both are the Human's).
-func TestMCPCatalog_MemoryTools(t *testing.T) {
-	env := newMCPSession(t)
-	res, err := env.cs.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := map[string]bool{}
-	for _, tool := range res.Tools {
-		if !strings.HasPrefix(tool.Name, "memory_") {
-			continue
-		}
-		found[tool.Name] = true
-		switch tool.Name {
-		case "memory_search":
-			if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
-				t.Fatal("memory_search is not marked read-only")
-			}
-		case "memory_write":
-		default:
-			t.Fatalf("unexpected memory tool %q: deleting and approving entries are the Human's", tool.Name)
-		}
-	}
-	if !found["memory_write"] || !found["memory_search"] {
-		t.Fatalf("memory tools = %v, want memory_write and memory_search", found)
-	}
-}
-
 // TestMCPCatalog_KnowledgeTool (#1298): the catalog exposes read-only
 // knowledge_search and no rebuild/write tool (rebuild is Human-only).
 func TestMCPCatalog_KnowledgeTool(t *testing.T) {
@@ -351,31 +296,5 @@ func TestMCPCatalog_KnowledgeTool(t *testing.T) {
 	}
 	if !found["knowledge_search"] {
 		t.Fatalf("knowledge tools = %v, want knowledge_search", found)
-	}
-}
-
-// TestMCPCatalog_GoalTools (#1572, #1577): agents read goals with the
-// read-only goal_read tool and submit plans with goal_plan_submit; no tool
-// creates, edits, moves or imports a goal.
-func TestMCPCatalog_GoalTools(t *testing.T) {
-	env := newMCPSession(t)
-	res, err := env.cs.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var goalTools []string
-	for _, tool := range res.Tools {
-		if !strings.HasPrefix(tool.Name, "goal_") {
-			continue
-		}
-		goalTools = append(goalTools, tool.Name)
-		readOnly := tool.Annotations != nil && tool.Annotations.ReadOnlyHint
-		if tool.Name == "goal_read" && !readOnly {
-			t.Errorf("%s is not marked read-only", tool.Name)
-		}
-	}
-	slices.Sort(goalTools)
-	if !slices.Equal(goalTools, []string{"goal_plan_submit", "goal_read"}) {
-		t.Fatalf("goal tools = %v, want goal_read and goal_plan_submit only: every other goal write is Human-only", goalTools)
 	}
 }

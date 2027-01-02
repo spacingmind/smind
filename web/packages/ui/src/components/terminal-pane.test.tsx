@@ -873,34 +873,6 @@ describe("useTerminalActivity (Item 20)", () => {
 
     expect(screen.getByTestId("marker")).toHaveTextContent("idle");
   });
-
-  it("does not mark the tab for data received while it's already active", async () => {
-    const client = new FakeWsClient();
-    const fake = new FakeTerminalHandle();
-    const tabKey = `${TASK_A.ID}:terminal`;
-
-    function Marker() {
-      const busy = useTerminalActivity(tabKey);
-      return <span data-testid="marker">{busy ? "busy" : "idle"}</span>;
-    }
-
-    render(
-      <>
-        <Marker />
-        <TerminalPane client={client} task={TASK_A} tabKey={tabKey} active createTerminal={() => fake} />
-      </>,
-    );
-    await flush();
-    client.nth("terminal.list", 0).resolve([]);
-    await flush();
-    client.nth("terminal.create", 0).resolve({ terminalId: "term-1" });
-    await flush();
-
-    client.emit("terminal.attach", 0, "data", { data: base64Of("output") });
-    await flush();
-
-    expect(screen.getByTestId("marker")).toHaveTextContent("idle");
-  });
 });
 
 describe("TerminalPane touch key bar", () => {

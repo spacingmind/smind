@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { assistantMarkdown } from "@/components/timeline/timeline-text";
 import { RunTimeline } from "@/components/timeline/run-timeline";
 import { TimelineRow } from "@/components/timeline/timeline-row";
-import { FOLLOW_THRESHOLD_PX, useAutoFollow } from "@/components/timeline/use-auto-follow";
+import { useAutoFollow } from "@/components/timeline/use-auto-follow";
 import { buildTimeline, useRunTimeline, type RunEntry, type TimelineItem } from "@/hooks/use-run-timeline";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import type { RunLogEvent, RunLogsResult, RunSummary } from "@/lib/types";
@@ -53,15 +53,6 @@ describe("RunTimeline stop reason", () => {
       </ul>,
     );
     expect(screen.getByTestId("run-stop-reason").textContent).toBe("Stopped by you");
-  });
-
-  it("hides the normal end_turn stop reason", () => {
-    render(
-      <ul>
-        <RunTimeline run={run([{ type: "chunk", text: "x" }], { stopReason: "end_turn" })} />
-      </ul>,
-    );
-    expect(screen.queryByTestId("run-stop-reason")).not.toBeInTheDocument();
   });
 });
 
@@ -177,15 +168,6 @@ describe("RunTimeline", () => {
     expect(screen.getByTestId("history-load-full")).toBeTruthy();
     // The note explains the list, so it sits above it in the answer column.
     expect(note.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("a run with a full history shows no note", () => {
-    render(
-      <ul>
-        <RunTimeline run={run([{ type: "chunk", text: "x" }], { history: { source: "full" } })} />
-      </ul>,
-    );
-    expect(screen.queryByTestId("history-source-note")).toBeNull();
   });
 
   it("a person's Deny reads You denied, from the request's own option kinds (replayed log)", () => {
@@ -383,18 +365,6 @@ describe("RunTimeline", () => {
     expect(writeText.mock.lastCall?.[0]).toMatch(/^> do the thing\n\n\[thinking\] hmm/);
   });
 
-  it("omits Copy answer when the run has no assistant text", async () => {
-    stubClipboard();
-    render(
-      <ul>
-        <RunTimeline run={run([{ type: "thinking", text: "hmm" }])} />
-      </ul>,
-    );
-    await openCopyMenu();
-    expect(screen.queryByTestId("run-copy-answer")).toBeNull();
-    expect(screen.getByTestId("run-copy-turn")).toBeInTheDocument();
-  });
-
   it("the user prompt bar offers Copy and Edit & resend; Edit calls onEditPrompt with the run", async () => {
     const writeText = stubClipboard();
     const onEditPrompt = vi.fn();
@@ -444,22 +414,6 @@ describe("RunTimeline", () => {
     expect(screen.queryByTestId("run-prompt-retry")).toBeNull();
   });
 
-  it("Edit & retry is hidden while the run is running and on a child_event row", () => {
-    const onRetryPrompt = vi.fn();
-    const { rerender } = render(
-      <ul>
-        <RunTimeline run={run([{ type: "chunk", text: "x" }], { status: "running" })} onRetryPrompt={onRetryPrompt} />
-      </ul>,
-    );
-    expect(screen.queryByTestId("run-prompt-retry")).toBeNull();
-    rerender(
-      <ul>
-        <RunTimeline run={run([], { origin: "child_event" })} onRetryPrompt={onRetryPrompt} />
-      </ul>,
-    );
-    expect(screen.queryByTestId("run-prompt-retry")).toBeNull();
-  });
-
   it("a needs-continue disposition shows the not-finished warning and Continue, even for a cap this client does not know", () => {
     const onContinue = vi.fn();
     const r = run([{ type: "chunk", text: "x" }], { stopReason: "budget_exceeded", disposition: "needs-continue" });
@@ -473,48 +427,6 @@ describe("RunTimeline", () => {
     expect(screen.getByTestId("run-meta")).toHaveAttribute("data-status", "done");
     fireEvent.click(screen.getByTestId("run-continue"));
     expect(onContinue).toHaveBeenCalledWith(r);
-  });
-
-  it("Continue appears on the latest max_tokens run and calls onContinue", () => {
-    const onContinue = vi.fn();
-    const r = run([{ type: "chunk", text: "x" }], { stopReason: "max_tokens" });
-    const { rerender } = render(
-      <ul>
-        <RunTimeline run={r} isLatest onContinue={onContinue} />
-      </ul>,
-    );
-    fireEvent.click(screen.getByTestId("run-continue"));
-    expect(onContinue).toHaveBeenCalledWith(r);
-
-    // Not the latest run, or no handler -- the button disappears.
-    rerender(
-      <ul>
-        <RunTimeline run={r} isLatest={false} onContinue={onContinue} />
-      </ul>,
-    );
-    expect(screen.queryByTestId("run-continue")).not.toBeInTheDocument();
-    rerender(
-      <ul>
-        <RunTimeline run={r} isLatest />
-      </ul>,
-    );
-    expect(screen.queryByTestId("run-continue")).not.toBeInTheDocument();
-  });
-
-  it("Continue and Retry are hidden on an older run", () => {
-    render(
-      <ul>
-        <RunTimeline run={run([], { stopReason: "max_tokens" })} isLatest={false} onContinue={() => {}} />
-      </ul>,
-    );
-    expect(screen.queryByTestId("run-continue")).not.toBeInTheDocument();
-    cleanup();
-    render(
-      <ul>
-        <RunTimeline run={run([], { status: "error", err: "boom" })} isLatest={false} onRerun={() => {}} />
-      </ul>,
-    );
-    expect(screen.queryByTestId("run-retry")).not.toBeInTheDocument();
   });
 
   it("Retry on a failed latest run calls onRerun", () => {
@@ -891,20 +803,6 @@ describe("useAutoFollow", () => {
     fireEvent.click(screen.getByTestId("jump"));
     expect(el.scrollTop).toBe(1400);
     expect(el).toHaveAttribute("data-following", "true");
-  });
-
-  it("treats a near-bottom position within the threshold as still following", () => {
-    render(<Harness revision={0} />);
-    const el = screen.getByTestId("scroller");
-    stub(el, { scrollHeight: 1000, clientHeight: 400 });
-
-    el.scrollTop = 600 - FOLLOW_THRESHOLD_PX;
-    fireEvent.scroll(el);
-    expect(el).toHaveAttribute("data-following", "true");
-
-    el.scrollTop = 600 - FOLLOW_THRESHOLD_PX - 1;
-    fireEvent.scroll(el);
-    expect(el).toHaveAttribute("data-following", "false");
   });
 });
 

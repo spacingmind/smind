@@ -108,18 +108,6 @@ func TestExplicitEffortRejectedWhenModelChanges(t *testing.T) {
 	}
 }
 
-// Old rows carrying Claude's words on a codex task can never brick a run.
-func TestOldStandardLevelOnCodexRowDroppedWithNote(t *testing.T) {
-	t.Parallel()
-	e := withCodex(t, newQueuedTestEnv(t, "reply"))
-	for _, lvl := range []string{"standard", "extended", "off"} {
-		id := deliverQueued(t, e, "codex-native", `{"provider":"codex-native","model":"gpt-fake-a","thinkingLevel":"`+lvl+`"}`)
-		if !hasLevelNote(t, e, id) {
-			t.Fatalf("%s: no drop note", lvl)
-		}
-	}
-}
-
 // An effort the Claude model does not list must not ride into the Claude
 // fallback run. haiku advertises low|medium|high|xhigh|max (#1061 D4), so
 // the fixture is an id outside that table.

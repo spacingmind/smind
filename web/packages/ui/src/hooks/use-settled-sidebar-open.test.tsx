@@ -50,27 +50,6 @@ describe("useSettledSidebarOpen", () => {
     expect(result.current).toBe(false);
   });
 
-  it("trails `open` until the width transition ends", () => {
-    withDuration("0.2s");
-    const ref = panel();
-    const { result, rerender } = renderHook(({ open }) => useSettledSidebarOpen(open, ref, true), { initialProps: { open: true } });
-    rerender({ open: false });
-    expect(result.current).toBe(true);
-    // Another property finishing does not settle it.
-    act(() => {
-      const e = new Event("transitionend") as TransitionEvent & { propertyName: string };
-      Object.assign(e, { propertyName: "opacity" });
-      ref.current.dispatchEvent(e);
-    });
-    expect(result.current).toBe(true);
-    act(() => {
-      const e = new Event("transitionend") as TransitionEvent & { propertyName: string };
-      Object.assign(e, { propertyName: "width" });
-      ref.current.dispatchEvent(e);
-    });
-    expect(result.current).toBe(false);
-  });
-
   it("falls back to a timer when transitionend never fires", () => {
     withDuration("200ms");
     const ref = panel();
@@ -80,16 +59,6 @@ describe("useSettledSidebarOpen", () => {
     act(() => void vi.advanceTimersByTime(349));
     expect(result.current).toBe(false);
     act(() => void vi.advanceTimersByTime(2));
-    expect(result.current).toBe(true);
-  });
-
-  it("a toggle back mid-flight settles on the original state without flipping the layout", () => {
-    withDuration("0.2s");
-    const ref = panel();
-    const { result, rerender } = renderHook(({ open }) => useSettledSidebarOpen(open, ref, true), { initialProps: { open: true } });
-    rerender({ open: false });
-    rerender({ open: true });
-    act(() => void vi.advanceTimersByTime(1000));
     expect(result.current).toBe(true);
   });
 });

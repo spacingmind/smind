@@ -118,21 +118,6 @@ func Test_held_retry_item_is_not_replayed_after_a_side_effect_interrupt(t *testi
 	}
 }
 
-func Test_wake_timer_does_not_release_a_held_chat(t *testing.T) {
-	t.Parallel()
-	e := newQueuedTestEnv(t, "")
-	hold := time.Now().Add(150 * time.Millisecond)
-	item, chatID := e.enqueueHeld(t, "later", &hold)
-	reg2, _ := e.seedInterrupted(t, "r-int", shellCall)
-
-	reg2.DeliverQueued() // arms the wake timer for the not_before
-	time.Sleep(600 * time.Millisecond)
-	e.assertStillQueued(t, item.ID)
-	if n := e.runCount(t, chatID); n != 1 {
-		t.Fatalf("runs on chat = %d, want 1", n)
-	}
-}
-
 func Test_a_new_human_run_ends_the_hold(t *testing.T) {
 	t.Parallel()
 	e := newQueuedTestEnv(t, "")

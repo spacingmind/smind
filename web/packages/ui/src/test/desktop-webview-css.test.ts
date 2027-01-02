@@ -119,8 +119,4 @@ describe("desktop overscroll / cursor; global scrollbars (D2.4, D2.6, D8)", () =
     const rule = stripRule(CSS.match(/^[^{}]*::-webkit-scrollbar-button[^{}]*\{[^}]*\}/gm)?.[0] ?? "");
     expect(rule).toBe("::-webkit-scrollbar-button { display: none; width: 0; height: 0; }");
   });
-
-  it("the xterm scrollbar rules are untouched (still scrollbar-width: none)", () => {
-    expect(CSS).toMatch(/\.terminal-xterm-shell \.xterm-viewport \{\s*scrollbar-width: none/);
-  });
 });

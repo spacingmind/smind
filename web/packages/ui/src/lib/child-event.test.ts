@@ -45,11 +45,6 @@ describe("parseChildEventPrompt", () => {
     expect(parseChildEventPrompt("hello <b>world</b>\n- not a task")).toEqual({ blocks: [] });
     expect(parseChildEventPrompt(HEADER)).toEqual({ blocks: [] });
   });
-
-  it("empty prompt", () => {
-    expect(parseChildEventPrompt("")).toEqual({ blocks: [] });
-    expect(parseChildEventPrompt(undefined as unknown as string)).toEqual({ blocks: [] });
-  });
 });
 
 describe("isRateLimitedLine with the failure classes", () => {

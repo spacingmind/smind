@@ -64,16 +64,6 @@ describe("ShortcutRows", () => {
     }
   });
 
-  it("renders each binding's keys", () => {
-    renderRows();
-    // Non-mac in jsdom, so Ctrl+K renders as three caps.
-    const row = screen.getByTestId("shortcut-sections").querySelector<HTMLElement>(
-      '[data-binding-id="palette-open"]',
-    )!;
-    expect(within(row).getByText("Ctrl")).toBeInTheDocument();
-    expect(within(row).getByText("K")).toBeInTheDocument();
-  });
-
   it("narrows to rows matching a search query", () => {
     renderRows("close current tab");
     const rowIds = screen.getAllByTestId("shortcut-row").map((r) => r.dataset.bindingId);

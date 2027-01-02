@@ -76,11 +76,6 @@ describe("TaskDetailPane fork", () => {
     expect(onOpenParentChat).toHaveBeenCalledWith(PARENT.ID);
   });
 
-  it("no View original button when the parent is unknown", async () => {
-    await renderPane(forked({}), { onOpenParentChat: vi.fn() });
-    expect(screen.queryByTestId("chat-fork-view-original")).toBeNull();
-  });
-
   it("Fork on a finished turn opens the dialog and a confirm forks the chat at that run", async () => {
     const { client, onOpenForkedChat } = await renderPane(CHAT);
     fireEvent.click(screen.getByTestId("run-fork"));

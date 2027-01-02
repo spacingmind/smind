@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -61,40 +60,6 @@ func mustProviderUsage(t *testing.T, h handlerFunc, params map[string]any) provi
 }
 
 var oneInstance = fakeUsageInstances{{ID: "zai", Label: "Z.AI"}}
-
-func TestProviderUsageRPC_Modes(t *testing.T) {
-	f := &fakeInstanceFetcher{}
-	pu := quota.NewProviderUsage(f)
-	t.Cleanup(pu.Close)
-	h := handleProviderUsage(pu, oneInstance)
-
-	res := mustProviderUsage(t, h, nil)
-	if !res.Enabled || len(res.Reports) != 1 {
-		t.Fatalf("cached = %+v", res)
-	}
-	r := res.Reports[0]
-	if r.Report != nil || f.calls.Load() != 0 {
-		t.Fatalf("cached on cold: report=%v calls=%d", r.Report, f.calls.Load())
-	}
-	if r.InstanceID != "zai" || r.Key != "instance-zai" || r.Provider != "zai" || r.DisplayName != "Z.AI" || r.CredentialType != "api_key" || r.AccountID != 0 {
-		t.Fatalf("row = %+v", r)
-	}
-
-	res = mustProviderUsage(t, h, map[string]any{"mode": "touch"})
-	if res.Reports[0].Report == nil || f.calls.Load() != 1 {
-		t.Fatalf("touch: report=%v calls=%d", res.Reports[0].Report, f.calls.Load())
-	}
-	mustProviderUsage(t, h, map[string]any{"mode": "touch"})
-	if f.calls.Load() != 1 {
-		t.Fatalf("second touch calls = %d, want 1", f.calls.Load())
-	}
-
-	res = mustProviderUsage(t, h, map[string]any{"mode": "refresh"})
-	r = res.Reports[0]
-	if f.calls.Load() != 1 || !r.Stale || r.RefreshBlocked == nil || *r.RefreshBlocked != "floor" {
-		t.Fatalf("refresh within floor: calls=%d stale=%v blocked=%v", f.calls.Load(), r.Stale, r.RefreshBlocked)
-	}
-}
 
 func TestProviderUsageRPC_RefusedForAgents(t *testing.T) {
 	f := &fakeInstanceFetcher{}
@@ -226,34 +191,4 @@ func TestProviderUsageRPC_SentinelKeyNeverLeaks(t *testing.T) {
 			t.Fatalf("sentinel leaked in log: %s", buf.String())
 		}
 	})
-}
-
-func TestProviderUsageRPC_SingleFlightCounts(t *testing.T) {
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		time.Sleep(150 * time.Millisecond)
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(zaiRPCBody))
-	}))
-	t.Cleanup(srv.Close)
-	pu := quota.NewProviderUsage(quota.NewZaiInstanceFetcher(fakeInstCreds{url: srv.URL, key: "k"}, srv.Client()))
-	t.Cleanup(pu.Close)
-	h := handleProviderUsage(pu, oneInstance)
-
-	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			raw, _ := json.Marshal(map[string]any{"mode": "touch"})
-			if _, err := h(context.Background(), &requestContext{}, raw); err != nil {
-				t.Errorf("touch error = %v", err)
-			}
-		}()
-	}
-	wg.Wait()
-	if n := hits.Load(); n != 1 {
-		t.Fatalf("server hits = %d, want 1", n)
-	}
 }

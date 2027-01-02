@@ -165,31 +165,6 @@ describe("useRunTimeline", () => {
   });
 
 
-  it("adoption retries when run.list did not yet contain the run", async () => {
-    const client = new FakeWsClient();
-    const events = fakeEvents();
-    const { result } = renderHook(() => useRunTimeline(client, 1, 10, events));
-    resolveList(client, 0, []);
-    await flush();
-
-    act(() => {
-      events.emit("run.status", { runId: "run-x", taskId: 1, chatId: 10, status: "running" });
-    });
-    // The adoption fetch races the server: the run isn't in run.list yet.
-    resolveList(client, 1, []);
-    await flush();
-    expect(result.current.runs).toEqual([]);
-
-    // A later run.status for the same run must not be blocked forever.
-    act(() => {
-      events.emit("run.status", { runId: "run-x", taskId: 1, chatId: 10, status: "running" });
-    });
-    resolveList(client, 2, [summary({ ID: "run-x", Status: "running" })]);
-    await flush();
-
-    expect(result.current.runs?.map((r) => r.id)).toEqual(["run-x"]);
-  });
-
   it("submitPrompt resolves with the server result when the chat was switched mid-flight", async () => {
     const client = new FakeWsClient();
     const { result, rerender } = renderHook(

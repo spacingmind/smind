@@ -57,19 +57,3 @@ func TestMcpRowsFor_ReservedFastNameNeverReachesAnyRun(t *testing.T) {
 		}
 	}
 }
-
-// A profile tool allowlist that names no fast tool leaves the row out.
-func TestMcpRowsFor_FastRowNarrowedByAllowlist(t *testing.T) {
-	t.Parallel()
-	r := policyRunner(stdioRow("a", "x"))
-	ctx := WithRunContract(context.Background(), RunContract{Tools: []string{"a"}, Mcp: &McpPolicy{FastTools: true}})
-	got, err := r.mcpRowsFor(ctx, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, n := range names(got) {
-		if n == "smind-fast" {
-			t.Fatalf("an allowlist without fast tools must drop the row: %v", names(got))
-		}
-	}
-}

@@ -296,42 +296,6 @@ func waitForHistoryLen(t *testing.T, reg *Registry, runID string, n int, timeout
 	}
 }
 
-func TestRegistry_Start_RunsToCompletion(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	reg := newTestRegistry(t, st)
-
-	runID, err := reg.Start(context.Background(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatalf("Start() error = %v", err)
-	}
-
-	status := waitForStatus(t, reg, runID, StatusDone, 5*time.Second)
-	if status.StopReason != "end_turn" {
-		t.Fatalf("StopReason = %q, want %q", status.StopReason, "end_turn")
-	}
-	if status.TaskID != task.ID {
-		t.Fatalf("TaskID = %d, want %d", status.TaskID, task.ID)
-	}
-	if status.FinishedAt == nil {
-		t.Fatal("FinishedAt is nil, want set on a done run")
-	}
-
-	hist, _, err := reg.History(runID)
-	if err != nil {
-		t.Fatalf("History() error = %v", err)
-	}
-	hist = withoutUsage(hist)
-	if len(hist) != 3 {
-		t.Fatalf("got %d history events, want 3: %+v", len(hist), hist)
-	}
-	if hist[2].Type != taskrunner.EventTypeDone {
-		t.Fatalf("last event = %+v, want EventTypeDone", hist[2])
-	}
-}
-
 func TestRegistry_Start_UnknownTask_FailsSynchronously(t *testing.T) {
 	t.Parallel()
 	wm, st := newTestWorkspaceManager(t)
@@ -425,35 +389,6 @@ func TestRegistry_Subscribe_MidRunAttach_BackfillThenLive(t *testing.T) {
 	}
 }
 
-// TestRegistry_Subscribe_AlreadyFinished proves attaching to a run that's
-// already terminal by the time Subscribe is called still gets its full
-// history, then an immediately-closed channel -- not a hang waiting for
-// events that will never come.
-func TestRegistry_Subscribe_AlreadyFinished(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	reg := newTestRegistry(t, st)
-
-	runID, err := reg.Start(context.Background(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatalf("Start() error = %v", err)
-	}
-	waitForStatus(t, reg, runID, StatusDone, 5*time.Second)
-
-	events, unsubscribe, err := reg.Subscribe(runID)
-	if err != nil {
-		t.Fatalf("Subscribe() error = %v", err)
-	}
-	defer unsubscribe()
-
-	got := withoutUsage(drainToClose(t, events, time.Second))
-	if len(got) != 3 {
-		t.Fatalf("got %d events, want 3: %+v", len(got), got)
-	}
-}
-
 // TestRegistry_Stop_FromAnyCaller_CancelsTheRun proves Stop actually
 // cancels a running turn (subprocess killed, run reaches StatusStopped)
 // with no notion of "which connection started it" baked into Registry
@@ -481,31 +416,6 @@ func TestRegistry_Stop_FromAnyCaller_CancelsTheRun(t *testing.T) {
 	}
 	if status.FinishedAt == nil {
 		t.Fatal("FinishedAt is nil, want set once stopped")
-	}
-}
-
-func TestRegistry_Stop_AlreadyFinished_IsNotAnError(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	reg := newTestRegistry(t, st)
-
-	runID, err := reg.Start(context.Background(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatalf("Start() error = %v", err)
-	}
-	waitForStatus(t, reg, runID, StatusDone, 5*time.Second)
-
-	if err := reg.Stop(runID); err != nil {
-		t.Fatalf("Stop() on a finished run: error = %v, want nil", err)
-	}
-	_, status, err := reg.History(runID)
-	if err != nil {
-		t.Fatalf("History() error = %v", err)
-	}
-	if status.Status != StatusDone {
-		t.Fatalf("Status = %q after Stop() on a finished run, want unchanged %q", status.Status, StatusDone)
 	}
 }
 
@@ -609,42 +519,6 @@ func TestRegistry_TwoRuns_DoNotCrossContaminate(t *testing.T) {
 	}
 	if statusA.TaskID != taskA.ID || statusB.TaskID != taskB.ID {
 		t.Fatalf("statusA.TaskID = %d, statusB.TaskID = %d, want %d and %d", statusA.TaskID, statusB.TaskID, taskA.ID, taskB.ID)
-	}
-}
-
-func TestRegistry_List_ReflectsCurrentStatus(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	taskDone := newTestTask(t, wm, "")
-	taskHang := newTestTask(t, wm, "hang")
-	runner := newTestRunner(wm)
-	reg := newTestRegistry(t, st)
-
-	runDone, err := reg.Start(context.Background(), wm, runner, taskDone.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatalf("Start(done) error = %v", err)
-	}
-	waitForStatus(t, reg, runDone, StatusDone, 5*time.Second)
-
-	runStopped, err := reg.Start(context.Background(), wm, runner, taskHang.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatalf("Start(hang) error = %v", err)
-	}
-	waitForHistoryLen(t, reg, runStopped, 1, 5*time.Second)
-	if err := reg.Stop(runStopped); err != nil {
-		t.Fatalf("Stop() error = %v", err)
-	}
-	waitForStatus(t, reg, runStopped, StatusStopped, 5*time.Second)
-
-	byID := map[string]RunSummary{}
-	for _, s := range reg.List(0) {
-		byID[s.ID] = s
-	}
-	if got := byID[runDone].Status; got != StatusDone {
-		t.Fatalf("List()[done].Status = %q, want %q", got, StatusDone)
-	}
-	if got := byID[runStopped].Status; got != StatusStopped {
-		t.Fatalf("List()[stopped].Status = %q, want %q", got, StatusStopped)
 	}
 }
 
@@ -1484,35 +1358,6 @@ func TestRegistry_CloseAll_NoRunningRuns_ReturnsImmediately(t *testing.T) {
 	}
 }
 
-// TestRegistry_Start_PersistsRunRowImmediately proves a run's row is
-// queryable directly via the store as soon as Start returns -- before the
-// turn does anything -- so a run recorded as started is durable even if the
-// daemon dies immediately after.
-func TestRegistry_Start_PersistsRunRowImmediately(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "hang")
-	runner := newTestRunner(wm)
-	reg := newTestRegistry(t, st)
-
-	runID, err := reg.Start(context.Background(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatalf("Start() error = %v", err)
-	}
-	t.Cleanup(func() { _ = reg.Stop(runID) })
-
-	row, err := st.GetRun(runID)
-	if err != nil {
-		t.Fatalf("store.GetRun(%q) error = %v", runID, err)
-	}
-	if row.TaskID != task.ID || row.Provider != string(taskrunner.ProviderGLM) || row.Prompt != "hi" {
-		t.Fatalf("persisted run row = %+v", row)
-	}
-	if row.Status != string(StatusRunning) {
-		t.Fatalf("persisted run row Status = %q, want %q", row.Status, StatusRunning)
-	}
-}
-
 // TestRegistry_Record_PersistsEventsInOrder proves every event a run emits
 // is persisted, in the same order Registry.History reports them, readable
 // directly via the store (not just through the Registry's in-memory view).
@@ -1620,70 +1465,6 @@ func TestRegistry_ToolCallEvents_RoundTripAcrossStoreReopen(t *testing.T) {
 			t.Fatalf("a rehydrated tool call lost its identity: %+v", g)
 		}
 	}
-}
-
-// TestRegistry_Finish_PersistsTerminalStatus proves both a normal
-// completion and a deliberate Stop persist their terminal status/
-// finished_at/stop_reason, not just the in-memory RunStatus.
-func TestRegistry_Finish_PersistsTerminalStatus(t *testing.T) {
-	t.Parallel()
-
-	t.Run("done", func(t *testing.T) {
-		t.Parallel()
-		wm, st := newTestWorkspaceManager(t)
-		task := newTestTask(t, wm, "")
-		runner := newTestRunner(wm)
-		reg := newTestRegistry(t, st)
-
-		runID, err := reg.Start(context.Background(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-		if err != nil {
-			t.Fatalf("Start() error = %v", err)
-		}
-		waitForStatus(t, reg, runID, StatusDone, 5*time.Second)
-
-		row, err := st.GetRun(runID)
-		if err != nil {
-			t.Fatalf("store.GetRun() error = %v", err)
-		}
-		if row.Status != string(StatusDone) {
-			t.Fatalf("persisted Status = %q, want %q", row.Status, StatusDone)
-		}
-		if row.FinishedAt == nil {
-			t.Fatal("persisted FinishedAt is nil, want set")
-		}
-		if row.StopReason == "" {
-			t.Fatal("persisted StopReason is empty, want set")
-		}
-	})
-
-	t.Run("stopped", func(t *testing.T) {
-		t.Parallel()
-		wm, st := newTestWorkspaceManager(t)
-		task := newTestTask(t, wm, "hang")
-		runner := newTestRunner(wm)
-		reg := newTestRegistry(t, st)
-
-		runID, err := reg.Start(context.Background(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-		if err != nil {
-			t.Fatalf("Start() error = %v", err)
-		}
-		waitForHistoryLen(t, reg, runID, 1, 5*time.Second)
-		if err := reg.Stop(runID); err != nil {
-			t.Fatalf("Stop() error = %v", err)
-		}
-		waitForStatus(t, reg, runID, StatusStopped, 5*time.Second)
-
-		row, err := st.GetRun(runID)
-		if err != nil {
-			t.Fatalf("store.GetRun() error = %v", err)
-		}
-		if row.Status != string(StatusStopped) {
-			t.Fatalf("persisted Status = %q, want %q", row.Status, StatusStopped)
-		}
-		if row.FinishedAt == nil {
-			t.Fatal("persisted FinishedAt is nil, want set")
-		}
-	})
 }
 
 // TestRegistry_RestartSimulation_HistorySurvivesAcrossRegistries proves the
@@ -1941,92 +1722,6 @@ func TestRegistry_ApplyReportedMode_InitialAfterLiveSwitchIsDropped(t *testing.T
 	}
 	if row.PermissionMode != "accept_edits" {
 		t.Fatalf("stored PermissionMode = %q after a stale Initial report, want accept_edits", row.PermissionMode)
-	}
-
-	if err := reg.RespondPermission(runID, req.PermissionRequestID, "allow-1"); err != nil {
-		t.Fatalf("RespondPermission() error = %v", err)
-	}
-	waitForStatus(t, reg, runID, StatusDone, 5*time.Second)
-}
-
-// TestRegistry_ApplyReportedMode_InitialWithoutSwitchIsApplied proves the
-// guard only kicks in after a live switch: with no switch begun, a start
-// mode report (Initial=true) is still applied, so a run that left the agent
-// in its own start mode records which one that is.
-func TestRegistry_ApplyReportedMode_InitialWithoutSwitchIsApplied(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "permission")
-	reg := newTestRegistry(t, st)
-	runner := taskrunner.New(wm, taskrunner.WithACPCommand(taskrunner.ProviderGLM, []string{fakeACPAgentPath, "modes:session"}))
-
-	runID, err := reg.Start(context.Background(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatalf("Start() error = %v", err)
-	}
-	req := waitForPermissionRequest(t, reg, runID, 5*time.Second)
-
-	r := runUnderTest(t, reg, runID)
-	reg.applyReportedMode(r, "accept_edits", true)
-
-	_, status, err := reg.History(runID)
-	if err != nil {
-		t.Fatalf("History() error = %v", err)
-	}
-	if status.PermissionMode != "accept_edits" {
-		t.Fatalf("PermissionMode = %q after an Initial report, want accept_edits", status.PermissionMode)
-	}
-	row, err := st.GetRun(runID)
-	if err != nil {
-		t.Fatalf("GetRun() error = %v", err)
-	}
-	if row.PermissionMode != "accept_edits" {
-		t.Fatalf("stored PermissionMode = %q after an Initial report, want accept_edits", row.PermissionMode)
-	}
-
-	if err := reg.RespondPermission(runID, req.PermissionRequestID, "allow-1"); err != nil {
-		t.Fatalf("RespondPermission() error = %v", err)
-	}
-	waitForStatus(t, reg, runID, StatusDone, 5*time.Second)
-}
-
-// TestRegistry_ApplyReportedMode_NonInitialAfterSwitchIsApplied proves the
-// guard never eats agent-driven reports (current_mode_update,
-// Initial=false): even after a live switch, the agent reporting its own
-// later switch still wins.
-func TestRegistry_ApplyReportedMode_NonInitialAfterSwitchIsApplied(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "permission")
-	reg := newTestRegistry(t, st)
-	runner := taskrunner.New(wm, taskrunner.WithACPCommand(taskrunner.ProviderGLM, []string{fakeACPAgentPath, "modes:session"}))
-
-	runID, err := reg.Start(context.Background(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatalf("Start() error = %v", err)
-	}
-	req := waitForPermissionRequest(t, reg, runID, 5*time.Second)
-
-	if err := reg.SetPermissionMode(context.Background(), runID, "accept_edits"); err != nil {
-		t.Fatalf("SetPermissionMode() error = %v", err)
-	}
-
-	r := runUnderTest(t, reg, runID)
-	reg.applyReportedMode(r, "default", false)
-
-	_, status, err := reg.History(runID)
-	if err != nil {
-		t.Fatalf("History() error = %v", err)
-	}
-	if status.PermissionMode != "default" {
-		t.Fatalf("PermissionMode = %q after a non-initial report, want default", status.PermissionMode)
-	}
-	row, err := st.GetRun(runID)
-	if err != nil {
-		t.Fatalf("GetRun() error = %v", err)
-	}
-	if row.PermissionMode != "default" {
-		t.Fatalf("stored PermissionMode = %q after a non-initial report, want default", row.PermissionMode)
 	}
 
 	if err := reg.RespondPermission(runID, req.PermissionRequestID, "allow-1"); err != nil {

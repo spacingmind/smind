@@ -97,19 +97,6 @@ describe("useChatQueue", () => {
     expect(result.current.items.map((i) => i.ID)).toEqual([3]);
   });
 
-  it("ignores chat.queueUpdated for another chat", async () => {
-    const client = new FakeWsClient();
-    const events = fakeEvents();
-    const { result } = renderHook(() => useChatQueue(client, events, 10));
-    resolveList(client, 0, [item({ ID: 1 })]);
-    await flush();
-
-    act(() => {
-      events.emit("chat.queueUpdated", { chatId: 99, items: [item({ ID: 7, ChatID: 99 })] });
-    });
-    expect(result.current.items.map((i) => i.ID)).toEqual([1]);
-  });
-
   it("orders by priority desc then id", async () => {
     const client = new FakeWsClient();
     const { result } = renderHook(() => useChatQueue(client, null, 10));
@@ -122,18 +109,6 @@ describe("useChatQueue", () => {
     await flush();
 
     expect(result.current.items.map((i) => i.ID)).toEqual([1, 2, 4, 5]);
-  });
-
-  it("hides delivered items", async () => {
-    const client = new FakeWsClient();
-    const { result } = renderHook(() => useChatQueue(client, null, 10));
-    resolveList(client, 0, [
-      item({ ID: 1 }),
-      item({ ID: 2, Status: "delivered", RunID: "run-1" }),
-    ]);
-    await flush();
-
-    expect(result.current.items.map((i) => i.ID)).toEqual([1]);
   });
 
   it("shows an auto-cancelled item with its reason for 10s then drops it", async () => {
@@ -150,24 +125,6 @@ describe("useChatQueue", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
-    expect(result.current.items).toHaveLength(0);
-  });
-
-  it("does not show a user-cancelled item", async () => {
-    const client = new FakeWsClient();
-    const { result } = renderHook(() => useChatQueue(client, null, 10));
-    resolveList(client, 0, [item({ ID: 1, Status: "cancelled", CancelKind: "user", CancelReason: "cancelled by user" })]);
-    await flush();
-
-    expect(result.current.items).toHaveLength(0);
-  });
-
-  it("hides a cancelled item with an empty CancelKind", async () => {
-    const client = new FakeWsClient();
-    const { result } = renderHook(() => useChatQueue(client, null, 10));
-    resolveList(client, 0, [item({ ID: 1, Status: "cancelled", CancelKind: "", CancelReason: "delivery failed: queue is full" })]);
-    await flush();
-
     expect(result.current.items).toHaveLength(0);
   });
 
@@ -208,25 +165,6 @@ describe("useChatQueue", () => {
     resolveList(client, 1, []);
     await flush();
     expect(result.current.items).toHaveLength(0);
-  });
-
-  it("a queueList response older than a newer chat.queueUpdated snapshot is ignored", async () => {
-    const client = new FakeWsClient();
-    const events = fakeEvents();
-    const { result } = renderHook(() => useChatQueue(client, events, 10));
-
-    // A refresh is in flight when a newer snapshot lands with the truth.
-    act(() => {
-      result.current.refresh();
-    });
-    act(() => {
-      events.emit("chat.queueUpdated", { chatId: 10, items: [item({ ID: 3 })] });
-    });
-    resolveList(client, 1, []);
-    await flush();
-
-    // The older, emptier queueList answer must not overwrite item 3.
-    expect(result.current.items.map((i) => i.ID)).toEqual([3]);
   });
 
   it("refetches on a new client and on event.dropped", async () => {

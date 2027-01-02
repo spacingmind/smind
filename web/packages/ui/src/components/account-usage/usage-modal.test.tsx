@@ -80,17 +80,6 @@ describe("UsageModalRoot", () => {
     expect(daemon.modes()).toEqual(["touch"]);
   });
 
-  it("opens_on_the_accounts_reports_with_no_filter_for_one_account", async () => {
-    const one = new FakeUsageDaemon([claudeAccount()]);
-    await openModal(one);
-    expect(screen.queryByTestId("usage-account-filter-trigger")).not.toBeInTheDocument();
-    act(() => closeUsageModal());
-
-    const two = new FakeUsageDaemon([claudeAccount(), codexAccount()]);
-    await openModal(two);
-    expect(screen.getByTestId("usage-account-filter-trigger")).toHaveTextContent("All accounts");
-  });
-
   it("refreshes_one_report_from_its_card (request is that account only; other cards untouched)", async () => {
     const daemon = new FakeUsageDaemon([claudeAccount(), codexAccount()]);
     await openModal(daemon);

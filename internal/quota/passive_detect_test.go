@@ -418,29 +418,6 @@ func Test_passive_rejected_window_keeps_its_deadline_with_oi_rejected(t *testing
 	}
 }
 
-// Both shared windows omitted: a rejected overage claim is model scoped only
-// while the utilization headers that are present are healthy.
-func Test_passive_overage_claim_with_omitted_windows_and_utilization(t *testing.T) {
-	t.Parallel()
-	const p = "Anthropic-Ratelimit-Unified-"
-	for name, tc := range map[string]struct {
-		extra     []string
-		wantModel bool
-	}{
-		"absent":                   {nil, true},
-		"healthy 5h":               {[]string{p + "5h-Utilization", "0.4"}, true},
-		"healthy both":             {[]string{p + "5h-Utilization", "0.4", p + "7d-Utilization", "0.9"}, true},
-		"exhausted 7d":             {[]string{p + "7d-Utilization", "1.0"}, false},
-		"unparsable 5h":            {[]string{p + "5h-Utilization", "n/a"}, false},
-		"healthy 5h, exhausted 7d": {[]string{p + "5h-Utilization", "0.2", p + "7d-Utilization", "1.2"}, false},
-	} {
-		kv := append([]string{p + "Status", "rejected", p + "Representative-Claim", "overage"}, tc.extra...)
-		if got := ClassifyRejection(429, rawHeader(kv...)); got.ModelOnly != tc.wantModel || !got.Rejected {
-			t.Errorf("%s: got %+v, want rejected with ModelOnly=%v", name, got, tc.wantModel)
-		}
-	}
-}
-
 // A bare overage-disabled-reason header narrows a rejection only when both
 // shared windows are explicitly allowed; it never excuses an omitted window.
 func Test_passive_disabled_reason_alone_does_not_excuse_an_omitted_window(t *testing.T) {

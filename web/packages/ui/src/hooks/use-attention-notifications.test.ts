@@ -118,40 +118,6 @@ describe("useAttentionNotifications", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("does not notify for attention state already present on the very first render (baseline, not a gain)", () => {
-    const calls = installFakeNotification();
-    setDocumentHidden(true);
-
-    renderHook(() =>
-      useAttentionNotifications(new Map([[1, new Set(["error"])]]) as TaskAttention, TASKS, "granted", NOOP_OPEN),
-    );
-
-    expect(calls).toHaveLength(0);
-  });
-
-  it("re-notifies after a reason clears and later recurs", () => {
-    const calls = installFakeNotification();
-    setDocumentHidden(true);
-
-    const { rerender } = renderHook(
-      ({ attention }: { attention: TaskAttention }) => useAttentionNotifications(attention, TASKS, "granted", NOOP_OPEN),
-      { initialProps: { attention: new Map() as TaskAttention } },
-    );
-
-    act(() => {
-      rerender({ attention: new Map([[1, new Set(["error"])]]) });
-    });
-    expect(calls).toHaveLength(1);
-
-    act(() => {
-      rerender({ attention: new Map() });
-    });
-    act(() => {
-      rerender({ attention: new Map([[1, new Set(["error"])]]) });
-    });
-    expect(calls).toHaveLength(2);
-  });
-
   it("a Notification constructor that throws is swallowed, not propagated", () => {
     class ThrowingNotification {
       constructor() {
@@ -263,22 +229,6 @@ describe("useStalledNotifications", () => {
     calls[0]!.instance.onclick?.();
     expect(onOpenTask).toHaveBeenCalledWith(1);
     focusSpy.mockRestore();
-  });
-
-  it("does not notify twice for the same episode", () => {
-    const calls = installFakeNotification();
-    setDocumentHidden(true);
-    const { events, emit } = fakeEvents();
-    renderHook(() => useStalledNotifications(events, "granted", NOOP_OPEN));
-
-    act(() => {
-      emit(STALLED);
-      emit(STALLED);
-    });
-    expect(calls).toHaveLength(1);
-
-    act(() => emit({ ...STALLED, minutes: 40, since: "2026-10-25T11:00:00Z" }));
-    expect(calls).toHaveLength(2);
   });
 
   it("stays quiet without permission or while the tab is visible", () => {

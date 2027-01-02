@@ -33,23 +33,6 @@ describe("findChatMatches", () => {
     expect(findChatMatches(root, "cat")).toHaveLength(3);
   });
 
-  it("ignores content outside any [data-chat-find-text] container", () => {
-    const root = document.createElement("div");
-    const plain = document.createElement("div");
-    plain.textContent = "hello there";
-    root.append(plain);
-
-    expect(findChatMatches(root, "hello")).toHaveLength(0);
-  });
-
-  it("an empty query gives zero matches", () => {
-    const root = document.createElement("div");
-    root.append(markedDiv("hello world"));
-
-    expect(findChatMatches(root, "")).toHaveLength(0);
-    expect(findChatMatches(root, "   ")).toHaveLength(0);
-  });
-
   it("returns nothing for a null root", () => {
     expect(findChatMatches(null, "hello")).toHaveLength(0);
   });

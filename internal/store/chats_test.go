@@ -7,49 +7,6 @@ import (
 	"time"
 )
 
-func TestStore_CreateChat(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	task := newTestTaskForRuns(t, s)
-
-	c, err := s.CreateChat(task.ID, "My chat")
-	if err != nil {
-		t.Fatalf("CreateChat() error = %v", err)
-	}
-	if c.ID == 0 {
-		t.Fatalf("CreateChat() ID = 0, want nonzero")
-	}
-	if c.TaskID != task.ID || c.Title != "My chat" {
-		t.Fatalf("CreateChat() = %+v, want TaskID=%d Title=%q", c, task.ID, "My chat")
-	}
-	if c.Provider != nil {
-		t.Fatalf("CreateChat() Provider = %v, want nil (unbound)", c.Provider)
-	}
-	if c.AgentSession != nil {
-		t.Fatalf("CreateChat() AgentSession = %v, want nil", c.AgentSession)
-	}
-	if c.ArchivedAt != nil {
-		t.Fatalf("CreateChat() ArchivedAt = %v, want nil", c.ArchivedAt)
-	}
-
-	got, err := s.GetChat(c.ID)
-	if err != nil {
-		t.Fatalf("GetChat() error = %v", err)
-	}
-	if got.ID != c.ID || got.TaskID != c.TaskID || got.Title != c.Title {
-		t.Fatalf("GetChat() = %+v, want %+v", got, c)
-	}
-}
-
-func TestStore_GetChat_UnknownID(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-
-	if _, err := s.GetChat(999999); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("GetChat(unknown) error = %v, want sql.ErrNoRows", err)
-	}
-}
-
 func TestStore_ListChatsByTask(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
@@ -174,24 +131,6 @@ func TestStore_BindChatProvider(t *testing.T) {
 	}
 	if unchanged.Provider == nil || *unchanged.Provider != "glm" {
 		t.Fatalf("BindChatProvider() (rebind) Provider = %v, want unchanged \"glm\"", unchanged.Provider)
-	}
-}
-
-func TestStore_SetChatAgentSession(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	task := newTestTaskForRuns(t, s)
-	c, err := s.CreateChat(task.ID, "chat")
-	if err != nil {
-		t.Fatalf("CreateChat() error = %v", err)
-	}
-
-	updated, err := s.SetChatAgentSession(c.ID, `{"provider":"glm","sessionId":"abc"}`)
-	if err != nil {
-		t.Fatalf("SetChatAgentSession() error = %v", err)
-	}
-	if updated.AgentSession == nil || *updated.AgentSession != `{"provider":"glm","sessionId":"abc"}` {
-		t.Fatalf("SetChatAgentSession() AgentSession = %v, want the stored JSON", updated.AgentSession)
 	}
 }
 

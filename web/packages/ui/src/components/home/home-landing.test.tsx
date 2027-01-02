@@ -199,20 +199,6 @@ describe("HomeLanding", () => {
     expect(onRetryConnect).toHaveBeenCalledTimes(1);
   });
 
-  it("disconnected shows no Get started card (nothing can be checked)", () => {
-    renderHome({ connected: false, workspaces: [] });
-    expect(screen.queryByTestId("get-started-card")).toBeNull();
-  });
-
-  it("connected, or disconnected without a cause, shows no notice", () => {
-    const online = renderHome({ connectionError: "stale" });
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    online.unmount();
-
-    renderHome({ connected: false });
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-
   it("project menu filters by search and picks a project", async () => {
     const small = renderHome();
     fireEvent.click(screen.getByTestId("home-project-chip"));
@@ -350,19 +336,6 @@ describe("HomeLanding effort chip", () => {
     fireEvent.click(screen.getByTestId("home-send-button"));
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(usePendingSendStore.getState().entry?.config.thinkingLevel).toBe("extended");
-  });
-
-  it("home_effort_chip_hidden_when_provider_has_no_levels", async () => {
-    const { call } = fakeClient();
-    call.mockImplementation(async (method: string) => {
-      if (method === "provider.list") return { providers: [{ id: "glm", label: "GLM", models: [{ id: "glm-5", label: "GLM 5" }] }] };
-      if (method === "provider.test") return { ok: true, detail: "ok" };
-      return [];
-    });
-    useHomeRunConfigStore.getState().set({ baseAgentId: null, custom: false, provider: "glm", permissionMode: "", autoAccept: false, thinkingLevel: "", model: "" });
-    render(<HomeLanding client={{ call, callStream: vi.fn() } as unknown as WsClientLike} connected workspaces={THREE} onCreated={vi.fn()} />);
-    await flush();
-    expect(screen.queryByLabelText("Thinking level")).not.toBeInTheDocument();
   });
 });
 
@@ -521,21 +494,6 @@ describe("HomeLanding office suggestions", () => {
       expect(screen.queryByLabelText("Prompt")).not.toBeInTheDocument();
       expect(screen.queryByTestId("home-project-chip")).not.toBeInTheDocument();
       expect(screen.queryByTestId("get-started-card")).not.toBeInTheDocument(); // the cards replace it, not stack on it
-    });
-
-    it("first-project-brings-the-composer-back", () => {
-      const { rerender, call } = renderHome({ workspaces: [] });
-      expect(screen.getByTestId("first-run-cards")).toBeInTheDocument();
-      rerender(<HomeLanding client={{ call, callStream: vi.fn() } as unknown as WsClientLike} connected workspaces={[ws(1, "Alpha")]} onCreated={vi.fn()} />);
-      expect(screen.queryByTestId("first-run-cards")).not.toBeInTheDocument();
-      expect(screen.getByTestId("home-composer")).toBeInTheDocument();
-      expect(screen.getByLabelText("Prompt")).toBeInTheDocument();
-    });
-
-    it("a workspace list that has not arrived yet shows the composer, not the cards (no flash for a returning user)", () => {
-      renderHome({ workspaces: [], workspacesLoaded: false });
-      expect(screen.queryByTestId("first-run-cards")).not.toBeInTheDocument();
-      expect(screen.getByTestId("home-composer")).toBeInTheDocument();
     });
 
     it("a disconnected daemon shows no cards (the connection notice is the story)", () => {

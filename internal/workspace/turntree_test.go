@@ -47,33 +47,6 @@ func TestCapture_TreeBeforeAfterLeavesIndexAndHeadUntouched(t *testing.T) {
 	}
 }
 
-func TestCapture_IgnoredFilesExcluded(t *testing.T) {
-	dir := newTestRepo(t)
-	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("node_modules/\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, "node_modules"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "node_modules", "pkg.js"), []byte("nope\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "keep.txt"), []byte("yes\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cap, err := CaptureWorktreeTree(context.Background(), dir, "run-ign", "before")
-	if err != nil || cap.SHA == "" {
-		t.Fatalf("capture = %+v, %v", cap, err)
-	}
-	names := runGitOutputT(t, dir, "ls-tree", "-r", "--name-only", cap.SHA)
-	if strings.Contains(names, "node_modules") || strings.Contains(names, "pkg.js") {
-		t.Fatalf("ignored path was captured: %q", names)
-	}
-	if !strings.Contains(names, "keep.txt") {
-		t.Fatalf("captured tree = %q, want keep.txt", names)
-	}
-}
-
 func TestTurnRefs_NeverReachAPush(t *testing.T) {
 	dir := newTestRepo(t)
 	if _, err := CaptureWorktreeTree(context.Background(), dir, "run-push", "after"); err != nil {

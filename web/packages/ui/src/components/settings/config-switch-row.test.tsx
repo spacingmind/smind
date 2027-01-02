@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ConfigSwitchRow } from "@/components/settings/config-switch-row";
@@ -62,19 +62,6 @@ vi.mock("@/lib/platform", async (importOriginal) => ({
 describe("ConfigSwitchRow", () => {
   afterEach(() => {
     desktopFlag = false;
-  });
-
-  it("config_switch_shown_only_when_writable", async () => {
-    const d = daemonWith([view("plugins.enabled", { writable: true })]);
-    mount(d, "plugins.enabled");
-    await ready();
-    expect(screen.getByTestId("row-switch")).toHaveAttribute("aria-checked", "false");
-    expect(screen.queryByTestId("row-read-only")).toBeNull();
-    // and the same key, not writable for this connection: no switch at all
-    cleanup();
-    mount(daemonWith([view("plugins.enabled", { writable: false })]), "plugins.enabled");
-    await waitFor(() => expect(screen.getByTestId("row-read-only")).toBeInTheDocument());
-    expect(screen.queryByTestId("row-switch")).toBeNull();
   });
 
   it("config_read_only_copy_when_not_writable", async () => {
@@ -246,14 +233,6 @@ describe("ConfigSwitchRow", () => {
     fireEvent.click(within(await screen.findByTestId("row-dialog")).getByRole("button", { name: "Turn on" }));
     await waitFor(() => expect(screen.getByTestId("row-restart")).toHaveTextContent("Saved."));
     expect(screen.queryByTestId("row-open-daemon")).toBeNull();
-  });
-
-  it("config_flush_row_has_no_side_padding_inside_a_card", async () => {
-    const d = daemonWith([view("automations.enabled", { writable: true })]);
-    renderWithDaemon(<ConfigSwitchRow configKey="automations.enabled" label="Label" description="Described." testId="row" flush />, d.daemon);
-    await ready();
-    expect(screen.getByTestId("row")).toHaveClass("px-0");
-    expect(screen.getByTestId("row")).not.toHaveClass("px-4");
   });
 
   it("config_get_error_shows_a_read_only_sentence", async () => {

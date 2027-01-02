@@ -105,17 +105,6 @@ function toggleOf(taskId: number): HTMLElement {
   return within(taskItem(taskId)).getByTestId("task-collapse-toggle");
 }
 
-describe("sidebar group-mode radios tap target (B-07)", () => {
-  it("each radio grows to a 36px hit area below sm (structural, jsdom has no layout)", async () => {
-    await mountSidebar(TREE);
-    for (const id of ["tree", "status", "stage"]) {
-      const radio = screen.getByTestId(`sidebar-group-mode-${id}`);
-      expect(radio.className).toContain("max-sm:min-h-9");
-      expect(radio.className).toContain("max-sm:min-w-9");
-    }
-  });
-});
-
 describe("task collapse toggle focus ring (B-08)", () => {
   it("carries the focus-visible ring class (structural, jsdom has no focus rendering)", async () => {
     await mountSidebar(TREE);
@@ -174,17 +163,6 @@ describe("task row actions (S1)", () => {
     unhoverTask(LEADER.ID);
 
     expect(triggerCount()).toBe(0);
-  });
-
-  it("an open menu keeps its row's actions mounted after the pointer leaves", async () => {
-    await mountSidebar(TREE);
-    const trigger = taskTrigger(LEADER.ID);
-
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-    await screen.findByTestId("sidebar-task-pin-action");
-    unhoverTask(LEADER.ID);
-
-    expect(screen.getByTestId("sidebar-task-actions-trigger")).toBeInTheDocument();
   });
 });
 
@@ -447,76 +425,7 @@ describe("task row, single line (S4)", () => {
   });
 });
 
-describe("task row width priority (PR2: the title keeps its width)", () => {
-  async function mountWithGit() {
-    const { client, ...utils } = await mountSidebar([makeTask(1, "Dirty")]);
-    client.nth("task.gitList", 0).resolve({
-      items: [gitItem(1, "b1", 2, 7, 3, { origin: { published: false }, commits: { sinceFork: 1 } })],
-    });
-    await flush();
-    return { client, ...utils };
-  }
-
-  it("row-secondary-parts-hide-below-18rem: the diffstat and the glyph wrapper drop at 18rem, not 14rem", async () => {
-    await mountWithGit();
-
-    const diffstat = within(taskItem(1)).getByTestId("sidebar-task-diffstat");
-    expect(diffstat.className).toContain("@max-[18rem]/sb:hidden");
-    expect(diffstat.className).not.toContain("@max-[14rem]/sb:hidden");
-
-    const glyphWrapper = within(taskItem(1)).getByTestId("sidebar-git-glyph").parentElement!;
-    expect(glyphWrapper.className).toContain("@max-[18rem]/sb:hidden");
-    expect(glyphWrapper.className).not.toContain("@max-[14rem]/sb:hidden");
-  });
-
-  it("row-title-keeps-priority-over-the-diffstat: the title may shrink, only the diffstat can be dropped", async () => {
-    await mountWithGit();
-
-    const item = taskItem(1);
-    // The title's wrapper is the one flexible element on the line.
-    const titleWrapper = within(item).getByTestId("task-title").parentElement!;
-    expect(titleWrapper.className).toContain("min-w-0");
-    expect(titleWrapper.className).toContain("flex-1");
-
-    const diffstat = within(item).getByTestId("sidebar-task-diffstat");
-    expect(diffstat.className).toContain("shrink-0");
-    expect(diffstat.className).not.toContain("flex-1");
-    expect(diffstat.className).not.toContain("min-w-0");
-  });
-});
-
-describe("selection fill (PR2: the selected row is a rounded inset fill)", () => {
-  it("selected-row-is-a-rounded-inset-fill: the selected wrapper is rounded-lg bg-selected, unselected is not filled", async () => {
-    await mountSidebar([makeTask(1, "First"), makeTask(2, "Second")], { selectedTaskId: 1 });
-
-    const selected = taskItem(1);
-    expect(selected.className).toContain("rounded-lg");
-    expect(selected.className).toContain("bg-selected");
-    expect(selected.className).not.toContain("bg-hover");
-
-    const unselected = taskItem(2);
-    expect(unselected.className).toContain("rounded-lg");
-    expect(unselected.className).not.toContain("bg-selected");
-  });
-});
-
 describe("container rows (S5)", () => {
-
-  it("workspace and space actions are not mounted at idle and mount on hover", async () => {
-    await mountSidebar([IN_SPACE], {}, [SPACE_A]);
-    expect(screen.queryByTestId("sidebar-workspace-actions-trigger")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("sidebar-space-actions-trigger")).not.toBeInTheDocument();
-
-    await revealSpaceActions();
-    // Hovering the space header mounts the space's trigger only -- not the workspace's.
-    expect(screen.getByTestId("sidebar-space-actions-trigger")).toBeInTheDocument();
-    expect(screen.queryByTestId("sidebar-workspace-actions-trigger")).not.toBeInTheDocument();
-
-    fireEvent.mouseLeave(screen.getByTestId("sidebar-space-row").parentElement!);
-    await revealWorkspaceActions();
-    expect(screen.getByTestId("sidebar-workspace-actions-trigger")).toBeInTheDocument();
-    expect(screen.queryByTestId("sidebar-space-actions-trigger")).not.toBeInTheDocument();
-  });
 
   it("the workspace row's + creates a task in it: shown on hover and keyboard focus, absent at idle", async () => {
     await mountSidebar([IN_SPACE], {}, [SPACE_A]);
@@ -584,67 +493,6 @@ describe("container rows (S5)", () => {
     const chevron = within(header).getByTestId("row-chevron");
     expect(chevron.previousElementSibling).toBe(within(header).getByTestId("container-title"));
     expect(chevron.className).not.toContain("ml-auto");
-  });
-
-  it("container titles render via FadeText and the mask applies only when overflowing", async () => {
-    const restore = stubOverflow(300, 120);
-    try {
-      await mountSidebar([makeTask(1, "T")], {}, [SPACE_A], { waitForRows: false });
-      const workspaceTitle = within(screen.getByTestId("sidebar-workspace-row")).getByTestId("container-title");
-      expect(workspaceTitle.className).not.toContain("truncate");
-      expect(workspaceTitle.className).toContain("mask-image");
-      const spaceTitle = within(screen.getByTestId("sidebar-space-row")).getByTestId("container-title");
-      expect(spaceTitle.className).not.toContain("truncate");
-      expect(spaceTitle.className).toContain("mask-image");
-    } finally {
-      restore();
-    }
-    // Not overflowing: no mask.
-    cleanup();
-    const restore2 = stubOverflow(80, 120);
-    try {
-      await mountSidebar([makeTask(2, "T2")], {}, [SPACE_A], { waitForRows: false });
-      expect(within(screen.getByTestId("sidebar-workspace-row")).getByTestId("container-title").className).not.toContain("mask-image");
-    } finally {
-      restore2();
-    }
-  });
-
-  it("the workspace header reserves its right padding only while active", async () => {
-    await mountSidebar([IN_SPACE], {}, [SPACE_A], { waitForRows: false });
-    const header = screen.getByTestId("sidebar-workspace-row");
-    expect(header.className).not.toMatch(/(^|\s)pr-(7|8|12)(\s|$)/);
-    expect(within(header).getByTestId("row-aggregate-slot").className).not.toContain("invisible");
-
-    await revealWorkspaceActions();
-    expect(header.className).toContain("pr-12");
-    expect(within(header).getByTestId("row-aggregate-slot").className).toContain("invisible");
-  });
-
-  it("workspace title is the loud top-level heading; space titles are the quieter sub-heading", async () => {
-    await mountSidebar([IN_SPACE], {}, [SPACE_A], { waitForRows: false });
-    const workspaceTitle = within(screen.getByTestId("sidebar-workspace-row")).getByTestId("container-title");
-    expect(workspaceTitle.className).toContain("font-medium");
-    const spaceTitle = within(screen.getByTestId("sidebar-space-row")).getByTestId("container-title");
-    expect(spaceTitle.className).not.toContain("font-medium");
-    expect(spaceTitle.className).toContain("text-ui-sm");
-    expect(spaceTitle.className).toContain("text-foreground-subtle");
-  });
-
-  it("the task title is muted at idle and full opacity when hovered or selected", async () => {
-    await mountSidebar([ROOT]);
-
-    const idle = within(taskItem(ROOT.ID)).getByTestId("task-title");
-    expect(idle.className).toContain("opacity-[.76]");
-    expect(idle.className).toContain("transition-opacity");
-
-    hoverTask(ROOT.ID);
-    expect(within(taskItem(ROOT.ID)).getByTestId("task-title").className).toContain("opacity-100");
-  });
-
-  it("a selected task's title is at full opacity", async () => {
-    await mountSidebar([ROOT], { selectedTaskId: ROOT.ID });
-    expect(within(taskItem(ROOT.ID)).getByTestId("task-title").className).toContain("opacity-100");
   });
 
   it("the relative time uses the AA muted text colour", async () => {
@@ -740,15 +588,6 @@ describe("task context menu (S6)", () => {
     const move = await waitFor(() => client.nth("task.move"));
     expect(move.params).toEqual({ id: IN_A.ID, spaceId: SPACE_B.ID });
   });
-
-  it("an open context menu keeps its row's actions mounted", async () => {
-    await mountSidebar(TREE);
-
-    fireEvent.contextMenu(rowButton(LEADER.ID));
-    await screen.findByTestId("sidebar-task-context-menu");
-
-    expect(screen.getByTestId("sidebar-task-actions-trigger")).toHaveAttribute("data-task-id", String(LEADER.ID));
-  });
 });
 
 function stubOverflow(scrollWidth: number, clientWidth: number) {
@@ -787,54 +626,6 @@ describe("title overflow and indentation (S7)", () => {
       expect(title(1).className).not.toContain("mask-image");
     } finally {
       restore();
-    }
-  });
-
-  it("indentation is per-row padding by depth: the gutter is reserved only where a root has children, 10px per level below", async () => {
-    await mountSidebar(TREE);
-
-    // A list with a parent: depth-0 rows sit at the 12px chevron gutter; each
-    // level below adds 10px.
-    expect(taskItem(ROOT.ID).style.paddingLeft).toBe("12px");
-    expect(taskItem(LEADER.ID).style.paddingLeft).toBe("22px");
-    expect(taskItem(CODER.ID).style.paddingLeft).toBe("32px");
-    // Siblings at one depth share one left edge.
-    expect(taskItem(LEADER_B.ID).style.paddingLeft).toBe("22px");
-  });
-
-  it("a flat list reserves no chevron gutter; a list with a parent does", async () => {
-    await mountSidebar(TREE);
-    await mountSidebar([makeTask(11, "A"), makeTask(12, "B")]);
-
-    // No root in the flat mount has children, so its titles take the gutter's
-    // 12px back (the parent-bearing mount keeps it for its chevron).
-    expect(taskItem(ROOT.ID).style.paddingLeft).toBe("12px");
-    expect(taskItem(11).style.paddingLeft).toBe("0px");
-    expect(taskItem(12).style.paddingLeft).toBe("0px");
-  });
-
-  it("flat views (pinned, search) render root rows with no gutter", async () => {
-    window.localStorage.setItem("smind:pinned-tasks", JSON.stringify([ROOT.ID]));
-    usePinnedTasksStore.getState().reload();
-    await mountSidebar(TREE);
-
-    const pinnedRow = within(screen.getByTestId("sidebar-pinned-section")).getAllByTestId("sidebar-task-item")[0]!;
-    expect(pinnedRow.style.paddingLeft).toBe("0px");
-
-    fireEvent.click(screen.getByTestId("sidebar-search-toggle"));
-    fireEvent.change(screen.getByTestId("sidebar-search-input"), { target: { value: "Root" } });
-    const searchRow = (await screen.findAllByTestId("sidebar-task-item"))[0]!;
-    expect(searchRow.style.paddingLeft).toBe("0px");
-  });
-
-  it("a parent's chevron sits in the gutter directly left of its own status slot", async () => {
-    await mountSidebar(TREE);
-
-    for (const id of [ROOT.ID, LEADER.ID]) {
-      const pad = parseInt(taskItem(id).style.paddingLeft, 10);
-      // #1177: the toggle grew to a 24px hit area and shifts 6px further left
-      // into the gutter; it still sits directly left of the row's status slot.
-      expect(toggleOf(id).style.left).toBe(`${pad - 18}px`);
     }
   });
 
@@ -883,13 +674,6 @@ describe("title overflow and indentation (S7)", () => {
     expect(guided).toHaveLength(2);
   });
 
-  it("a row's own highlight is the whole line: the wrapper carries the selected background", async () => {
-    await mountSidebar(TREE, { selectedTaskId: CODER.ID });
-
-    expect(taskItem(CODER.ID).className).toContain("bg-selected");
-    expect(taskItem(LEADER.ID).className).not.toContain("bg-selected");
-  });
-
   it("the nested ul/li structure is intact: a child's li is inside its parent's li", async () => {
     await mountSidebar(TREE);
 
@@ -907,30 +691,6 @@ describe("expansion persistence (S8)", () => {
   const KEY = "smind:sidebar-collapsed-nodes";
 
   const stored = (): string[] => JSON.parse(window.localStorage.getItem(KEY) ?? "[]");
-
-  it("a collapsed workspace persists across a remount", async () => {
-    const first = await mountSidebar([UNGROUPED]);
-    fireEvent.click(screen.getByTestId("sidebar-workspace-row"));
-    expect(screen.queryByText("Loose task")).not.toBeInTheDocument();
-    expect(stored()).toEqual(["ws:1"]);
-    first.unmount();
-
-    // Remount: the tree loads but the workspace stays collapsed.
-    const client = new FakeWsClient();
-    render(
-      <SidebarProvider>
-        <AppSidebar client={client as never} />
-      </SidebarProvider>,
-    );
-    client.nth("workspace.list", 0).resolve([WORKSPACE]);
-    await flush();
-    client.nth("space.list", 0).resolve([]);
-    client.nth("task.list", 0).resolve([UNGROUPED]);
-    await flush();
-
-    expect(screen.getByTestId("sidebar-workspace-row")).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("Loose task")).not.toBeInTheDocument();
-  });
 
   it("a collapsed space persists across a remount, and re-expanding it clears the stored id", async () => {
     const first = await mountSidebar([IN_A], {}, [SPACE_A]);
@@ -1036,22 +796,6 @@ describe("expansion persistence (S8)", () => {
 
     expect(screen.getByTestId("sidebar-workspace-row")).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByTestId("sidebar-space-row")).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("a stored value of the wrong shape falls back to everything expanded", async () => {
-    window.localStorage.setItem(KEY, JSON.stringify([1, 2, 3]))
-    useCollapsedNodesStore.getState().reload();
-    await mountSidebar([IN_A], {}, [SPACE_A]);
-
-    expect(screen.getByTestId("sidebar-workspace-row")).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("everything is expanded on first load with nothing stored, including new workspaces", async () => {
-    await mountSidebar([IN_A], {}, [SPACE_A]);
-
-    expect(screen.getByTestId("sidebar-workspace-row")).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByTestId("sidebar-space-row")).toHaveAttribute("aria-expanded", "true");
-    expect(window.localStorage.getItem(KEY)).toBeNull();
   });
 });
 

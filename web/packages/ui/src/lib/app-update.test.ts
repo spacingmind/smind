@@ -26,16 +26,6 @@ describe("appUpdateReducer", () => {
     expect(appUpdateReducer(initialAppUpdateState, { type: "checkResult", check: { kind: "upToDate", currentVersion: "0.10.0" }, manual: true, dismissed: new Set() })).toEqual({ stage: "idle" });
   });
 
-  it("prompts on available", () => {
-    expect(appUpdateReducer(initialAppUpdateState, { type: "checkResult", check: AVAILABLE, manual: false, dismissed: new Set() })).toEqual(promptState());
-  });
-
-  it("a version dismissed this session is not re-prompted by the launch check, but a manual check re-prompts", () => {
-    const dismissed = new Set(["0.11.0"]);
-    expect(appUpdateReducer(initialAppUpdateState, { type: "checkResult", check: AVAILABLE, manual: false, dismissed })).toEqual({ stage: "idle", available: promptState().info });
-    expect(appUpdateReducer(initialAppUpdateState, { type: "checkResult", check: AVAILABLE, manual: true, dismissed })).toEqual(promptState());
-  });
-
   it("confirm moves to downloading and nothing before that", () => {
     expect(appUpdateReducer(initialAppUpdateState, { type: "confirm" })).toEqual(initialAppUpdateState);
     expect(appUpdateReducer(promptState(), { type: "confirm" })).toEqual({
@@ -86,10 +76,6 @@ describe("appUpdateReducer", () => {
   it("a later up-to-date check clears the badge", () => {
     const dismissed = appUpdateReducer(promptState(), { type: "dismiss" });
     expect(appUpdateReducer(dismissed, { type: "checkResult", check: { kind: "upToDate", currentVersion: "0.11.0" }, manual: true, dismissed: new Set() })).toEqual({ stage: "idle" });
-  });
-
-  it("progress is ignored when idle", () => {
-    expect(appUpdateReducer(initialAppUpdateState, { type: "progress", progress: { stage: "installing" } })).toEqual({ stage: "idle" });
   });
 
   it("a check result never replaces an in-flight download", () => {

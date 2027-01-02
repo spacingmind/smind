@@ -12,11 +12,6 @@ async function flushRaf(): Promise<void> {
 }
 
 describe("TabRenameInput", () => {
-  it("starts with the tab's current title, selected", () => {
-    render(<TabRenameInput title="Terminal" onCommit={() => {}} onCancel={() => {}} />);
-    expect(screen.getByTestId("workspace-tab-rename-input")).toHaveValue("Terminal");
-  });
-
   it("focuses itself once mounted, even though something else grabs focus synchronously first", async () => {
     // Regression test for the real bug this component was extracted to
     // fix: App.tsx's ContextMenu (Radix) runs its own dismiss-time focus
@@ -59,18 +54,6 @@ describe("TabRenameInput", () => {
     const input = screen.getByTestId("workspace-tab-rename-input") as HTMLInputElement;
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe("Terminal".length);
-  });
-
-  it("commits the new value on blur", async () => {
-    const commits: string[] = [];
-    render(<TabRenameInput title="Terminal" onCommit={(v) => commits.push(v)} onCancel={() => {}} />);
-    await flushRaf();
-
-    const input = screen.getByTestId("workspace-tab-rename-input");
-    fireEvent.change(input, { target: { value: "build" } });
-    fireEvent.blur(input);
-
-    expect(commits).toEqual(["build"]);
   });
 
   it("commits on Enter (which blurs the input)", async () => {

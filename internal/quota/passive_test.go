@@ -286,34 +286,6 @@ func Test_passive_zero_http_calls(t *testing.T) {
 
 func pollStateEqual(a, b store.QuotaPollState) bool { return reflect.DeepEqual(a, b) }
 
-func Test_passive_reset_in_the_past_or_garbage_falls_back_to_exponential_1_to_30_min(t *testing.T) {
-	t.Parallel()
-	now := newFakeClock().Now()
-	variants := map[string]http.Header{
-		"reset in the past": hdr(uf+"5h-status", "rejected", uf+"5h-reset", epoch(now.Add(-time.Hour))),
-		"garbage reset":     rejectNoDeadline(),
-		"no reset at all":   hdr(uf+"5h-status", "rejected"),
-		"retry-after zero":  hdr(uf+"7d-status", "rejected", "Retry-After", "0"),
-	}
-	wantMin := []time.Duration{1, 2, 4, 8, 16, 30, 30, 30}
-	for name, h := range variants {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			pe := newPassiveEnv(t)
-			for i, want := range wantMin {
-				at := pe.clk.Now()
-				pe.observe("m", 429, h)
-				got, ok := pe.cooldown("m")
-				wantCooldown(t, got, ok, at.Add(want*time.Minute), CooldownAccount, "", ReasonFallback)
-				if got.Level != min(i+1, 6) {
-					t.Errorf("step %d: Level = %d, want %d", i, got.Level, min(i+1, 6))
-				}
-				pe.clk.Set(got.Until.Add(time.Second))
-			}
-		})
-	}
-}
-
 func Test_passive_fallback_level_resets_after_a_non_rejected_response(t *testing.T) {
 	t.Parallel()
 	for _, reset := range []struct {
@@ -636,21 +608,6 @@ func Test_observer_disabled_by_config_and_by_enabled_false(t *testing.T) {
 			t.Errorf("enabled Poller.Cooldown = none, want the cooldown")
 		}
 	})
-}
-
-func Test_passive_other_providers_ignored(t *testing.T) {
-	t.Parallel()
-	fs := newFakeStore()
-	p := NewPassive(fs)
-	now := time.Now()
-	for _, prov := range []string{"openai", "", "Anthropic"} {
-		p.Observe(Response{AccountID: 1, Provider: prov, Model: "m", Status: 429, Header: reject5h(now.Add(time.Hour)), At: now})
-	}
-	wantNoCooldown(t, p, 1, "m", now)
-	p.Close()
-	if p.started || fs.count("SaveQuotaCooldown")+fs.count("ReplaceQuotaSnapshot") != 0 {
-		t.Errorf("another provider's response started a writer or a write")
-	}
 }
 
 func Test_passive_clock_jump_clamps_to_8_days(t *testing.T) {

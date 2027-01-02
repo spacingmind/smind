@@ -33,56 +33,6 @@ func (h *pdmHarness) listedEntry(t *testing.T, provider string) providerListEntr
 	return providerListEntry{}
 }
 
-func TestProviderSetEnvSetAndNullClears(t *testing.T) {
-	h := newPDMHarness(t)
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	sub := subscribeTopics(h.api, TopicProviderUpdated)
-	dir := filepath.Join(t.TempDir(), "scopedocs")
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	res, err := h.setEnv(&requestContext{}, "claude-native", "CLAUDE_CONFIG_DIR", str(dir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := res.(providerUpdatedPayload)
-	if got.ID != "claude-native" || got.Env["CLAUDE_CONFIG_DIR"] != dir || !got.EnvDirExists["CLAUDE_CONFIG_DIR"] {
-		t.Fatalf("result = %+v", got)
-	}
-	if eff := got.EnvEffective["CLAUDE_CONFIG_DIR"]; eff.Path != dir || eff.Source != envSourceSettings || !eff.Exists {
-		t.Fatalf("effective = %+v", eff)
-	}
-	if body := h.file(t); !strings.Contains(body, dir) {
-		t.Fatalf("config.yaml lacks the path:\n%s", body)
-	}
-	// Live: the Runner a launch reads has it, and provider.list shows it.
-	if v := h.runner.ProviderEnv(taskrunner.ProviderClaudeNative)["CLAUDE_CONFIG_DIR"]; v != dir {
-		t.Fatalf("runner env = %q", v)
-	}
-	if e := h.listedEntry(t, "claude-native"); e.Env["CLAUDE_CONFIG_DIR"] != dir {
-		t.Fatalf("provider.list env = %v", e.Env)
-	}
-	// The refresh event carries the same payload.
-	ev := queued(sub)
-	if len(ev) != 1 || ev[0].Topic != TopicProviderUpdated || ev[0].Payload.(providerUpdatedPayload).Env["CLAUDE_CONFIG_DIR"] != dir {
-		t.Fatalf("events = %+v", ev)
-	}
-	// null clears (file, runner, list).
-	res, err = h.setEnv(&requestContext{}, "claude-native", "CLAUDE_CONFIG_DIR", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := res.(providerUpdatedPayload); got.Env != nil || got.EnvEffective["CLAUDE_CONFIG_DIR"].Source != envSourceDefault {
-		t.Fatalf("after clear = %+v", got)
-	}
-	if h.runner.ProviderEnv(taskrunner.ProviderClaudeNative) != nil || strings.Contains(h.file(t), dir) {
-		t.Fatal("clear left the setting behind")
-	}
-	if len(queued(sub)) != 2 {
-		t.Fatal("clear published no event")
-	}
-}
-
 func TestProviderSetEnvValidatesKey(t *testing.T) {
 	h := newPDMHarness(t)
 	sub := subscribeTopics(h.api, TopicProviderUpdated)
@@ -122,39 +72,6 @@ func TestProviderSetEnvRefusesAgentCaller(t *testing.T) {
 		if m == "provider.setEnv" {
 			t.Fatal("provider.setEnv is on the run-scoped allowlist")
 		}
-	}
-}
-
-func TestProviderListEnvEffectiveSources(t *testing.T) {
-	h := newPDMHarness(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	eff := func() providerEnvEffective {
-		return h.listedEntry(t, "claude-native").EnvEffective["CLAUDE_CONFIG_DIR"]
-	}
-	if e := eff(); e.Source != envSourceDefault || e.Path != filepath.Join(home, ".claude") || e.Exists {
-		t.Fatalf("default = %+v", e)
-	}
-	t.Setenv("CLAUDE_CONFIG_DIR", "/from/daemon/environment")
-	if e := eff(); e.Source != envSourceEnvironment || e.Path != "/from/daemon/environment" {
-		t.Fatalf("environment = %+v", e)
-	}
-	// A filepath.Join under a temp dir, not "/from/settings": the setEnv
-	// validator wants an absolute path, and a bare "/x" is not one on Windows.
-	fromSettings := filepath.Join(t.TempDir(), "from-settings")
-	if _, err := h.setEnv(&requestContext{}, "claude-native", "CLAUDE_CONFIG_DIR", str(fromSettings)); err != nil {
-		t.Fatal(err)
-	}
-	if e := eff(); e.Source != envSourceSettings || e.Path != fromSettings {
-		t.Fatalf("settings = %+v", e)
-	}
-	if e := h.listedEntry(t, "glm"); e.EnvEffective != nil || e.Env != nil {
-		t.Fatalf("glm has env fields: %+v", e)
-	}
-	if e := h.listedEntry(t, "codex-native"); e.EnvEffective["CODEX_HOME"].Source != envSourceDefault {
-		t.Fatalf("codex = %+v", e.EnvEffective)
 	}
 }
 

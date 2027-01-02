@@ -30,38 +30,6 @@ func newTestStoreAndManager(t *testing.T) (*store.Store, *workspace.Manager, str
 	return s, workspace.New(s), path
 }
 
-func TestChatSessionStore_GetSet_RoundTrips(t *testing.T) {
-	t.Parallel()
-	st, wm, _ := newTestStoreAndManager(t)
-	task := newTestTaskUnder(t, wm)
-	chat, err := wm.DefaultChat(task.ID)
-	if err != nil {
-		t.Fatalf("DefaultChat() error = %v", err)
-	}
-	// Bind the chat's provider first -- ChatSessionStore.Get only honors a
-	// handle whose Provider matches the chat's own bound provider column.
-	if _, err := wm.BindChatProvider(chat.ID, string(ProviderGLM)); err != nil {
-		t.Fatalf("BindChatProvider() error = %v", err)
-	}
-
-	s := NewChatSessionStore(st)
-
-	if _, ok := s.Get(chat.ID); ok {
-		t.Fatal("Get() before any Set() = ok, want no handle")
-	}
-
-	want := SessionHandle{Provider: ProviderGLM, SessionID: "sess-1"}
-	s.Set(chat.ID, want)
-
-	got, ok := s.Get(chat.ID)
-	if !ok {
-		t.Fatal("Get() after Set() = not ok, want the stored handle")
-	}
-	if got.Provider != want.Provider || got.SessionID != want.SessionID {
-		t.Fatalf("Get() = %+v, want %+v", got, want)
-	}
-}
-
 func TestChatSessionStore_TwoChatsOfOneTask_KeepSeparateHandles(t *testing.T) {
 	t.Parallel()
 	st, wm, _ := newTestStoreAndManager(t)
@@ -147,31 +115,6 @@ func TestChatSessionStore_MigratedDefaultChat_StartsWithNoHandle(t *testing.T) {
 	// default chats resume starting from their next run").
 	if _, ok := NewChatSessionStore(st).Get(chat.ID); ok {
 		t.Fatal("Get() on an unbound, session-less chat = ok, want no handle")
-	}
-}
-
-func TestChatSessionStore_Get_ProviderMismatchAgainstBoundChat_IsIgnored(t *testing.T) {
-	t.Parallel()
-	st, wm, _ := newTestStoreAndManager(t)
-	task := newTestTaskUnder(t, wm)
-	chat, err := wm.DefaultChat(task.ID)
-	if err != nil {
-		t.Fatalf("DefaultChat() error = %v", err)
-	}
-	if _, err := wm.BindChatProvider(chat.ID, string(ProviderGLM)); err != nil {
-		t.Fatalf("BindChatProvider() error = %v", err)
-	}
-
-	s := NewChatSessionStore(st)
-	// Write a handle for a provider that doesn't match the chat's bound
-	// provider column -- shouldn't happen in normal operation (Set is only
-	// ever called with the same provider RunPrompt was just driven with,
-	// which Registry.Start already validated against the bound provider),
-	// but Get must still never hand back a mismatched handle.
-	s.Set(chat.ID, SessionHandle{Provider: ProviderCodexNative, SessionID: "sess-wrong-provider"})
-
-	if _, ok := s.Get(chat.ID); ok {
-		t.Fatal("Get() with a handle whose Provider mismatches the bound chat = ok, want no handle")
 	}
 }
 

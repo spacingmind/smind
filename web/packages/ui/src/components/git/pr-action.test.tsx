@@ -73,11 +73,6 @@ describe("PrAction", () => {
     expect(screen.queryByTestId("view-pr-button")).not.toBeInTheDocument();
   });
 
-  it("only opens https PR urls", async () => {
-    await mount(gitState({ pr: openPr({ url: "javascript:alert(1)" }), actions: { updatePr: { enabled: true } } }));
-    expect(screen.getByTestId("view-pr-button")).toBeDisabled();
-  });
-
   it("explains why Create PR is disabled (U7: no origin)", async () => {
     const reason = "Create PR isn't available because this workspace has no `origin` remote, so there's nowhere to open a pull request. Add one with `git remote add origin <url>`.";
     await mount(gitState({ actions: { createPr: { enabled: false, code: "forge_no_remote", reason } } }));

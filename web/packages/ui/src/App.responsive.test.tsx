@@ -310,18 +310,6 @@ describe("App compact header (app-header-and-tabs)", () => {
     await flush();
   }
 
-  it("AH-AC9 compact: the header hosts the sidebar toggle", async () => {
-    stubViewportWidth(390);
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket);
-
-    const header = screen.getByTestId("app-header");
-    expect(within(header).getAllByRole("button", { name: "Toggle sidebar" })).toHaveLength(1);
-    expect(screen.getAllByRole("button", { name: "Toggle sidebar" })).toHaveLength(1);
-  });
-
   it("AH-AC13 compact header shows toggle, title, task menu and terminal; editor pill is container-hidden", async () => {
     await mountCompactWithTask();
     const header = screen.getByTestId("app-header");

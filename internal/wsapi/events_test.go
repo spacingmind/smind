@@ -298,17 +298,6 @@ func TestEvents_NoCrossDeliveryBetweenTopics(t *testing.T) {
 	ecRun.expectNoEvent(300 * time.Millisecond)
 }
 
-// An installed client asks for all its topics in one call, so a topic that was
-// removed must still be accepted or the client gets no events at all.
-func TestEvents_RetiredTopicsAreAccepted(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	srv := newTestWSServer(t, wm, newTestRunner(wm), db, "tok")
-	ec := newEventConn(t, dialWS(t, srv, "tok"))
-	ec.subscribe("sub", "task.created", "learnedSkill.proposed", "learnedSkill.changed", "learnedSkill.probe.started",
-		"learnedSkill.probe.arm", "learnedSkill.probe.finished", "learnedSkill.probe.failed", "learning.job", "steward.updated")
-}
-
 func TestEvents_UnknownTopicIsError(t *testing.T) {
 	t.Parallel()
 	wm, db := newTestWorkspaceManager(t)

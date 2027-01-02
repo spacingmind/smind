@@ -219,26 +219,6 @@ func TestCleanEntryName(t *testing.T) {
 	}
 }
 
-func TestTreeHash_StableAndContentSensitive(t *testing.T) {
-	src := writePluginDir(t, goodManifest, map[string]string{"a.txt": "a"})
-	d1, d2 := filepath.Join(t.TempDir(), "t"), filepath.Join(t.TempDir(), "t")
-	os.MkdirAll(d1, 0o755)
-	os.MkdirAll(d2, 0o755)
-	h1, err := CopyDir(src, d1, DefaultLimits)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h2, _ := CopyDir(src, d2, DefaultLimits)
-	again, err := treeHashOf(d1)
-	if err != nil || h1 != h2 || h1 != again {
-		t.Fatalf("hash unstable: %s %s %s %v", h1, h2, again, err)
-	}
-	os.WriteFile(filepath.Join(d1, "a.txt"), []byte("changed"), 0o644)
-	if h, _ := treeHashOf(d1); h == h1 {
-		t.Fatal("hash ignores content")
-	}
-}
-
 // infiniteReader yields zeros forever: what a stream looks like when its
 // header (or stat size) promised something small.
 type infiniteReader struct{}

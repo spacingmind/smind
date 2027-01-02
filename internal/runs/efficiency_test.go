@@ -300,50 +300,6 @@ func TestEfficiency_CacheMissAfterGap(t *testing.T) {
 	}
 }
 
-func TestEfficiency_UnknownWhenNoUsage(t *testing.T) {
-	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	finished := t0.Add(10 * time.Second)
-	run := store.Run{
-		ID:         "run-no-usage",
-		TaskID:     9,
-		Provider:   "acp-custom",
-		Status:     string(StatusDone),
-		StartedAt:  t0,
-		FinishedAt: &finished,
-	}
-	events := []store.RunEvent{
-		makeRawEvent(t, 1, t0.Add(1*time.Second), taskrunner.Event{
-			Type: taskrunner.EventTypeText, Text: "Hello",
-		}),
-		makeRawEvent(t, 2, t0.Add(2*time.Second), taskrunner.Event{
-			Type:  taskrunner.EventTypeUsage,
-			Usage: &taskrunner.Usage{Source: taskrunner.UsageSourceNotReported},
-		}),
-		makeRawEvent(t, 3, t0.Add(3*time.Second), taskrunner.Event{
-			Type: taskrunner.EventTypeDone, StopReason: "end_turn",
-		}),
-	}
-	notReported := &store.RunUsage{
-		RunID:    run.ID,
-		Provider: run.Provider,
-		Source:   string(taskrunner.UsageSourceNotReported),
-	}
-
-	eff := ComputeRunEfficiency(run, events, notReported, nil)
-	if eff.UsageReported {
-		t.Fatalf("usageReported = true, want false")
-	}
-	if eff.CacheHitRatio != nil {
-		t.Fatalf("cacheHitRatio = %v, want nil (unknown, never guessed)", *eff.CacheHitRatio)
-	}
-	if eff.GapCacheMisses != nil {
-		t.Fatalf("gapCacheMisses = %v, want nil (unknown)", *eff.GapCacheMisses)
-	}
-	if eff.Turns == nil || *eff.Turns != 1 {
-		t.Fatalf("turns = %v, want 1", eff.Turns)
-	}
-}
-
 func TestEfficiency_SkeletonReadBytesAndRouterTTFB(t *testing.T) {
 	t0 := time.Date(2026, 12, 10, 13, 0, 0, 0, time.UTC)
 	run := store.Run{

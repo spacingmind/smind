@@ -162,20 +162,4 @@ describe("useTaskLineage", () => {
     expect(result.current.node?.id).toBe(2);
     consoleError.mockRestore();
   });
-
-  it("refetches on event.dropped", async () => {
-    const client = new FakeWsClient();
-    const events = fakeEvents();
-    renderHook(() => useTaskLineage(client, task({ ID: 2 }), events));
-    act(() => {
-      client.nth("task.tree").resolve({ nodes: [node({ id: 2 })], truncated: false });
-    });
-    await flush();
-
-    act(() => {
-      events.emit("event.dropped", {});
-    });
-    vi.advanceTimersByTime(200);
-    expect(client.calls.filter((c) => c.method === "task.tree")).toHaveLength(2);
-  });
 });

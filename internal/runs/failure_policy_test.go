@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -351,48 +350,6 @@ func TestResumableKind_NewClasses(t *testing.T) {
 	}
 	if resumableKind("") || resumableKind("martian") {
 		t.Error("empty or unknown kind is resumable")
-	}
-}
-
-// statusRecorder is a Notifier that records the RunStatus of every NotifyRunStatus.
-type statusRecorder struct {
-	failoverRecorder
-	smu      sync.Mutex
-	statuses []RunStatus
-}
-
-func (n *statusRecorder) NotifyRunStatus(s RunStatus) {
-	n.smu.Lock()
-	n.statuses = append(n.statuses, s)
-	n.smu.Unlock()
-}
-
-func (n *statusRecorder) last(runID string) (RunStatus, bool) {
-	n.smu.Lock()
-	defer n.smu.Unlock()
-	for i := len(n.statuses) - 1; i >= 0; i-- {
-		if n.statuses[i].ID == runID {
-			return n.statuses[i], true
-		}
-	}
-	return RunStatus{}, false
-}
-
-// TestFinish_Transient429StatusEventCarriesRetryAction: the terminal run.status
-// a client sees last must already say "retrying automatically": the event is
-// republished once the retry is queued, so no client keeps a stale Retry button
-// or inbox item for a run the daemon is already retrying.
-func TestFinish_Transient429StatusEventCarriesRetryAction(t *testing.T) {
-	t.Parallel()
-	e := newQueuedTestEnv(t, "")
-	rec := &statusRecorder{}
-	e.reg.SetNotifier(rec)
-	pid := profileWith(t, e.st, "none")
-	r := e.failedRun(t, "evt", failedOpts{profileID: pid})
-	e.reg.finish(r, errors.New(transientErrText))
-	st, ok := rec.last("evt")
-	if !ok || st.Status != StatusError || st.FailureAction == nil || st.FailureAction.Kind != failure.ActionAutoRetry || st.FailureAction.Attempt != 1 {
-		t.Fatalf("last status event = %+v (seen %v), want error with an auto_retry action", st, ok)
 	}
 }
 

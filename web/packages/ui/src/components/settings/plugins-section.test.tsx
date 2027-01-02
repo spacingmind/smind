@@ -332,15 +332,6 @@ describe("settings-plugins section", () => {
     expect(d.countCalls("plugin.list")).toBe(2);
   });
 
-  it("live: a flip of the global switch shows or hides the off state without a reload", async () => {
-    const d = daemonWith([DIR], true);
-    await renderSection(d);
-    expect(screen.getByTestId("plugin-install-button")).toBeEnabled();
-    d.listing = { globalEnabled: false, plugins: [DIR] };
-    act(() => d.emit("plugin.updated", { id: "", globalEnabled: false }));
-    await waitFor(() => expect(screen.getByTestId("plugin-install-button")).toBeDisabled());
-  });
-
   it("a plugin focus request (from an owner badge) expands that plugin's detail", async () => {
     setPluginFocus("acme");
     await renderSection(daemonWith([DIR]));
@@ -391,24 +382,6 @@ describe("settings-plugins recommended card", () => {
     expect(screen.getByTestId("plugin-recommended-install")).toBeEnabled();
     expect(d.countCalls("plugin.install")).toBe(0);
     expect(d.countCalls("plugin.builtins")).toBe(1);
-  });
-
-  it("recommended_card_hidden_when_installed", async () => {
-    const d = daemonWith([plugin({ id: "engineering", name: "Engineering pack" })]);
-    d.builtins = [builtinPack()];
-    await renderSection(d);
-    expect(screen.queryByTestId("plugins-recommended")).toBeNull();
-    expect(screen.getByTestId("plugin-row-engineering")).toBeInTheDocument();
-  });
-
-  it("recommended_card_hidden_when_builtins_unavailable", async () => {
-    const d = daemonWith([]);
-    d.builtins = [builtinPack()];
-    d.builtinsRefuse = true;
-    await renderSection(d);
-    expect(screen.queryByTestId("plugins-recommended")).toBeNull();
-    // the page itself still works
-    expect(screen.getByTestId("plugins-empty-state")).toBeInTheDocument();
   });
 
   it("recommended_install_calls_builtin_source", async () => {

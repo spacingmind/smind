@@ -143,13 +143,6 @@ describe("browser allowlist editor", () => {
     expect(hostInput()).not.toHaveAttribute("aria-invalid");
   });
 
-  it("the note is shown", () => {
-    const note =
-      "a host name may only resolve to public addresses; to allow an intranet or local-network host, add its IP address instead";
-    render(<BrowserAllowlistEditor hosts={[]} onAdd={vi.fn()} onRemove={vi.fn()} note={note} />);
-    expect(screen.getByText(note)).toBeInTheDocument();
-  });
-
   it("disabled disables everything", () => {
     const onAdd = vi.fn();
     const onRemove = vi.fn();

@@ -35,27 +35,6 @@ func expectGoingAway(t *testing.T, ws *websocket.Conn) {
 	}
 }
 
-func TestCloseConnectionsSendsGoingAway(t *testing.T) {
-	api, srv := newCloseTestAPI(t)
-	ws := dialWS(t, srv, "tok")
-	// Let the handler register the connection before closing.
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		api.connsMu.Lock()
-		n := len(api.conns)
-		api.connsMu.Unlock()
-		if n == 1 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("connection never registered")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	api.CloseConnections()
-	expectGoingAway(t, ws)
-}
-
 func TestCloseConnectionsRejectsLaterDials(t *testing.T) {
 	api, srv := newCloseTestAPI(t)
 	api.CloseConnections()

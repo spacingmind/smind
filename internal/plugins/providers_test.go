@@ -240,32 +240,6 @@ func TestConfinedExecutable(t *testing.T) {
 	}
 }
 
-func TestProviderSpecs_ShapeFromManifest(t *testing.T) {
-	e := newEnv(t)
-	enableProviderPlugin(t, e, "demo", demoProviderEntry)
-	pp := e.m.ProviderSpecs()["demo"]
-	if pp.Err != nil || len(pp.Specs) != 1 {
-		t.Fatalf("%+v", pp)
-	}
-	s := pp.Specs[0]
-	if s.ID != "demo/agent" || s.Plugin != "demo" || s.Runner != providers.RunnerACP || s.Icon != "Bot" || s.DefaultMode != "ask" ||
-		!s.NoMCPServers || s.Env["DEMO_MODE"] != "acp" || s.SecretEnv["DEMO_API_KEY"] != "DEMO_API_KEY" ||
-		len(s.SecretSlots) != 1 || !s.SecretSlots[0].Required || len(s.Models) != 1 || len(s.Modes) != 2 || !s.Modes[1].AutoApproves {
-		t.Fatalf("spec = %+v", s)
-	}
-	if s.Command[0] != "bin/agent" || s.Command[1] != "--acp" {
-		t.Fatalf("command = %v", s.Command)
-	}
-	if !strings.HasSuffix(filepath.ToSlash(s.PluginRoot), "/plugins/demo") ||
-		!strings.HasSuffix(filepath.ToSlash(s.PluginData), "/plugins/demo/data") ||
-		s.CommandForm != "path" || !filepath.IsAbs(s.HealthCommand[0]) {
-		t.Fatalf("plugin fields = %q %q %q %v", s.PluginRoot, s.PluginData, s.CommandForm, s.HealthCommand)
-	}
-	if s.Health.Install != "npm i -g demo" {
-		t.Fatalf("health = %+v", s.Health)
-	}
-}
-
 func TestInactiveProviders_ListsDisabledAndSwitchOff(t *testing.T) {
 	e := newEnv(t)
 	in := mustInstall(t, e, providerPluginDir(t, "demo", "1.0.0", demoProviderEntry))

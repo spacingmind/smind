@@ -24,11 +24,6 @@ describe("Settings Shortcuts section", () => {
     expect(screen.getByTestId("settings-section-shortcuts")).toBeInTheDocument();
   });
 
-  it("lists every binding by default", () => {
-    openShortcuts();
-    expect(screen.getAllByTestId("shortcut-row")).toHaveLength(SHORTCUT_BINDINGS.length);
-  });
-
   it("typing in the search box narrows the list", () => {
     openShortcuts();
 

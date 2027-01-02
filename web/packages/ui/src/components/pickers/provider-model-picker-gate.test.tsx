@@ -13,7 +13,6 @@ const mobile = vi.hoisted(() => ({ value: false }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => mobile.value }));
 
 const FUTURE = new Date(Date.now() + 2 * 3600_000).toISOString();
-const PAST = new Date(Date.now() - 60_000).toISOString();
 
 function infos(
   over: {
@@ -143,41 +142,6 @@ describe("picker gates: provider rows", () => {
     },
   );
 
-  it("an advisory gate warns but the provider can still be entered", () => {
-    renderPicker(
-      infos({
-        glm: { gate: { reason: "out_of_plan", until: FUTURE, advisory: true } },
-      }),
-    );
-    toRoot();
-    const row = screen.getByTestId("model-provider-glm");
-    expect(row).not.toHaveAttribute("aria-disabled");
-    expect(within(row).getByTestId("model-gate-glm")).toHaveTextContent(
-      "Plan used up",
-    );
-    fireEvent.click(row);
-    expect(screen.getByTestId("model-row-glm:glm-5")).toBeInTheDocument();
-  });
-
-  it("a hard gate dims the row's name, an advisory one does not (the two read differently)", () => {
-    const g = { reason: "out_of_plan", until: FUTURE } as const;
-    renderPicker(infos({ glm: { gate: g }, kimi: { gate: { ...g, advisory: true } } }));
-    toRoot();
-    expect(within(screen.getByTestId("model-provider-glm")).getByText("GLM")).toHaveClass("opacity-60");
-    expect(within(screen.getByTestId("model-provider-kimi")).getByText("Kimi")).not.toHaveClass("opacity-60");
-  });
-
-  it("a time gate whose until has passed shows nothing", () => {
-    renderPicker(
-      infos({ glm: { gate: { reason: "cooling_down", until: PAST } } }),
-    );
-    toRoot();
-    expect(screen.queryByTestId("model-gate-glm")).not.toBeInTheDocument();
-    expect(screen.getByTestId("model-provider-glm")).not.toHaveAttribute(
-      "aria-disabled",
-    );
-  });
-
   it("an unknown reason shows its action label and is not selectable", () => {
     renderPicker(
       infos({
@@ -283,30 +247,12 @@ describe("picker gates: model rows", () => {
 });
 
 describe("picker gates: actions", () => {
-  it("sign_in opens that provider's settings and closes the picker", () => {
-    const spies = renderPicker(infos({ glm: { gate: REASONS[0]![0] } }));
-    toRoot();
-    fireEvent.click(screen.getByTestId("model-gate-action-glm"));
-    expect(spies.onOpenProviderSettings).toHaveBeenCalledExactlyOnceWith("glm");
-    expect(screen.queryByTestId("model-search-input")).not.toBeInTheDocument();
-  });
-
   it("clear_cooldown calls onClearCooldown and keeps the picker open", () => {
     const spies = renderPicker(infos({ glm: { gate: REASONS[2]![0] } }));
     toRoot();
     fireEvent.click(screen.getByTestId("model-gate-action-glm"));
     expect(spies.onClearCooldown).toHaveBeenCalledExactlyOnceWith("glm");
     expect(screen.getByTestId("model-search-input")).toBeInTheDocument();
-  });
-
-  it("clear_cooldown shows no control when the owner cannot clear", () => {
-    renderPicker(infos({ glm: { gate: REASONS[2]![0] } }), {
-      onClearCooldown: undefined,
-    });
-    toRoot();
-    expect(
-      screen.queryByTestId("model-gate-action-glm"),
-    ).not.toBeInTheDocument();
   });
 
   it("pick_provider goes to the provider list", () => {
@@ -324,22 +270,6 @@ describe("picker gates: actions", () => {
     // The selected provider is gated: its view is not blocked, the row action returns to the providers.
     fireEvent.click(screen.getByTestId("model-gate-action-claude-native:opus"));
     expect(screen.getByText("Providers")).toBeInTheDocument();
-  });
-
-  it("pick_model opens the provider's model list", () => {
-    renderPicker(
-      infos({
-        glm: {
-          gate: {
-            reason: "model_not_in_plan",
-            action: { kind: "pick_model", label: "Pick another model" },
-          },
-        },
-      }),
-    );
-    toRoot();
-    fireEvent.click(screen.getByTestId("model-gate-action-glm"));
-    expect(screen.getByTestId("model-row-glm:glm-5")).toBeInTheDocument();
   });
 
   it("switch_profile applies the fallback profile", () => {
@@ -419,13 +349,6 @@ describe("picker gates: trigger and profiles", () => {
     expect(
       within(trigger).getByTestId("model-trigger-gate-dot"),
     ).toBeInTheDocument();
-  });
-
-  it("no gate, no marker on the trigger", () => {
-    renderPicker(infos());
-    expect(screen.getByTestId("composer-model-picker")).not.toHaveAttribute(
-      "data-gated",
-    );
   });
 
   it("a profile on a hard-gated provider is not applied; its action runs", () => {

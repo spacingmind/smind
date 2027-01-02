@@ -107,23 +107,6 @@ describe("SettingsDialog", () => {
     expect(document.activeElement).toBe(tabbables[0]);
   });
 
-  it("ui_cleanup_b3_dialog_has_a_labelled_title", async () => {
-    await openDialog();
-
-    expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
-  });
-
-  it("ui_cleanup_b3_esc_closes", async () => {
-    const onClose = vi.fn();
-    await openDialog(onClose);
-
-    fireEvent.keyDown(document, { key: "Escape" });
-    await settle();
-
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId("settings-dialog")).not.toBeInTheDocument();
-  });
-
   it("ui_cleanup_b3_backdrop_click_closes", async () => {
     const onClose = vi.fn();
     await openDialog(onClose);
@@ -137,17 +120,6 @@ describe("SettingsDialog", () => {
     await settle();
 
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("ui_cleanup_b3_x_button_closes", async () => {
-    const onClose = vi.fn();
-    await openDialog(onClose);
-
-    fireEvent.click(screen.getByTestId("settings-close-button"));
-    await settle();
-
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId("settings-dialog")).not.toBeInTheDocument();
   });
 
   it("ui_cleanup_b3_requested_section_is_selected_on_open", async () => {

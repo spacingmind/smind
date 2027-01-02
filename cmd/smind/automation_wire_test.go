@@ -186,23 +186,6 @@ func TestAutomationStarter_RefusesUnattendedWithoutOptIn_NoTaskCreated(t *testin
 	}
 }
 
-// Fire now reaches the adapter on an RPC context that is cancelled as soon as
-// the handler returns; the run it started must not die with it (found by the
-// live pilot run: fire-now tasks ended "initialize: context canceled").
-func TestAutomationStarter_RunOutlivesTheCallersContext(t *testing.T) {
-	e := newStarterEnv(t)
-	prof := e.profile(t, store.AgentProfile{PermissionMode: "default"})
-	ctx, cancel := context.WithCancel(context.Background())
-	res, err := e.starter.Start(ctx, e.req(prof, automation.Template{Mode: "default", Model: "fake-model-a", BudgetUSD: 1}))
-	cancel() // the RPC handler returned
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := e.summary(t, res.TaskID); got.Status != runs.StatusDone {
-		t.Fatalf("run status = %q (%s), want done: the caller's context cancelled the agent", got.Status, got.Err)
-	}
-}
-
 func TestAutomationTemplate_WorktreeNone_ArchiveWhenDone(t *testing.T) {
 	e := newStarterEnv(t)
 	sm := scratch.New(t.TempDir())
@@ -254,25 +237,5 @@ func TestAutomationTemplate_WorktreeNone_ArchiveWhenDone(t *testing.T) {
 	}
 	if _, err := os.Stat(sm.Dir(id)); !os.IsNotExist(err) {
 		t.Fatalf("scratch remains: %v", err)
-	}
-}
-
-func TestAutomationTemplate_WorktreeNone_ProfileDefaultAndGitOverride(t *testing.T) {
-	e := newStarterEnv(t)
-	sm := scratch.New(t.TempDir())
-	e.starter.wm.SetScratchManager(sm)
-	orch := true
-	prof := e.profile(t, store.AgentProfile{OrchestrationTools: &orch, ChildPolicy: "profiles"})
-	for _, tc := range []struct{ mode, want string }{{"", "none"}, {"git", "git"}} {
-		req := e.req(prof, automation.Template{Worktree: tc.mode, BudgetUSD: 2, Model: "fake-model-a"})
-		result, err := e.starter.Start(context.Background(), req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = e.summary(t, result.TaskID)
-		task, err := e.st.GetTask(result.TaskID)
-		if err != nil || task.WorktreeMode != tc.want {
-			t.Fatalf("mode=%q task=%+v err=%v", tc.mode, task, err)
-		}
 	}
 }

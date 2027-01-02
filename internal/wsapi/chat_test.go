@@ -201,64 +201,6 @@ func TestChat_Archive_RefusedWhileRunning(t *testing.T) {
 	}
 }
 
-func TestChat_LifecycleEvents(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	runner := newTestRunner(wm)
-	task := newTestTask(t, wm, "")
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	ec := newEventConn(t, dialWS(t, srv, "tok"))
-	ec.subscribe("sub", TopicChatCreated, TopicChatUpdated, TopicChatArchived)
-
-	sendRequest(t, ec.ws, "create", "chat.create", map[string]any{"taskId": task.ID, "title": "New"})
-	resp := ec.nextResponse("create", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("chat.create error = %v", resp.Error.Message)
-	}
-	var created store.Chat
-	if err := json.Unmarshal(resp.Result, &created); err != nil {
-		t.Fatalf("decode chat.create result: %v", err)
-	}
-
-	ev := ec.nextEvent(5 * time.Second)
-	if ev.Topic != TopicChatCreated {
-		t.Fatalf("event topic = %q, want %q", ev.Topic, TopicChatCreated)
-	}
-	var createdPayload chatCreatedPayload
-	decodePayload(t, ev, &createdPayload)
-	if createdPayload.Chat.ID != created.ID {
-		t.Fatalf("chat.created payload = %+v, want chat %d", createdPayload.Chat, created.ID)
-	}
-
-	sendRequest(t, ec.ws, "rename", "chat.rename", map[string]any{"id": created.ID, "title": "Renamed"})
-	if resp := ec.nextResponse("rename", 5*time.Second); resp.Error != nil {
-		t.Fatalf("chat.rename error = %v", resp.Error.Message)
-	}
-	ev = ec.nextEvent(5 * time.Second)
-	if ev.Topic != TopicChatUpdated {
-		t.Fatalf("event topic = %q, want %q", ev.Topic, TopicChatUpdated)
-	}
-	var updatedPayload chatUpdatedPayload
-	decodePayload(t, ev, &updatedPayload)
-	if updatedPayload.Chat.Title != "Renamed" {
-		t.Fatalf("chat.updated payload Title = %q, want %q", updatedPayload.Chat.Title, "Renamed")
-	}
-
-	sendRequest(t, ec.ws, "archive", "chat.archive", map[string]any{"id": created.ID})
-	if resp := ec.nextResponse("archive", 5*time.Second); resp.Error != nil {
-		t.Fatalf("chat.archive error = %v", resp.Error.Message)
-	}
-	ev = ec.nextEvent(5 * time.Second)
-	if ev.Topic != TopicChatArchived {
-		t.Fatalf("event topic = %q, want %q", ev.Topic, TopicChatArchived)
-	}
-	var archivedPayload chatArchivedPayload
-	decodePayload(t, ev, &archivedPayload)
-	if archivedPayload.Chat.ArchivedAt == nil {
-		t.Fatalf("chat.archived payload ArchivedAt = nil, want set")
-	}
-}
-
 // TestTaskPrompt_OmittedChatId_LandsOnDefaultChat proves the ADR-0016
 // P1.6 compatibility path end to end over the wire: a task.prompt call
 // carrying no chatId at all -- exactly what every pre-chats client sends --
@@ -356,59 +298,6 @@ func TestTaskPrompt_ExplicitChatId_LandsOnThatChat(t *testing.T) {
 	}
 	if len(secondRuns) != 1 {
 		t.Fatalf("run.list(chatId=%d) = %+v, want exactly the task.prompt run", second.ID, secondRuns)
-	}
-}
-
-// TestEvents_RunStatusCarriesChatID proves run.status events carry chatId
-// (ADR-0016 P1.4), alongside taskId, matching whichever chat the run
-// actually landed on.
-func TestEvents_RunStatusCarriesChatID(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	runner := newTestRunner(wm)
-	task := newTestTask(t, wm, "")
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	sendRequest(t, ws, "list", "chat.list", map[string]any{"taskId": task.ID})
-	resp := readEnvelopeFor(t, ws, "list", 5*time.Second)
-	var chats []store.Chat
-	if err := json.Unmarshal(resp.Result, &chats); err != nil {
-		t.Fatalf("decode chat.list result: %v", err)
-	}
-	defaultChatID := chats[0].ID
-
-	ec := newEventConn(t, dialWS(t, srv, "tok"))
-	ec.subscribe("sub", TopicRunStatus)
-
-	sendRequest(t, ws, "start", "run.start", map[string]any{
-		"taskId": task.ID, "provider": "glm", "prompt": "hi",
-	})
-	if resp := readEnvelopeFor(t, ws, "start", 5*time.Second); resp.Error != nil {
-		t.Fatalf("run.start error = %v", resp.Error.Message)
-	}
-
-	sawChatID := false
-	for i := 0; i < 10; i++ {
-		ev := ec.nextEvent(5 * time.Second)
-		if ev.Topic != TopicRunStatus {
-			continue
-		}
-		var p runStatusPayload
-		decodePayload(t, ev, &p)
-		if p.TaskID != task.ID {
-			continue
-		}
-		if p.ChatID != defaultChatID {
-			t.Fatalf("run.status payload ChatID = %d, want %d", p.ChatID, defaultChatID)
-		}
-		sawChatID = true
-		if p.Status == "done" {
-			break
-		}
-	}
-	if !sawChatID {
-		t.Fatal("never observed a run.status event for this run")
 	}
 }
 

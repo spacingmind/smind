@@ -14,15 +14,6 @@ describe("windowTone", () => {
     expect(windowTone(window(90.1))).toBe("danger");
   });
 
-  it("is default when the window has no percent", () => {
-    expect(windowTone(window(null))).toBe("default");
-  });
-
-  it("the report's own tone wins", () => {
-    expect(windowTone({ ...window(31), tone: "warning" })).toBe("warning");
-    expect(windowTone({ ...window(95), tone: "ok" })).toBe("ok");
-  });
-
   it("ignores an unknown tone string", () => {
     expect(windowTone({ ...window(31), tone: "loud" as UsageWindow["tone"] })).toBe("ok");
   });

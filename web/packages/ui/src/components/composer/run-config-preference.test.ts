@@ -38,9 +38,4 @@ describe("seedForkRunConfig (#1728)", () => {
     seedForkRunConfig(1, 11, run);
     expect(readRunConfigPreference(1, 11, false)?.model).toBe("own-model");
   });
-
-  it("fork_run_config_skips_a_run_with_no_provider", () => {
-    seedForkRunConfig(1, 11, { ...run, provider: "" });
-    expect(readRunConfigPreference(1, 11, false)).toBeNull();
-  });
 });

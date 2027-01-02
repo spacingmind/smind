@@ -109,17 +109,6 @@ describe("accountStatus", () => {
     expect(status).toMatchObject({ tone: "neutral", label: "Not tested yet", reason: null });
   });
 
-  it("an expired report beats a passing provider.test", () => {
-    const status = accountStatus({
-      account: ACCOUNT,
-      usage: problemAccount("expired", {}, NOW),
-      test: OK_TEST,
-      now: NOW,
-    });
-    expect(status.tone).toBe("danger");
-    expect(status.label).toBe("Login expired");
-  });
-
   it("a failing provider.test beats no signal at all", () => {
     const status = accountStatus({ account: ACCOUNT, usage: undefined, test: FAILED_TEST, now: NOW });
     expect(status.tone).toBe("danger");

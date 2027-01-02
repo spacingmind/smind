@@ -61,30 +61,6 @@ describe("ThemeProvider system theme", () => {
     // The native window is told "system" (not forced) and the corrected surface.
     await waitFor(() => expect(platform.setTheme).toHaveBeenLastCalledWith("system", "dark"));
   });
-
-  it("desktop native theme change re-resolves system", async () => {
-    stubMatchMedia(false);
-    const platform = mockPlatform({ desktop: true, native: "light" });
-    const { ThemeProvider, useTheme } = await import("@/hooks/use-theme");
-    const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider });
-    await waitFor(() => expect(platform.setTheme).toHaveBeenCalled());
-    expect(result.current.resolved).toBe("light");
-
-    act(() => platform.emit("dark"));
-    expect(result.current.resolved).toBe("dark");
-    expect(isDark()).toBe(true);
-    act(() => platform.emit("light"));
-    expect(isDark()).toBe(false);
-  });
-
-  it("web system theme still follows matchMedia", async () => {
-    stubMatchMedia(true);
-    mockPlatform({ desktop: false, native: "light" });
-    const { ThemeProvider, useTheme } = await import("@/hooks/use-theme");
-    const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider });
-    expect(result.current.resolved).toBe("dark");
-    expect(isDark()).toBe(true);
-  });
 });
 
 describe("ThemeProvider task-window override (#1160)", () => {

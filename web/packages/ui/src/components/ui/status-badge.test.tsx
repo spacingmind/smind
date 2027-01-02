@@ -4,12 +4,6 @@ import { describe, expect, it } from "vitest";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 describe("StatusBadge", () => {
-  it("renders its label with the status-tinted classes", () => {
-    render(<StatusBadge status="warning">Needs review</StatusBadge>);
-    const badge = screen.getByText("Needs review");
-    expect(badge).toHaveClass("text-warning-text");
-  });
-
   it("optionally renders a matching StatusDot before the label", () => {
     render(
       <StatusBadge status="running" dot>

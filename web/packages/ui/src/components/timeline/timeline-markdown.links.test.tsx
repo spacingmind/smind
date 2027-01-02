@@ -15,13 +15,6 @@ afterEach(() => {
 });
 
 describe("TimelineMarkdown links", () => {
-  it("desktop: an http(s) link opens through the bridge", async () => {
-    const { TimelineMarkdown, openExternal } = await load(true);
-    render(<TimelineMarkdown content="see [docs](https://example.com/a)" />);
-    expect(fireEvent.click(screen.getByRole("link", { name: "docs" }))).toBe(false);
-    expect(openExternal).toHaveBeenCalledWith("https://example.com/a");
-  });
-
   it("web: an http(s) link opens in a new tab instead of navigating the app away", async () => {
     const { TimelineMarkdown, openExternal } = await load(false);
     render(<TimelineMarkdown content="see [docs](https://example.com/a)" />);

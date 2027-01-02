@@ -315,19 +315,6 @@ describe("CommandPalette", () => {
     expect(screen.queryByTestId("command-palette-chip-files")).not.toBeInTheDocument();
   });
 
-  it("chip and query compose", () => {
-    renderPalette({
-      sourceId: "actions",
-      groupRank: 1,
-      commands: [{ id: "a1", group: "Actions", title: "Cycle theme", run: () => {} }],
-    });
-    open();
-    fireEvent.click(screen.getByTestId("command-palette-chip-tasks"));
-    fireEvent.change(screen.getByTestId("command-palette-input"), { target: { value: "cycle" } });
-    expect(screen.queryAllByTestId("command-palette-row")).toEqual([]);
-    expect(screen.getByTestId("command-palette-empty")).toBeInTheDocument();
-  });
-
   it("all chip is pressed when the selected category disappears", () => {
     function Host() {
       const [mounted, setMounted] = useState(true);

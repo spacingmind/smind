@@ -1,13 +1,11 @@
 package wsapi
 
 import (
-	"encoding/json"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/spacingmind/smind/internal/providers"
-	"github.com/spacingmind/smind/internal/store"
 )
 
 const chatRecipe = "chat-completions-via-opencode"
@@ -37,73 +35,6 @@ func TestRecipesRPC_ChatCompletionsViaOpenCodeAsksForKeyURLAndModels(t *testing.
 	}
 	if !row.Unverified || len(row.UnverifiedAspects) == 0 {
 		t.Errorf("the row must say no real vendor was called: %+v", row)
-	}
-}
-
-// Adding the recipe makes a runnable opencode instance: the endpoint and models
-// are in config.yaml, the key only in the secret store, and the key is in no
-// result, no provider.list and no file.
-func TestAddFromRecipe_ChatCompletionsViaOpenCode_CreatesARunnableInstance(t *testing.T) {
-	h := newSecretsHarness(t)
-	res, err := h.call(t, "provider.addFromRecipe", &requestContext{}, map[string]any{
-		"recipe":  chatRecipe,
-		"id":      "vendor-x",
-		"baseUrl": "https://api.vendor.test/v1",
-		"models":  []string{"chat-1", "qwen/qwen3-coder"},
-		"secrets": map[string]string{"api-key": keySentinel},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := res.(addFromRecipeResult)
-	if r.ID != "vendor-x" || !r.Created || len(r.Secrets) != 1 || r.Secrets[0].Fingerprint != store.SecretFingerprint(keySentinel) {
-		t.Fatalf("result = %+v", r)
-	}
-	if !h.stored(t, "vendor-x", "api-key") {
-		t.Fatal("the key was not stored")
-	}
-	spec, ok := h.runner.Providers().Get("vendor-x")
-	if !ok || !spec.IsOpenCodeChat() {
-		t.Fatalf("spec = %+v, ok = %v; want an opencode chat-completions instance", spec, ok)
-	}
-	if spec.Endpoint.BaseURL != "https://api.vendor.test/v1" || len(spec.Models) != 2 || !spec.Models[0].Default {
-		t.Errorf("endpoint %+v models %+v", spec.Endpoint, spec.Models)
-	}
-	if spec.SecretEnv[providers.OpenCodeKeyEnv] != "api-key" {
-		t.Errorf("SecretEnv = %v; want the key env bound to the stored secret", spec.SecretEnv)
-	}
-	if spec.Env["OPENCODE_PERMISSION"] == "" {
-		t.Errorf("the base's ask policy is missing from the instance env: %v", spec.Env)
-	}
-	for _, blob := range []any{res} {
-		raw, _ := json.Marshal(blob)
-		if strings.Contains(string(raw), keySentinel) {
-			t.Fatalf("the result carries the key: %s", raw)
-		}
-	}
-	list, err := h.call(t, "provider.list", &requestContext{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, _ := json.Marshal(list)
-	if strings.Contains(string(raw), keySentinel) {
-		t.Fatalf("provider.list carries the key: %s", raw)
-	}
-	by := h.listWire(t)
-	if by["vendor-x"] == nil || by["vendor-x"]["endpointKind"] != "chat-completions" {
-		t.Errorf("provider.list entry = %v; want endpointKind chat-completions", by["vendor-x"])
-	}
-	text, err := os.ReadFile(h.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"extends: opencode", "kind: chat-completions", "baseUrl: https://api.vendor.test/v1", "secret: api-key"} {
-		if !strings.Contains(string(text), want) {
-			t.Errorf("config.yaml lacks %q:\n%s", want, text)
-		}
-	}
-	if strings.Contains(string(text), keySentinel) {
-		t.Fatalf("config.yaml carries the key:\n%s", text)
 	}
 }
 

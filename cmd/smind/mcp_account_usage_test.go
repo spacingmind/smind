@@ -186,33 +186,6 @@ func TestAccountUsageTool_AccountIdsForwarded(t *testing.T) {
 	}
 }
 
-// TestAccountUsageTool_InCatalogAndInstructions pins the catalog and
-// instructions coverage: the tool is listed with its read-only annotation,
-// and the orchestration guide names it (the instructions diff test also
-// enforces this, but the plan calls it out per tool).
-func TestAccountUsageTool_InCatalogAndInstructions(t *testing.T) {
-	cs, _ := newAccountUsageSession(t)
-
-	res, err := cs.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatalf("ListTools() error = %v", err)
-	}
-	for _, tool := range res.Tools {
-		if tool.Name != "account_usage" {
-			continue
-		}
-		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
-			t.Fatalf("account_usage annotations = %+v, want ReadOnlyHint true", tool.Annotations)
-		}
-		init := cs.InitializeResult()
-		if init == nil || init.Instructions == "" || !strings.Contains(init.Instructions, "account_usage") {
-			t.Fatal("instructions do not name account_usage")
-		}
-		return
-	}
-	t.Fatal("tools/list does not contain account_usage")
-}
-
 // TestAccountUsageTool_ReadOnly pins the read-only shape from both sides:
 // the tool annotation (above) and the input schema -- accountIds is its
 // only property, with nothing write-ish (no mode, no refresh, no force).

@@ -14,58 +14,6 @@ import (
 	"github.com/spacingmind/smind/internal/taskrunner/fakeclaude"
 )
 
-func initFrame(field string) json.RawMessage {
-	return json.RawMessage(`{"type":"system","subtype":"init","session_id":"s"` + field + `}`)
-}
-
-func TestClaudeModeMismatchNote(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name      string
-		requested string
-		raw       json.RawMessage
-		want      []string // substrings; nil = no note
-		notWant   []string
-	}{
-		{"auto honoured is silent", "auto", initFrame(`,"permissionMode":"auto"`), nil, nil},
-		{"missing field (older CLI) is silent", "auto", initFrame(``), nil, nil},
-		{"number is silent", "auto", initFrame(`,"permissionMode":7`), nil, nil},
-		{"null is silent", "auto", initFrame(`,"permissionMode":null`), nil, nil},
-		{"empty string is silent", "auto", initFrame(`,"permissionMode":""`), nil, nil},
-		{"not JSON is silent", "auto", json.RawMessage(`not json`), nil, nil},
-		{"empty request is silent", "", initFrame(`,"permissionMode":"default"`), nil, nil},
-		{"auto downgraded to default", "auto", initFrame(`,"permissionMode":"default"`), []string{"Manual", "Auto mode", "permissions.disableAutoMode", "The mode shown for this run is the one requested"}, nil},
-		{"bypass downgraded to default", "bypassPermissions", initFrame(`,"permissionMode":"default"`), []string{"permissions.disableBypassPermissionsMode"}, nil},
-		{"acceptEdits downgraded to default", "acceptEdits", initFrame(`,"permissionMode":"default"`), []string{"Manual", "Accept file edits"}, nil},
-		{"more permissive than requested warns", "default", initFrame(`,"permissionMode":"bypassPermissions"`), []string{"Warning:", "Bypass", "smind did not change the mode"}, nil},
-		{"unknown mode is reported, never echoed, never as more permissive", "auto", initFrame(`,"permissionMode":"futureMode"`), []string{"does not know"}, []string{"futureMode", "Warning:"}},
-		{"a hostile mode string is not echoed", "auto", initFrame(`,"permissionMode":"\u001b[31mEVIL\n` + strings.Repeat("x", 5000) + `"`), []string{"does not know"}, []string{"EVIL", "\u001b", "xxxxxxxx"}},
-	}
-	for _, c := range cases {
-		c := c
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			got := claudeModeMismatchNote(c.requested, c.raw)
-			if c.want == nil {
-				if got != "" {
-					t.Fatalf("note = %q, want none", got)
-				}
-				return
-			}
-			for _, w := range c.want {
-				if !strings.Contains(got, w) {
-					t.Fatalf("note %q lacks %q", got, w)
-				}
-			}
-			for _, w := range c.notWant {
-				if strings.Contains(got, w) {
-					t.Fatalf("note %q must not contain %q", got, w)
-				}
-			}
-		})
-	}
-}
-
 func TestClaudeModeNoteNamesNoPathOrContent(t *testing.T) {
 	t.Parallel()
 	raw := json.RawMessage(`{"type":"system","subtype":"init","permissionMode":"default","cwd":"/home/secret/project","settings":"SUPERSECRET"}`)

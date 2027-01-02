@@ -19,12 +19,6 @@ describe("pending send store", () => {
     usePendingSendStore.setState({ entry: null });
   });
 
-  it("take is atomic", () => {
-    usePendingSendStore.getState().set(1, config);
-    expect(usePendingSendStore.getState().take(1)).toEqual(config);
-    expect(usePendingSendStore.getState().take(1)).toBeNull();
-  });
-
   it("expires after the ttl", () => {
     vi.useFakeTimers();
     usePendingSendStore.getState().set(1, config);

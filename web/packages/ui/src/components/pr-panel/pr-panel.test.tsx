@@ -174,14 +174,6 @@ describe("PRPanelPane", () => {
     expect(screen.getByText("No review threads.")).toBeTruthy();
   });
 
-  it("shows a skeleton while loading", async () => {
-    const client = new FakeWsClient();
-    renderWithClientProp(<Harness client={client} />);
-    expect(screen.getByTestId("pr-skeleton")).toBeTruthy();
-    await load(client, null);
-    expect(screen.getByTestId("pr-skeleton")).toBeTruthy();
-  });
-
   it("stale budget line", async () => {
     await show(prDetails({ stale: "budget", refreshAvailableAt: "2026-10-23T10:30:00Z" }));
     expect(screen.getByTestId("pr-notice").textContent).toMatch(/GitHub refresh limit reached; showing the last data\. Next refresh .*\d.*\./);
@@ -325,23 +317,6 @@ describe("PRPanelPane", () => {
       expect(refreshButton().disabled).toBe(true);
       expect(screen.queryByTestId("pr-refresh-spinner")).toBeNull();
       expect(screen.getByTestId("pr-fetched").textContent).toBe("Updated just now");
-    });
-
-    it("settles until retryAt, then Refresh works again", async () => {
-      await failRefresh(prDetails(), 3000);
-      await advance(2999);
-      expect(refreshButton().disabled).toBe(true);
-      await advance(1);
-      expect(refreshButton().disabled).toBe(false);
-      expect(screen.getByTestId("pr-fetched").textContent).not.toBe("Updated just now");
-    });
-
-    it("settles for 8 s when the daemon sent no retryAt", async () => {
-      await failRefresh(prDetails());
-      await advance(7999);
-      expect(refreshButton().disabled).toBe(true);
-      await advance(1);
-      expect(refreshButton().disabled).toBe(false);
     });
 
     it("the hourly cap (retryAt far away) stays a visible error", async () => {

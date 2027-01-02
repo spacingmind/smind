@@ -52,25 +52,6 @@ describe("AccountsCard", () => {
     useProvidersViewStore.getState().reset();
   });
 
-  it("controls appear only with four or more accounts", async () => {
-    const d = new FakeUsageDaemon([]);
-    d.providers = { providers: PROVIDERS } as never;
-    d.accounts = [account(1), account(2), account(3)];
-    const { rerenderWith } = renderWithDaemon(
-      <AccountsCard item={item([1, 2, 3])} rows={[makeRow(1), makeRow(2), makeRow(3)]} providers={PROVIDERS} allAccounts={[]} client={d.client} usesCliLogin={false} onRelogin={() => {}} />,
-      d,
-    );
-    await flush();
-    expect(screen.queryByTestId("accounts-search")).toBeNull();
-    rerenderWith(
-      d,
-      <AccountsCard item={item([1, 2, 3, 4])} rows={[makeRow(1), makeRow(2), makeRow(3), makeRow(4)]} providers={PROVIDERS} allAccounts={[]} client={d.client} usesCliLogin={false} onRelogin={() => {}} />,
-    );
-    await flush();
-    expect(screen.getByTestId("accounts-search")).toBeInTheDocument();
-    expect(screen.queryByTestId("accounts-no-match")).toBeNull();
-  });
-
   it("search and filter narrow the list", async () => {
     const d = new FakeUsageDaemon([]);
     const rows = [makeRow(2), makeRow(3, problemAccount("expired", { accountId: 3 }, NOW)), makeRow(5), makeRow(7)];

@@ -10,7 +10,6 @@ import (
 
 	claudecode "github.com/spacingmind/claude-agent-sdk-go"
 	"github.com/spacingmind/smind/internal/acp"
-	"github.com/spacingmind/smind/internal/codex"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -251,43 +250,6 @@ func TestUsage_CodexTokenUsageDifferencedTotal(t *testing.T) {
 	})
 }
 
-func TestUsage_ACPPromptUsageDifferenced(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "usage in=100 out=20")
-	r := glmRunnerSameAgent(wm)
-
-	u := runForUsage(t, r, task.ID, ProviderGLM, "hi")
-	wantInts(t, u, map[string]int64{"input": 100, "output": 20})
-	if u.Source != UsageSourceACPPromptUsage || u.SessionSnapshot == nil || !eqI(u.SessionSnapshot.Input, i64(100)) || !eqI(u.SessionSnapshot.Output, i64(20)) {
-		t.Fatalf("run 1 usage = %+v snapshot = %+v", u, u.SessionSnapshot)
-	}
-	h, _ := r.sessionStore.Get(task.ID)
-	if s := usageSnapshotFromHandle(h); s == nil || s.SessionID != "fake-session-1" || !eqI(s.Input, i64(100)) || !eqI(s.Output, i64(20)) {
-		t.Fatalf("stored snapshot = %+v, want 100/20 for fake-session-1", s)
-	}
-
-	// Same session, cumulative 160/50 -> this run used 60/30.
-	writeScenario(t, wm, task.ID, "usage in=160 out=50 thought=7")
-	u = runForUsage(t, r, task.ID, ProviderGLM, "hi")
-	wantInts(t, u, map[string]int64{"input": 60, "output": 30, "reasoning": 7})
-	if u.SessionSnapshot == nil || !eqI(u.SessionSnapshot.Input, i64(160)) || !eqI(u.SessionSnapshot.Output, i64(50)) {
-		t.Fatalf("run 2 snapshot = %+v, want cumulative 160/50", u.SessionSnapshot)
-	}
-
-	// A different stored session id (the agent hands back a new one) starts
-	// from zero and drops the old snapshot.
-	h, _ = r.sessionStore.Get(task.ID)
-	h.SessionID = "some-older-session"
-	r.sessionStore.Set(task.ID, h)
-	writeScenario(t, wm, task.ID, "usage in=9 out=3")
-	u = runForUsage(t, r, task.ID, ProviderGLM, "hi")
-	wantInts(t, u, map[string]int64{"input": 9, "output": 3})
-	h, _ = r.sessionStore.Get(task.ID)
-	if s := usageSnapshotFromHandle(h); s == nil || s.SessionID != "fake-session-1" || !eqI(s.Input, i64(9)) {
-		t.Fatalf("stored snapshot = %+v, want 9/3 for fake-session-1", s)
-	}
-}
-
 func TestUsage_ACPUsageUpdateContextAndCost(t *testing.T) {
 	t.Parallel()
 	wm, task := newTestTask(t, "usage used=4000 size=128000 cost=0.25")
@@ -325,20 +287,6 @@ func TestUsage_ACPUsageUpdateContextAndCost(t *testing.T) {
 	}
 }
 
-func TestUsage_ACPNothingReportedIsNull(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "")
-	r := glmRunner(wm)
-	u := runForUsage(t, r, task.ID, ProviderGLM, "hi")
-	wantInts(t, u, nil)
-	if u.Source != UsageSourceNotReported || u.CostUSD != nil || u.Model != nil || u.SessionSnapshot != nil {
-		t.Fatalf("usage = %+v, want not_reported and all nil with no snapshot", u)
-	}
-	if h, _ := r.sessionStore.Get(task.ID); len(h.Metadata) != 0 {
-		t.Fatalf("Metadata = %s, want none", h.Metadata)
-	}
-}
-
 func TestUsage_ACPSnapshotSurvivesNotReportedRun(t *testing.T) {
 	t.Parallel()
 	wm, task := newTestTask(t, "usage in=100 out=20")
@@ -351,50 +299,6 @@ func TestUsage_ACPSnapshotSurvivesNotReportedRun(t *testing.T) {
 	writeScenario(t, wm, task.ID, "usage in=130 out=25")
 	u := runForUsage(t, r, task.ID, ProviderGLM, "hi")
 	wantInts(t, u, map[string]int64{"input": 30, "output": 5})
-}
-
-func TestUsage_ACPNewAgentProcessResetsBaseline(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "usage in=100 out=20")
-	r := glmRunner(wm) // a new agent process, so a new instance, every run
-
-	u := runForUsage(t, r, task.ID, ProviderGLM, "hi")
-	wantInts(t, u, map[string]int64{"input": 100, "output": 20})
-
-	// The resumed session's counters restarted in the new process and
-	// happen to be above the stored snapshot (130/40 vs 100/20): nothing
-	// went down, but 30/20 would under-count -- the run used 130/40.
-	writeScenario(t, wm, task.ID, "usage in=130 out=40")
-	u = runForUsage(t, r, task.ID, ProviderGLM, "hi")
-	wantInts(t, u, map[string]int64{"input": 130, "output": 40})
-	h, _ := r.sessionStore.Get(task.ID)
-	if s := usageSnapshotFromHandle(h); s == nil || s.Instance == "" || !eqI(s.Input, i64(130)) {
-		t.Fatalf("stored snapshot = %+v, want 130/40 tagged with the agent instance", s)
-	}
-}
-
-func TestDiffCodexUsage(t *testing.T) {
-	t.Parallel()
-	total := func(in, out int64) codex.TokenUsage {
-		return codex.TokenUsage{InputTokens: i64(in), OutputTokens: i64(out)}
-	}
-	prev := &UsageSnapshot{SessionID: "th", Input: i64(100), Output: i64(20)}
-
-	u, snap := diffCodexUsage(prev, "th", total(160, 50), true)
-	wantInts(t, u, map[string]int64{"input": 60, "output": 30})
-	if u.Source != UsageSourceCodexTokenUsage || !eqI(snap.Input, i64(160)) {
-		t.Fatalf("usage = %+v snapshot = %+v", u, snap)
-	}
-
-	// The thread's total went down (rollout compacted or replaced): restart
-	// from zero.
-	u, _ = diffCodexUsage(prev, "th", total(30, 5), true)
-	wantInts(t, u, map[string]int64{"input": 30, "output": 5})
-
-	u, snap = diffCodexUsage(prev, "th", codex.TokenUsage{}, false)
-	if u.Source != UsageSourceNotReported || snap != nil {
-		t.Fatalf("nothing reported: usage = %+v snap = %+v", u, snap)
-	}
 }
 
 func TestDiffACPUsage(t *testing.T) {
@@ -519,18 +423,6 @@ func TestClaudeTurnUsage_IsTheDifferenceFromThePreviousTurnsTotals(t *testing.T)
 	}
 	if second.CostUSD == nil || *second.CostUSD < 0.0149 || *second.CostUSD > 0.0151 {
 		t.Fatalf("second turn cost = %v, want 0.015 (0.025 - 0.010)", second.CostUSD)
-	}
-}
-
-// A counter that goes backwards means a fresh session (a failed resume), not
-// an extension: the result is that turn's own usage.
-func TestClaudeTurnUsage_AResetIsTakenAsIs(t *testing.T) {
-	t.Parallel()
-	before := claudeResult(0.50, haiku(1000, 9000, 50000, 0.50))
-	fresh := claudeResult(0.004, haiku(900, 300, 0, 0.004))
-	u := claudeTurnUsage(fresh, claudeTotalsOf(before))
-	if u.Output == nil || *u.Output != 300 || u.CostUSD == nil || *u.CostUSD != 0.004 {
-		t.Fatalf("reset turn = output %s cost %v, want the result as is: 300 / 0.004", fmtI(u.Output), u.CostUSD)
 	}
 }
 

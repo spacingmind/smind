@@ -16,32 +16,6 @@ func sysMsg(subtype, raw string) claudecode.SystemMessage {
 	return claudecode.SystemMessage{Subtype: subtype, Raw: json.RawMessage(raw)}
 }
 
-func Test_claudeSystemNotes_informational_levels(t *testing.T) {
-	t.Parallel()
-	n := newClaudeNotes()
-	for _, level := range []string{"notice", "info", ""} {
-		if got := n.notes(sysMsg("informational", `{"type":"system","subtype":"informational","content":"hello","level":"`+level+`"}`)); len(got) != 0 {
-			t.Errorf("level %q gave %v, want none", level, got)
-		}
-	}
-	for _, level := range []string{"warning", "error"} {
-		got := n.notes(sysMsg("informational", `{"subtype":"informational","content":"Git Bash wasn't found","level":"`+level+`"}`+"\n"))
-		if len(got) != 1 || !strings.Contains(got[0], "Git Bash wasn't found") || !strings.Contains(got[0], "claude-native") {
-			t.Errorf("level %q gave %v", level, got)
-		}
-		n = newClaudeNotes()
-	}
-}
-
-func Test_claudeSystemNotes_dedupes_repeats(t *testing.T) {
-	t.Parallel()
-	n := newClaudeNotes()
-	m := sysMsg("informational", `{"subtype":"informational","content":"a hook failed","level":"warning"}`)
-	if len(n.notes(m)) != 1 || len(n.notes(m)) != 0 {
-		t.Fatal("the same text must yield one note")
-	}
-}
-
 func Test_claudeSystemNotes_plugin_errors_hide_paths(t *testing.T) {
 	t.Parallel()
 	n := newClaudeNotes()

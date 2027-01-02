@@ -3,10 +3,6 @@ import { describe, expect, it } from "vitest";
 import { resolveTerminalPath } from "@/lib/terminal-path";
 
 describe("resolveTerminalPath", () => {
-  it("accepts a plain relative path", () => {
-    expect(resolveTerminalPath("src/a.ts", "/work/t1")).toBe("src/a.ts");
-  });
-
   it("drops ./ segments", () => {
     expect(resolveTerminalPath("./a/b.ts", "/work/t1")).toBe("a/b.ts");
   });

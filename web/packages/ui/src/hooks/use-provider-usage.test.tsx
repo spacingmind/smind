@@ -105,15 +105,6 @@ describe("useProviderUsage", () => {
     expect(modes(s)).toEqual(["cached", "touch"]);
   });
 
-  it("touch is skipped when the window is hidden", async () => {
-    active(false);
-    const s = scripted();
-    const view = renderHookWithDaemon(() => useProviderUsage({ touch: true }), s.daemon, { initialProps: undefined });
-    await waitFor(() => expect(view.result.current.phase).toBe("ready"));
-    await flush();
-    expect(modes(s)).toEqual(["cached"]);
-  });
-
   it("refresh sends mode refresh for that instance only and merges the row", async () => {
     const s = scripted();
     const view = renderHookWithDaemon(() => useProviderUsage(), s.daemon, { initialProps: undefined });

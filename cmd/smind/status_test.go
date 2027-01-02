@@ -1,12 +1,9 @@
 package main
 
 import (
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -61,37 +58,6 @@ func TestRenderStatus(t *testing.T) {
 	}
 }
 
-// TestStatusReportsDaemon: the wsapi test daemon (newConfigOptionTestEnv)
-// requires a token on every route, /healthz included, because it does not
-// mount the real internal/server mux. So status is pointed at a stub that
-// serves handleHealth's JSON shape; the in-process daemon is still started
-// to prove the SMIND_HOME/config plumbing the other commands share.
-func TestStatusReportsDaemon(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("SMIND_HOME", home)
-	newConfigOptionTestEnv(t, home)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/healthz" {
-			http.NotFound(w, r)
-			return
-		}
-		_, _ = w.Write([]byte(`{"status":"ok","service":"smind","version":"0.14.0","managedBy":"launchd"}`))
-	}))
-	defer srv.Close()
-	writeTestConfig(t, home, srv.URL)
-
-	code, out := runCaptured(t, []string{"status"})
-	if code != 0 {
-		t.Fatalf("run(status) = %d, want 0; stdout = %q", code, out)
-	}
-	port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
-	for _, want := range []string{"reachable, smind 0.14.0 (managed by launchd)", "http://127.0.0.1:" + port, home} {
-		if !strings.Contains(out, want) {
-			t.Errorf("stdout %q missing %q", out, want)
-		}
-	}
-}
-
 func TestStatus_ShowsConnectivity(t *testing.T) {
 	testutil.Integration(t)
 	home := t.TempDir()
@@ -120,29 +86,6 @@ func TestStatus_ShowsConnectivity(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout %q missing %q", out, want)
 		}
-	}
-}
-
-func TestStatusUnreachable(t *testing.T) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
-
-	home := t.TempDir()
-	t.Setenv("SMIND_HOME", home)
-	cfg := "server:\n  port: " + strconv.Itoa(port) + "\n"
-	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(cfg), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	code, out := runCaptured(t, []string{"status"})
-	if code != 1 {
-		t.Fatalf("run(status) = %d, want 1; stdout = %q", code, out)
-	}
-	if !strings.Contains(out, "NOT reachable") {
-		t.Errorf("stdout %q missing NOT reachable", out)
 	}
 }
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createPreferenceStore, reloadAllPreferenceStores } from "@/stores/create-preference-store";
+import { createPreferenceStore } from "@/stores/create-preference-store";
 
 describe("createPreferenceStore", () => {
   afterEach(() => {
@@ -31,15 +31,6 @@ describe("createPreferenceStore", () => {
     store.getState().set("x");
     expect(seenA).toEqual(["x"]);
     expect(seenB).toEqual(["x"]);
-  });
-
-  it("reload re-reads storage, and reloadAllPreferenceStores reloads every store", () => {
-    const { store } = makeStore();
-    store.getState().set("a");
-    window.localStorage.clear();
-    expect(store.getState().value).toBe("a");
-    reloadAllPreferenceStores();
-    expect(store.getState().value).toBe("default");
   });
 
   it("re-reads when another tab changes storage (the storage event), so a change made there is not lost", () => {

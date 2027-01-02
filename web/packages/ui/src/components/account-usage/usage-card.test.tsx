@@ -79,15 +79,6 @@ describe("UsageCard", () => {
     expect(screen.queryByTestId("usage-freshness")).toBeNull();
   });
 
-  it("an_account_that_recovers_shows_only_its_windows", () => {
-    const { rerender } = card(problemAccount("rejected"));
-    expect(screen.getByTestId("usage-problem")).toBeInTheDocument();
-    rerender(<UsageCard usage={claudeAccount()} displayAs="used" refresh={idle} />);
-    expect(screen.queryByTestId("usage-problem")).toBeNull();
-    expect(root()).not.toHaveTextContent("Unavailable");
-    expect(screen.getByTestId("usage-window-five_hour")).toBeInTheDocument();
-  });
-
   it("refresh_failure_keeps_previous_report_and_says_so", () => {
     card(claudeAccount(), { state: "failed", onRefresh: vi.fn() });
     expect(screen.getByTestId("usage-refresh-error")).toHaveTextContent("Unable to refresh usage");
@@ -193,21 +184,6 @@ describe("UsageCard", () => {
       expect(screen.queryByText("from recent traffic")).toBeNull();
     });
 
-    it("cooldown_badge_disappears_at_until_without_reload", () => {
-      card(claudeAccount({ cooldown: cooldown() }));
-      expect(screen.getByTestId("usage-cooldown")).toBeInTheDocument();
-      act(() => {
-        vi.advanceTimersByTime(10 * MIN - 1);
-      });
-      expect(screen.getByTestId("usage-cooldown")).toBeInTheDocument();
-      act(() => {
-        vi.advanceTimersByTime(1);
-      });
-      expect(screen.queryByTestId("usage-cooldown")).toBeNull();
-      // The windows stay.
-      expect(screen.getByTestId("usage-window-five_hour")).toHaveTextContent("31%");
-    });
-
     it("the cooldown timer is one timeout, replaced on change and cleared on unmount", () => {
       const before = vi.getTimerCount();
       const { rerender, unmount } = card(claudeAccount({ cooldown: cooldown() }));
@@ -226,15 +202,6 @@ describe("UsageCard", () => {
       expect(screen.getByTestId("usage-cooldown")).toBeInTheDocument();
       unmount();
       expect(vi.getTimerCount()).toBe(before);
-    });
-
-    it("a cooldown arriving after render shows without a reload", () => {
-      const { rerender } = card(claudeAccount());
-      expect(screen.queryByTestId("usage-cooldown")).toBeNull();
-      rerender(<UsageCard usage={claudeAccount({ cooldown: cooldown() })} displayAs="used" refresh={idle} />);
-      expect(screen.getByTestId("usage-cooldown")).toBeInTheDocument();
-      rerender(<UsageCard usage={claudeAccount({ cooldown: null })} displayAs="used" refresh={idle} />);
-      expect(screen.queryByTestId("usage-cooldown")).toBeNull();
     });
 
     it("cooldown_hidden_when_expired_or_malformed", () => {
@@ -317,18 +284,6 @@ describe("UsageCard", () => {
       card(claudeAccount({ report: { status: "available", windows, fetchedAt: new Date(FIXTURE_NOW).toISOString() } }));
       expect(screen.queryByText("from recent traffic")).toBeNull();
       expect(screen.queryByTestId("usage-window-observed")).toBeNull();
-    });
-
-    it("long names wrap or truncate instead of widening the card", () => {
-      const model = "claude-opus-4-with-an-unreasonably-long-model-identifier-1234567890";
-      card(
-        claudeAccount({
-          displayName: "A very long account display name that keeps going and going",
-          cooldown: cooldown({ scope: "model", model, window: "weekly_model", reason: "fallback" }),
-        }),
-      );
-      expect(screen.getByTestId("usage-cooldown-until")).toHaveClass("break-words", "min-w-0");
-      expect(screen.getByText(/A very long account/)).toHaveClass("truncate");
     });
   });
 

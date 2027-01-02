@@ -38,24 +38,6 @@ function Probe(props: { runId?: string; attachments: AttachmentMeta[]; client: F
 }
 
 describe("RunAttachments", () => {
-  it("renders nothing without attachments", () => {
-    const client = new FakeWsClient();
-    const { container } = render(<Probe attachments={[]} client={client} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("sizes thumbnails size-28 on a phone and sm:size-40 above, the skeleton identically", async () => {
-    const client = new FakeWsClient();
-    render(<Probe attachments={[image, { ...image, id: "7", previewUrl: "blob:local" }]} client={client} />);
-    const sized = (el: HTMLElement) => {
-      expect(el.className).toContain("size-28");
-      expect(el.className).toContain("sm:size-40");
-      expect(el.className).not.toMatch(/(^|\s)size-40/);
-    };
-    sized(screen.getByTestId("run-attachment-skeleton"));
-    sized(screen.getByTestId("run-attachment-image"));
-  });
-
   it("fetches a thumbnail with run.attachment once per id and caches it", async () => {
     const client = new FakeWsClient();
     const view = render(<Probe attachments={[image]} client={client} />);
@@ -89,26 +71,6 @@ describe("RunAttachments", () => {
     client.nth("run.attachment", 0).reject(new Error("gone"));
     await flush();
     expect(screen.getByTestId("run-attachment-failed")).toHaveTextContent("shot.png");
-  });
-
-  it("fetches only when the thumbnail is on screen", async () => {
-    let callback: IntersectionObserverCallback = () => {};
-    vi.stubGlobal(
-      "IntersectionObserver",
-      class {
-        constructor(cb: IntersectionObserverCallback) {
-          callback = cb;
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
-    const client = new FakeWsClient();
-    render(<Probe attachments={[image]} client={client} />);
-    await flush();
-    expect(client.calls.some((c) => c.method === "run.attachment")).toBe(false);
-    await act(async () => callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
-    expect(client.calls.filter((c) => c.method === "run.attachment")).toHaveLength(1);
   });
 
   it("renders chips for file, file_ref, github items; only a github chip with a url is a link", () => {

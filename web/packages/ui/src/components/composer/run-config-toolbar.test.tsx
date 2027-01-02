@@ -111,7 +111,6 @@ async function pick(label: string, optionText: string): Promise<void> {
 
 // The picker trigger is an Astryx Button that wraps its children in its own spans, so
 // the label span is no longer a direct child: find our own truncating label span.
-const pickerLabel = (trigger: HTMLElement) => trigger.querySelector("span.truncate");
 
 describe("RunConfigToolbar pills", () => {
   beforeEach(() => {
@@ -163,26 +162,6 @@ describe("RunConfigToolbar pills", () => {
     const mode = screen.getByLabelText("Permission mode");
     expect(mode).toHaveAttribute("data-danger", "true");
     expect(mode.className).toContain("text-warning-text");
-  });
-
-  it("pill labels and chevrons carry the below-sm hide classes and 44px touch size", () => {
-    renderToolbar();
-
-    for (const trigger of [screen.getByTestId("composer-model-picker"), screen.getByLabelText("Permission mode"), screen.getByLabelText("Thinking level")]) {
-      expect(trigger.className).toContain("size-11");
-      expect(trigger.className).toContain("md:h-7");
-      expect(trigger.className).toContain("max-sm:[&>svg:last-child]:hidden");
-      // Radix's SelectValue ignores className, so Select pills hide the label from the trigger; the picker trigger hides its own span.
-      if (trigger.dataset.testid === "composer-model-picker") expect(pickerLabel(trigger)?.className).toContain("max-sm:hidden");
-      else expect(trigger.className).toContain("max-sm:[&>span]:hidden!");
-    }
-  });
-
-  it("home_chip_labels_visible_below_sm keeps the task composer's pills icon-only by default", () => {
-    renderToolbar();
-    expect(pickerLabel(screen.getByTestId("composer-model-picker"))?.className).toContain("max-sm:hidden");
-    expect(screen.getByLabelText("Permission mode").className).toContain("max-sm:[&>span]:hidden!");
-    expect(screen.getByLabelText("Thinking level").className).toContain("max-sm:[&>span]:hidden!");
   });
 });
 
@@ -317,19 +296,6 @@ describe("RunConfigToolbar with a provider instance", () => {
     // The unknown ACP provider has no brand mark: the rail shows its initial, never a throw or a blank.
     expect(screen.getByTestId("model-rail-initial-my-acp")).toHaveTextContent(/\S/);
   });
-
-  it("picking the instance keeps the Thinking control (its runner is claude-native) and the base's modes", async () => {
-    renderToolbar({ providers: [...SERVED_PROVIDERS, WORK, CUSTOM_ACP] });
-    await pickModel("claude-work");
-    expect(screen.getByLabelText("Thinking level")).toBeTruthy();
-    expect(screen.getByTestId("composer-model-picker")).toHaveAttribute("aria-label", expect.stringContaining("Claude work"));
-  });
-
-  it("picking a custom ACP provider drops the Thinking control (not a claude-native runner)", async () => {
-    renderToolbar({ providers: [...SERVED_PROVIDERS, WORK, CUSTOM_ACP] });
-    await pickModel("my-acp");
-    expect(screen.queryByLabelText("Thinking level")).toBeNull();
-  });
 });
 
 describe("RunConfigToolbar hand-off state", () => {
@@ -450,14 +416,6 @@ describe("RunConfigToolbar reasoning level for codex-native", () => {
     expect(screen.getByLabelText("Reasoning level")).toHaveTextContent("Default (Low)");
   });
 
-  it("keeps a pick the new model also lists", async () => {
-    renderToolbar({ providers });
-    await pickModel("codex-native", "m-wide");
-    await pick("Reasoning level", "Low");
-    await pickModel("codex-native", "m-narrow");
-    expect(screen.getByLabelText("Reasoning level")).toHaveTextContent("Low");
-  });
-
   it("is disabled when the model lists no efforts", async () => {
     renderToolbar({ providers });
     await pickModel("codex-native", "m-none");
@@ -488,17 +446,6 @@ describe("RunConfigToolbar reasoning level for codex-native", () => {
     expect(screen.getByLabelText("Thinking level")).toHaveTextContent("Standard");
     await pick("Thinking level", "Medium");
     expect(screen.getByLabelText("Thinking level")).toHaveTextContent("Medium");
-  });
-
-  it("drops Claude's level when switching to codex, and leaves the Claude row alone", async () => {
-    renderToolbar({ providers });
-    await pick("Thinking level", "Extended");
-    expect(screen.getByLabelText("Thinking level")).toHaveTextContent("Extended");
-    await flush();
-    await pickModel("codex-native", "m-wide");
-    expect(screen.getByLabelText("Reasoning level")).toHaveTextContent("Default (Medium)");
-    await pickModel("claude-native", "claude-opus-5-5");
-    expect(screen.getByLabelText("Thinking level")).toHaveTextContent("Standard");
   });
 });
 

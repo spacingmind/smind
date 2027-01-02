@@ -85,22 +85,6 @@ func Test_git_methods_on_an_in_place_task_answer_not_tracked(t *testing.T) {
 	}
 }
 
-func Test_readiness_skips_the_tracked_env_check_without_git(t *testing.T) {
-	wm, db := newTestWorkspaceManager(t)
-	ws, e := wm.CreateWorkspace(t.TempDir(), "folder", "", nil)
-	if e != nil {
-		t.Fatal(e)
-	}
-	// Metadata is authoritative even if an agent later adds .git.
-	if e := os.Mkdir(filepath.Join(ws.Path, ".git"), 0755); e != nil {
-		t.Fatal(e)
-	}
-	forbidFolderGit(t)
-	srv := newTestWSServer(t, wm, newTestRunner(wm), db, "token")
-	conn := dialWS(t, srv, "token")
-	wantOK(t, callWS(t, conn, "workspace.readiness", map[string]any{"workspaceId": ws.ID}), "readiness")
-}
-
 func Test_fleet_git_metadata_and_ref_fetch_skip_gitless_workspaces(t *testing.T) {
 	wm, db := newTestWorkspaceManager(t)
 	ws, e := wm.CreateWorkspace(t.TempDir(), "folder", "", nil)

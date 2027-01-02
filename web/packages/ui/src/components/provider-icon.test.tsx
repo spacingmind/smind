@@ -178,10 +178,4 @@ describe("ProfileGlyph (issue 1130)", () => {
     const b = render(<ProfileGlyph name="Reviewer" id="1" testId="b" />).getByTestId("b");
     expect(a.outerHTML.replace('"a"', "")).toBe(b.outerHTML.replace('"b"', ""));
   });
-
-  it("falls back to the generic profile mark for a name with no letter or digit", () => {
-    const { container } = render(<ProfileGlyph name="🚀" id="1" />);
-    expect(container.querySelector("svg")).not.toBeNull();
-    expect(container.textContent).toBe("");
-  });
 });

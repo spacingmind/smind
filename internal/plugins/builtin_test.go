@@ -22,56 +22,6 @@ func builtinSub(t *testing.T) fs.FS {
 	return sub
 }
 
-// TestBuiltin_InstallOfflineFreshHome: `builtin:engineering` installs into a
-// fresh home with no repository checkout and no network: the bytes on disk
-// are the embedded pack's, the tree hash equals a directory install of the
-// same content, the copy records the daemon version it came from, and it
-// enables like any plugin.
-func TestBuiltin_InstallOfflineFreshHome(t *testing.T) {
-	e := newEnv(t)
-	sub := builtinSub(t)
-	in := mustInstall(t, e, BuiltinSourcePrefix+engineeringPackID)
-	if in.ID != engineeringPackID {
-		t.Fatalf("id = %q", in.ID)
-	}
-	if in.Source != BuiltinSourcePrefix+engineeringPackID || in.SourceKind != string(SourceBuiltin) {
-		t.Fatalf("source = %q (%s), want builtin:%s", in.Source, in.SourceKind, engineeringPackID)
-	}
-	for _, p := range []string{"smind-plugin.json", "NOTICE", "skills/plan/SKILL.md", "profiles/supervisor.json"} {
-		emb, err := fs.ReadFile(sub, p)
-		if err != nil {
-			t.Fatalf("embedded %s: %v", p, err)
-		}
-		disk, err := os.ReadFile(filepath.Join(e.home, "plugins", engineeringPackID, filepath.FromSlash(p)))
-		if err != nil {
-			t.Fatalf("installed %s: %v", p, err)
-		}
-		if string(emb) != string(disk) {
-			t.Errorf("installed %s is not the embedded copy", p)
-		}
-	}
-	if _, err := os.Stat(filepath.Join(e.home, "plugins", engineeringPackID, "data")); err != nil {
-		t.Errorf("no data/ directory: %v", err)
-	}
-	// The tree hash ignores file modes, so a builtin install and a directory
-	// install of the same content hash the same.
-	other := newEnv(t)
-	d := mustInstall(t, other, engineeringPackDir(t))
-	if in.Hash != d.Hash {
-		t.Fatalf("builtin hash %s != directory hash %s", in.Hash, d.Hash)
-	}
-	// The installed copy records the daemon version it came from.
-	if in.Consent.DaemonVersion != "0.15.0" {
-		t.Fatalf("daemonVersion = %q, want the manager's version", in.Consent.DaemonVersion)
-	}
-	if _, err := e.m.Enable(engineeringPackID, in.Consent.Fingerprint); err != nil {
-		t.Fatalf("enable: %v", err)
-	}
-	if got := len(e.m.Skills()); got != len(engineeringSkills) {
-		t.Errorf("enabled skills = %d, want %d", got, len(engineeringSkills))
-	}
-}
-
 // TestBuiltin_UnknownNameListsAvailable: an unknown builtin:<name> fails
 // with a clear error that lists what this smind ships, before anything is
 // touched on disk; link never takes a builtin.

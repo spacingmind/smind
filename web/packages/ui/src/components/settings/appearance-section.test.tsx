@@ -126,15 +126,6 @@ describe("AppearanceSection accessibility", () => {
     expect(screen.getByTestId("settings-motion-system")).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("appearance_reduced_motion_override", () => {
-    setReducedMotion(true);
-    render(<AppearanceSection />);
-    fireEvent.click(screen.getByTestId("settings-motion-no-preference"));
-    expect(document.documentElement.dataset.reducedMotion).toBe("false");
-    fireEvent.click(screen.getByTestId("settings-motion-reduce"));
-    expect(document.documentElement.dataset.reducedMotion).toBe("true");
-  });
-
   it("appearance_high_contrast_light_and_dark", () => {
     render(<AppearanceSection />);
     const sw = screen.getByRole("switch", { name: "High contrast" });

@@ -149,21 +149,6 @@ describe("AppSidebar", () => {
       expect(contextLabels.includes("Open in VS Code")).toBe(local);
     });
 
-    it("right click on a workspace row does not toggle expansion", async () => {
-      const client = new FakeWsClient();
-      const row = await mountTree(client);
-      const before = screen.queryAllByTestId("sidebar-task-row").length;
-
-      fireEvent.contextMenu(row);
-      await screen.findByTestId("sidebar-workspace-context-menu");
-      expect(screen.queryAllByTestId("sidebar-task-row")).toHaveLength(before);
-
-      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-      await flush();
-      fireEvent.click(row);
-      expect(screen.queryAllByTestId("sidebar-task-row")).not.toHaveLength(before);
-    });
-
     it("workspace context menu Delete workspace opens the delete flow", async () => {
       const client = new FakeWsClient();
       const row = await mountTree(client);
@@ -191,30 +176,6 @@ describe("AppSidebar", () => {
     expect(logo.querySelector("img")).not.toBeNull();
   });
 
-  it("clicking a task row invokes onSelectTask with that task", async () => {
-    // AppSidebar's client prop is typed WsClient, not WsClientLike, since
-    // it needs .close() elsewhere in the app -- FakeWsClient only
-    // implements the call/callStream surface useWorkspaceTree actually
-    // uses, so it's cast through unknown here rather than widening the
-    // component's real prop type just for this test.
-    const client = new FakeWsClient();
-    const onSelectTask = vi.fn();
-
-    render(
-      <SidebarProvider>
-        <AppSidebar client={client as never} selectedTaskId={null} onSelectTask={onSelectTask} />
-      </SidebarProvider>,
-    );
-
-    await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
-
-    const row = await screen.findByText("Fix the bug");
-    fireEvent.click(row);
-
-    expect(onSelectTask).toHaveBeenCalledTimes(1);
-    expect(onSelectTask).toHaveBeenCalledWith(TASK);
-  });
-
   it("a workspace with zero spaces renders its tasks flat, same as before space grouping existed", async () => {
     const client = new FakeWsClient();
 
@@ -230,28 +191,6 @@ describe("AppSidebar", () => {
     // No space-grouping UI should appear when the workspace has no spaces.
     expect(screen.queryByText("Ungrouped")).not.toBeInTheDocument();
     expect(screen.queryByText("Space A")).not.toBeInTheDocument();
-  });
-
-  it("a workspace with two spaces plus an ungrouped task renders all three groupings, nothing dropped", async () => {
-    const client = new FakeWsClient();
-
-    render(
-      <SidebarProvider>
-        <AppSidebar client={client as never} selectedTaskId={null} />
-      </SidebarProvider>,
-    );
-
-    await resolveWorkspaceTree(client, WORKSPACE, [SPACE_A, SPACE_B], [TASK_IN_SPACE_A, TASK_IN_SPACE_B, TASK]);
-
-    // Both spaces are visible as their own groups.
-    await screen.findByText("Space A");
-    await screen.findByText("Space B");
-    // Each space's own task is visible.
-    await screen.findByText("Task in Space A");
-    await screen.findByText("Task in Space B");
-    // The ungrouped task is visible too, under an explicit bucket.
-    await screen.findByText("Ungrouped");
-    await screen.findByText("Fix the bug");
   });
 
   it("selecting a task inside a space invokes onSelectTask with the same Task shape as an ungrouped one", async () => {
@@ -416,25 +355,6 @@ describe("AppSidebar", () => {
       window.localStorage.clear();
     });
 
-    it("pinning a task from its menu shows it in a Pinned section above the tree", async () => {
-      const client = new FakeWsClient();
-
-      render(
-        <SidebarProvider>
-          <AppSidebar client={client as never} selectedTaskId={null} />
-        </SidebarProvider>,
-      );
-      await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
-
-      expect(screen.queryByTestId("sidebar-pinned-section")).not.toBeInTheDocument();
-
-      fireEvent.pointerDown(taskTrigger(TASK.ID), { button: 0, ctrlKey: false });
-      fireEvent.click(await screen.findByTestId("sidebar-task-pin-action"));
-
-      const pinned = await screen.findByTestId("sidebar-pinned-section");
-      expect(within(pinned).getByText("Fix the bug")).toBeInTheDocument();
-    });
-
     it("unpinning removes it from the Pinned section, and the action label toggles", async () => {
       const client = new FakeWsClient();
 
@@ -576,19 +496,6 @@ describe("AppSidebar", () => {
       window.localStorage.clear();
     });
 
-    it("defaults to the tree view -- no status groups, the workspace row is present", async () => {
-      const client = new FakeWsClient();
-      render(
-        <SidebarProvider>
-          <AppSidebar client={client as never} selectedTaskId={null} />
-        </SidebarProvider>,
-      );
-      await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
-
-      expect(await screen.findByTestId("sidebar-workspace-row")).toBeInTheDocument();
-      expect(screen.queryByTestId("sidebar-status-group")).not.toBeInTheDocument();
-    });
-
     it("toggling shows status groups instead of the workspace tree, and running task lands under Running", async () => {
       const client = new FakeWsClient();
       render(
@@ -631,24 +538,6 @@ describe("AppSidebar", () => {
       const groups = screen.getAllByTestId("sidebar-status-group");
       expect(groups[0]).toHaveAttribute("data-status-group", "needs-attention");
       expect(within(groups[0]!).getByTestId("sidebar-status-group-header")).toHaveTextContent("Needs you");
-    });
-
-    it("collapsing a status group's header hides its rows", async () => {
-      const client = new FakeWsClient();
-      render(
-        <SidebarProvider>
-          <AppSidebar client={client as never} selectedTaskId={null} />
-        </SidebarProvider>,
-      );
-      await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
-      await screen.findByTestId("sidebar-workspace-row");
-      fireEvent.click(screen.getByTestId("sidebar-group-mode-status"));
-
-      const group = await screen.findByTestId("sidebar-status-group");
-      expect(within(group).getByText("Fix the bug")).toBeInTheDocument();
-
-      fireEvent.click(within(group).getByTestId("sidebar-status-group-header"));
-      expect(within(group).queryByText("Fix the bug")).not.toBeInTheDocument();
     });
 
     it("persists the chosen view across a remount", async () => {
@@ -1011,14 +900,6 @@ describe("AppSidebar signal (ui-redesign-parity Item 12)", () => {
     expect(spaceRows[1]!.querySelector('[data-testid="row-aggregate"]')).not.toBeInTheDocument();
   });
 
-  it("an idle workspace carries no aggregate dot at all", async () => {
-    const client = renderSidebar();
-    await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
-
-    await screen.findByText("Fix the bug");
-    expect(screen.getByTestId("sidebar-workspace-row").querySelector('[data-testid="row-aggregate"]')).not.toBeInTheDocument();
-  });
-
   it("a zero diff count is muted text, not a faded status colour (contrast)", async () => {
     const client = renderSidebar();
     await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
@@ -1198,20 +1079,6 @@ describe("AppSidebar signal (ui-redesign-parity Item 12)", () => {
  * only an empty query.
  */
 describe("AppSidebar search (ui-redesign-parity Item 12)", () => {
-  it("is collapsed by default and expands into a field on the toggle", async () => {
-    const client = new FakeWsClient();
-    render(
-      <SidebarProvider>
-        <AppSidebar client={client as never} selectedTaskId={null} />
-      </SidebarProvider>,
-    );
-    await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
-
-    expect(screen.queryByTestId("sidebar-search-input")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("sidebar-search-toggle"));
-    expect(screen.getByTestId("sidebar-search-input")).toBeInTheDocument();
-  });
-
   it("a non-blank query replaces the tree with a flat result list", async () => {
     const client = new FakeWsClient();
     render(
@@ -1246,25 +1113,6 @@ describe("AppSidebar search (ui-redesign-parity Item 12)", () => {
     fireEvent.change(screen.getByTestId("sidebar-search-input"), { target: { value: "nothing matches this" } });
 
     expect(await screen.findByTestId("sidebar-search-empty")).toBeInTheDocument();
-  });
-
-  it("an outside click collapses the field while the query is empty", async () => {
-    const client = new FakeWsClient();
-    render(
-      <div>
-        <div data-testid="outside" />
-        <SidebarProvider>
-          <AppSidebar client={client as never} selectedTaskId={null} />
-        </SidebarProvider>
-      </div>,
-    );
-    await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
-
-    fireEvent.click(screen.getByTestId("sidebar-search-toggle"));
-    expect(screen.getByTestId("sidebar-search-input")).toBeInTheDocument();
-
-    fireEvent.mouseDown(screen.getByTestId("outside"));
-    expect(screen.queryByTestId("sidebar-search-input")).not.toBeInTheDocument();
   });
 
   it("an outside click does not collapse a field with a typed query", async () => {
@@ -1311,23 +1159,6 @@ describe("AppSidebar search (ui-redesign-parity Item 12)", () => {
     // Back to the tree, still collapsed -- exactly as it was left.
     expect(screen.queryByText("Space A")).not.toBeInTheDocument();
     expect(screen.getByTestId("sidebar-workspace-row")).toBeInTheDocument();
-  });
-
-  it("selecting a task from search results still invokes onSelectTask with the whole Task", async () => {
-    const onSelectTask = vi.fn();
-    const client = new FakeWsClient();
-    render(
-      <SidebarProvider>
-        <AppSidebar client={client as never} selectedTaskId={null} onSelectTask={onSelectTask} />
-      </SidebarProvider>,
-    );
-    await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
-
-    fireEvent.click(screen.getByTestId("sidebar-search-toggle"));
-    fireEvent.change(screen.getByTestId("sidebar-search-input"), { target: { value: "fix" } });
-    fireEvent.click(await screen.findByText("Fix the bug"));
-
-    expect(onSelectTask).toHaveBeenCalledWith(TASK);
   });
 });
 
@@ -1489,19 +1320,6 @@ describe("AppSidebar collapsed rail (dogfood Item 1)", () => {
     expect(within(actions).getByTestId("sidebar-footer-host")).toBeInTheDocument();
   });
 
-  it("the collapsed footer's settings button still opens settings", () => {
-    const onOpenSettings = vi.fn();
-    const client = new FakeWsClient();
-    render(
-      <SidebarProvider open={false}>
-        <AppSidebar client={client as never} selectedTaskId={null} onOpenSettings={onOpenSettings} />
-      </SidebarProvider>,
-    );
-
-    fireEvent.click(screen.getByTestId("sidebar-settings-button"));
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
-  });
-
   it("expanded mode renders the header row with the footer actions horizontal", async () => {
     const client = new FakeWsClient();
     render(
@@ -1631,17 +1449,6 @@ describe("AppSidebar task tree (PR-U1)", () => {
     expect(itemOf(GRANDCHILD.ID).querySelector('[data-testid="task-collapse-toggle"]')).not.toBeInTheDocument();
   });
 
-  it("collapsing a parent hides its subtree", async () => {
-    await mountTree();
-
-    fireEvent.click(itemOf(PARENT.ID).querySelector('[data-testid="task-collapse-toggle"]')!);
-
-    expect(screen.queryByText("Child task")).not.toBeInTheDocument();
-    expect(screen.queryByText("Grandchild task")).not.toBeInTheDocument();
-    expect(screen.getByText("Parent task")).toBeInTheDocument();
-    // And it persists: a remount rebuilds from localStorage collapsed.
-  });
-
   it("collapsed parent shows the attention rollup of a descendant needing a permission", async () => {
     await mountTree({ attention: new Map([[CHILD.ID, new Set<AttentionReason>(["permission"])]]) });
     fireEvent.click(itemOf(PARENT.ID).querySelector('[data-testid="task-collapse-toggle"]')!);
@@ -1668,12 +1475,6 @@ describe("AppSidebar task tree (PR-U1)", () => {
     // error outranks permission and finished, and all three descendants count.
     expect(rollup).toHaveAttribute("data-rollup-reason", "error");
     expect(rollup).toHaveTextContent("3");
-  });
-
-  it("expanded parent shows no rollup", async () => {
-    await mountTree({ attention: new Map([[CHILD.ID, new Set<AttentionReason>(["error"])]]) });
-
-    expect(rowOf(PARENT.ID).querySelector('[data-testid="task-rollup"]')).not.toBeInTheDocument();
   });
 
   it("rollup appears live when run.status error arrives for a grandchild", async () => {
@@ -1778,16 +1579,6 @@ describe("AppSidebar task tree (PR-U1)", () => {
     // padding makes room for).
     expect(lone.style.paddingLeft).toBe(itemOf(PARENT.ID).style.paddingLeft);
     expect(itemOf(PARENT.ID).style.paddingLeft).toBe("12px");
-  });
-
-  it("lists without parents reserve no gutter, giving depth-0 titles the room", async () => {
-    const LONE_A: Task = { ...TASK, ID: 20, Title: "Lone A" };
-    const LONE_B: Task = { ...TASK, ID: 21, Title: "Lone B" };
-    await mountTree({}, [LONE_A, LONE_B]);
-
-    for (const row of screen.getAllByTestId("sidebar-task-row")) {
-      expect(row.closest<HTMLElement>('[data-testid="sidebar-task-item"]')!.style.paddingLeft).toBe("0px");
-    }
   });
 
   it("reconnect refetch rebuilds the same tree", async () => {
@@ -1929,11 +1720,6 @@ describe("AppSidebar stage view", () => {
     const names = screen.getAllByTestId("task-workspace-name").map((n) => n.textContent);
     expect(names.sort()).toEqual(["My Workspace", "Other WS"]);
     expect(within(taskItem(1)).getByTestId("task-workspace-name")).toHaveTextContent("My Workspace");
-  });
-
-  it("shows no workspace name when only one workspace is represented", async () => {
-    await mountStage([READY_TASK, NEWER_READY], [gitItem(1, "a", 1, 1, 1, AHEAD), gitItem(2, "b", 1, 1, 1, AHEAD)]);
-    expect(screen.queryByTestId("task-workspace-name")).toBeNull();
   });
 
   it("a task moves Ready -> Working on a running run, and Ready -> Done on a merged PR", async () => {

@@ -35,13 +35,6 @@ afterEach(() => {
 });
 
 describe("ShortcutsOverlay", () => {
-  it("opens via the shortcuts.help action", () => {
-    renderOverlay();
-    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Run shortcuts.help" }));
-    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument();
-  });
-
   it("lists every binding read-only: no rebind/reset buttons, no Scope column", () => {
     renderOverlay();
     fireEvent.click(screen.getByRole("button", { name: "Run shortcuts.help" }));

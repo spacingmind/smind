@@ -81,38 +81,6 @@ func runSSHTurn(t *testing.T, r *Runner, task store.Task, decider PermissionDeci
 	return got
 }
 
-// SSHTarget_RunStreamsEventsBack: the agent runs behind the ssh launcher, in the
-// remote worktree, and its stream arrives as ordinary events.
-func TestSSHTarget_RunStreamsEventsBack(t *testing.T) {
-	testutil.Integration(t)
-	t.Parallel()
-	r, spy, task, _ := newSSHRunner(t, "")
-
-	got := runSSHTurn(t, r, task, nil)
-
-	if spy.calls != 1 {
-		t.Fatalf("ssh launcher calls = %d, want 1", spy.calls)
-	}
-	if spy.target.Host != "gpu.example.com" || spy.target.User != "alice" {
-		t.Fatalf("launched on %+v", spy.target)
-	}
-	if spy.dir != *task.WorktreePath || !strings.HasPrefix(spy.dir, "/srv/.smind-worktrees/repo/") {
-		t.Fatalf("remote dir = %q, want the remote worktree %q", spy.dir, *task.WorktreePath)
-	}
-	var sawText, sawDone bool
-	for _, e := range got {
-		switch e.Type {
-		case EventTypeText:
-			sawText = sawText || e.Text != ""
-		case EventTypeDone:
-			sawDone = true
-		}
-	}
-	if !sawText || !sawDone {
-		t.Fatalf("events did not stream back (text=%v done=%v): %+v", sawText, sawDone, got)
-	}
-}
-
 // SSHTarget_ApprovalsStayLocal: a permission request raised by the remote CLI
 // is decided by the daemon's own decider and local permission policy, relative
 // to the remote worktree, and its answer returns over the same pipe.

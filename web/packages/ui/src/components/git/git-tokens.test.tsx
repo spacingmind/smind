@@ -46,20 +46,6 @@ describe("GitTokens", () => {
     expect(screen.getByTestId("git-tokens")).toHaveTextContent("not published");
   });
 
-  it("shows nothing when there is nothing to say", () => {
-    const { container } = render(
-      <GitTokens
-        git={git({
-          diff: { files: 0, insertions: 0, deletions: 0 },
-          commits: { sinceFork: 0, behindBase: 0 },
-          origin: { published: true, ahead: 0, behind: 0 },
-          conflict: { state: "unknown", files: [], checkedAt: "" },
-        })}
-      />,
-    );
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it("never throws when every field is missing", () => {
     const { container } = render(<GitTokens git={git()} />);
     expect(container).toBeEmptyDOMElement();

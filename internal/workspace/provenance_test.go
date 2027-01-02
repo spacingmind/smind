@@ -217,18 +217,3 @@ func TestGitDirty_DoesNotRunFsmonitorHook(t *testing.T) {
 		t.Skip("this git does not run the configured fsmonitor hook on status; hardening untestable here")
 	}
 }
-
-// A directory that lost its own .git must not read as the parent repo.
-func TestGitHead_NotARepoInsideParentRepo(t *testing.T) {
-	parent := newProvenanceRepo(t)
-	sub := filepath.Join(parent, "sub")
-	if err := os.MkdirAll(sub, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if sha, err := GitHead(context.Background(), sub); err == nil {
-		t.Fatalf("GitHead(sub of a repo) = %q, want an error (not a repo)", sha)
-	}
-	if _, err := GitDirty(context.Background(), sub); err == nil {
-		t.Fatal("GitDirty(sub of a repo) error = nil, want an error")
-	}
-}

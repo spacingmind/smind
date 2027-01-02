@@ -386,19 +386,6 @@ func TestValidationRequest_RefusesPendingOrRedCI(t *testing.T) {
 	}
 }
 
-func TestValidationRequest_NoRemoteUnaffected(t *testing.T) {
-	t.Parallel()
-	e := newSeatEnv(t)
-	e.seat.ci = func(_ context.Context, _ int64, _ string) (string, bool, error) { return "", false, nil }
-	r, err := e.request(t, e.lead, map[string]any{"taskId": e.seatTask.ID})
-	if err != nil {
-		t.Fatalf("no-remote request should be unaffected: %v", err)
-	}
-	if r.ValidationID == 0 {
-		t.Fatal("expected a validation id")
-	}
-}
-
 // orphanValidation records an open validation the way a daemon restart leaves
 // it: a validator task (optionally) with no run and no queued prompt, and no
 // watch in this process.

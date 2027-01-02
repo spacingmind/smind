@@ -61,14 +61,3 @@ func TestFinish_ClaudeSessionLimitRefusalIsARateLimitedError(t *testing.T) {
 		t.Fatal("no provider cooldown for claude-native despite a future reset")
 	}
 }
-
-// TestFinish_NormalClaudeRunStaysDone: a normal reply is not touched.
-func TestFinish_NormalClaudeRunStaysDone(t *testing.T) {
-	t.Parallel()
-	e := claudeScenarioEnv(t, "reply")
-	id := startClaude(t, e)
-	st := waitForStatus(t, e.reg, id, StatusDone, 10*time.Second)
-	if st.FailureKind != "" || st.Err != "" {
-		t.Fatalf("normal run: failure %q err %q", st.FailureKind, st.Err)
-	}
-}

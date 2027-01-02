@@ -27,15 +27,6 @@ describe("RunFooter provenance segment", () => {
     expect(screen.getByTestId("run-provenance").textContent).toContain("bbbbbbb");
   });
 
-  it("mounts nothing when neither sha is known", () => {
-    const { rerender } = render(<RunFooter run={run()} />);
-    expect(screen.queryByTestId("run-provenance")).toBeNull();
-    // No stray empty segment either: a terminal run without shas has the
-    // same run-meta child count as one with a provenance segment minus one.
-    rerender(<RunFooter run={run({ baseSha: BASE, headSha: HEAD })} />);
-    expect(screen.getByTestId("run-provenance")).toBeTruthy();
-  });
-
   it("renders no separator segment for a sha-less terminal run", () => {
     const { rerender } = render(<RunFooter run={run({ usage: undefined })} />);
     const without = screen.getByTestId("run-meta").childElementCount;

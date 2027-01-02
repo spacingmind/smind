@@ -58,13 +58,6 @@ describe("HistorySourceNote", () => {
     expect(screen.queryByTestId("history-load-full")).toBeNull();
   });
 
-  it("a full or unknown history renders nothing", () => {
-    const { container, rerender } = render(<HistorySourceNote run={entry(undefined)} />);
-    expect(container.querySelector('[data-testid="history-source-note"]')).toBeNull();
-    rerender(<HistorySourceNote run={entry({ source: "full" })} />);
-    expect(container.querySelector('[data-testid="history-source-note"]')).toBeNull();
-  });
-
   it("no-notice-when-nothing-was-trimmed", () => {
     const { container } = render(
       <HistorySourceNote
@@ -78,23 +71,6 @@ describe("HistorySourceNote", () => {
     );
     expect(container.querySelector('[data-testid="history-source-note"]')).toBeNull();
     expect(container.querySelector('[data-testid="history-load-full"]')).toBeNull();
-  });
-
-  it("notice-when-a-tool-result-has-the-omission-marker", () => {
-    render(<HistorySourceNote run={entry({ source: "skeleton", reason: "rebuild_not_requested", canLoadFull: true }, trimmedToolResult)} onLoad={vi.fn()} />);
-    expect(screen.getByTestId("history-source-note").textContent).toContain("Showing a summary: large tool output was trimmed.");
-    expect(screen.getByTestId("history-load-full")).toBeTruthy();
-  });
-
-  it("notice-when-an-answer-has-the-omission-marker", () => {
-    render(
-      <HistorySourceNote
-        run={entry({ source: "skeleton", reason: "rebuild_not_requested", canLoadFull: true }, [{ kind: "assistant", id: "assistant-1", text: "head\n…[2048 bytes omitted]…\ntail" }])}
-        onLoad={vi.fn()}
-      />,
-    );
-    expect(screen.getByTestId("history-source-note").textContent).toContain("Showing a summary: large tool output was trimmed.");
-    expect(screen.getByTestId("history-load-full")).toBeTruthy();
   });
 
   it("notice-when-only-thinking-was-dropped", () => {

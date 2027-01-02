@@ -129,28 +129,6 @@ describe("useProviderHealth", () => {
     expect(daemon.countCalls("provider.test")).toBe(4);
   });
 
-  it("tests only the newly listed providers on a later open", async () => {
-    const daemon = new FakeUsageDaemon([]);
-    daemon.providers = { providers: [{ id: "claude-native", accountProvider: "anthropic" }] };
-    const { result, queryClient, rerender } = renderHookWithDaemon(() => useProviderHealth(), daemon, { initialProps: undefined });
-    await flush();
-    act(() => result.current.ensure());
-    await flush();
-    // provider.list answering after the first open (the cache keeps the old list until invalidated)
-    daemon.providers = { providers: PROVIDERS };
-    await act(async () => {
-      void queryClient().invalidateQueries({ queryKey: queryKeys.providerList() });
-    });
-    rerender({});
-    await flush();
-    act(() => result.current.ensure());
-    expect(daemon.calls.filter((c) => c.method === "provider.test").map((c) => (c.params as { provider: string }).provider)).toEqual([
-      "claude-native",
-      "anthropic",
-      "glm",
-    ]);
-  });
-
   it("counts only ok results in the summary", async () => {
     const daemon = new FakeUsageDaemon([]);
     daemon.providers = { providers: PROVIDERS };

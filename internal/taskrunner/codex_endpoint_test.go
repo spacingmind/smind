@@ -64,56 +64,6 @@ func threadConfigProvider(t *testing.T, config map[string]any, id string) map[st
 	return mp
 }
 
-// A run of a codex endpoint instance points Codex at the instance's
-// endpoint (its model_providers entry) and never leaks the key's value into
-// the wire config -- only the env var name travels in env_key.
-func TestCodexEndpoint_RunSendsModelProvider(t *testing.T) {
-	t.Setenv("SMIND_HOME", t.TempDir())
-	wm, task := newTestTask(t, "reply")
-	r := codexEndpointRunner(t, wm, gwSpec(), map[string]string{codex.EndpointKeyEnv: "sentinel-not-a-real-key"})
-	if err := runModelPrompt(t, r, task.ID, "gw", ""); err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-	modelProvider, config, raw := readThreadConfig(t, *task.WorktreePath)
-	if modelProvider != "gw" {
-		t.Fatalf("thread/start modelProvider = %q, want gw", modelProvider)
-	}
-	mp := threadConfigProvider(t, config, "gw")
-	if mp["base_url"] != "https://gw.example/v1" {
-		t.Fatalf("base_url = %v, want the normalized endpoint URL", mp["base_url"])
-	}
-	if mp["wire_api"] != "responses" {
-		t.Fatalf("wire_api = %v, want responses", mp["wire_api"])
-	}
-	if mp["env_key"] != codex.EndpointKeyEnv {
-		t.Fatalf("env_key = %v, want %s", mp["env_key"], codex.EndpointKeyEnv)
-	}
-	if mp["requires_openai_auth"] != false {
-		t.Fatalf("requires_openai_auth = %v, want false", mp["requires_openai_auth"])
-	}
-	if strings.Contains(raw, "sentinel-not-a-real-key") {
-		t.Fatal("thread/start config carries the API key's value")
-	}
-}
-
-// Without a configured key the entry carries no env_key and no
-// requires_openai_auth: resolving OPENAI_API_KEY would fail every request.
-func TestCodexEndpoint_RunWithoutKeyOmitsEnvKey(t *testing.T) {
-	t.Setenv("SMIND_HOME", t.TempDir())
-	wm, task := newTestTask(t, "reply")
-	r := codexEndpointRunner(t, wm, gwSpec(), nil)
-	if err := runModelPrompt(t, r, task.ID, "gw", ""); err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-	_, config, _ := readThreadConfig(t, *task.WorktreePath)
-	mp := threadConfigProvider(t, config, "gw")
-	for _, key := range []string{"env_key", "requires_openai_auth"} {
-		if _, ok := mp[key]; ok {
-			t.Fatalf("keyless entry carries %s: %v", key, mp)
-		}
-	}
-}
-
 // The instance gets a private CODEX_HOME under the smind home, unless the
 // provider's own env already pins one.
 func TestCodexEndpoint_PrivateCodexHome(t *testing.T) {

@@ -78,40 +78,6 @@ func TestTranscriptVersion(t *testing.T) {
 	}
 }
 
-// TestFinishCapturesNativeRef: a real run on the fake agent ends with a
-// native_ref that names its provider session and turn, and holds no content.
-func TestFinishCapturesNativeRef(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	snapshotOff(t, st, task.WorkspaceID) // the prompt hash is of "my prompt" alone
-	sessions := taskrunner.NewMemorySessionStore()
-	runner := taskrunner.New(wm, taskrunner.WithACPCommand(taskrunner.ProviderGLM, []string{fakeACPAgentPath}), taskrunner.WithSessionStore(sessions))
-	reg := newTestRegistry(t, st)
-	runID, err := reg.Start(t.Context(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "my prompt", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitForStatus(t, reg, runID, StatusDone, 10*time.Second)
-	sk, err := st.GetRunSkeleton(runID)
-	if err != nil || sk.NativeRef == "" {
-		t.Fatalf("no native_ref after finish: %+v, %v", sk, err)
-	}
-	var ref nativeRef
-	if err := json.Unmarshal([]byte(sk.NativeRef), &ref); err != nil {
-		t.Fatal(err)
-	}
-	if ref.Provider != string(taskrunner.ProviderGLM) || ref.SessionID == "" || ref.Harness != "acp" || ref.Cwd != *task.WorktreePath {
-		t.Fatalf("native_ref = %+v", ref)
-	}
-	if ref.PromptSha256 != sha256Hex("my prompt") || ref.TurnWindow.StartedAt.IsZero() || !ref.TurnWindow.FinishedAt.After(ref.TurnWindow.StartedAt) {
-		t.Fatalf("native_ref turn = %+v", ref)
-	}
-	if ref.TranscriptPath != "" || ref.ConfigDir != "" || ref.CodexHome != "" {
-		t.Fatalf("an ACP run has no file to point at: %+v", ref)
-	}
-}
-
 // TestNativeRefClaudeFindsTranscript: with a claude handle and a transcript on
 // disk, native_ref carries the path, the config dir used and the version.
 func TestNativeRefClaudeFindsTranscript(t *testing.T) {

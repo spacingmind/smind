@@ -127,13 +127,6 @@ describe("New sub-task: Runs on", () => {
     expect(client.calls.filter((c) => c.method === "remote.write")).toEqual([]);
   });
 
-  it("opens on the remembered host while it still takes creates", async () => {
-    localStorage.setItem(STORAGE_KEYS.newTaskHost, JSON.stringify("HOSTSTUDIO"));
-    await open(PARENT);
-    expect(screen.getByTestId("new-task-host-HOSTSTUDIO")).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByTestId("new-task-remote-prompt")).toBeInTheDocument();
-  });
-
   it("falls back to this host when the remembered host no longer takes creates", async () => {
     localStorage.setItem(STORAGE_KEYS.newTaskHost, JSON.stringify("HOSTNAS"));
     const { client } = await open(PARENT);

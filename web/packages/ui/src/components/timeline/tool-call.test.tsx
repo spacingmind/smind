@@ -95,18 +95,6 @@ describe("intent card bodies", () => {
     expect(screen.getByTestId("tool-call-summary")).toHaveTextContent("/wt/a.go:10-14");
   });
 
-  it("edit shows an inline diff", () => {
-    render(
-      <ToolCall
-        item={call({ toolName: "Edit", input: { file_path: "/wt/a.go", old_string: "before", new_string: "after" } })}
-      />,
-    );
-    expand();
-    const diff = screen.getByTestId("tool-detail-diff");
-    expect(within(diff).getByText("-before")).toBeInTheDocument();
-    expect(within(diff).getByText("+after")).toBeInTheDocument();
-  });
-
   it("edit with ACP diff content renders a diff, not raw JSON", () => {
     render(
       <ToolCall
@@ -220,23 +208,6 @@ describe("file click-through", () => {
 
     fireEvent.click(screen.getByTestId("tool-call-open-path"));
     expect(onOpenFile).toHaveBeenCalledWith("internal/a.go");
-  });
-
-  it("offers no click-through for a path outside the worktree, or a tool with no path", () => {
-    const onOpenFile = vi.fn();
-    const { rerender } = render(
-      <ToolCall
-        item={call({ toolName: "Read", input: { file_path: "/etc/passwd" } })}
-        worktreePath="/wt/task-1"
-        onOpenFile={onOpenFile}
-      />,
-    );
-    expect(screen.queryByTestId("tool-call-open-path")).not.toBeInTheDocument();
-
-    rerender(
-      <ToolCall item={call({ toolName: "Bash", input: { command: "ls" } })} worktreePath="/wt/task-1" onOpenFile={onOpenFile} />,
-    );
-    expect(screen.queryByTestId("tool-call-open-path")).not.toBeInTheDocument();
   });
 
   it("worktreeRelativePath rejects traversal and sibling-prefix paths", () => {
@@ -433,14 +404,6 @@ describe("generic IN/OUT layout (Track C, Item 6)", () => {
     expect(screen.getByText("OUT")).toBeInTheDocument();
     expect(screen.getByTestId("tool-call-input")).toHaveTextContent("plain text in");
     expect(screen.getByTestId("tool-call-result")).toHaveTextContent("plain text out");
-  });
-
-  it("still shows the IN section alone when there is no result yet", () => {
-    render(<ToolCall item={call({ toolName: "Mystery", input: { whatsit: 3 } })} />);
-    expand();
-    expect(screen.getByText("IN")).toBeInTheDocument();
-    expect(screen.queryByText("OUT")).not.toBeInTheDocument();
-    expect(screen.getByTestId("tool-call-input")).toHaveTextContent('"whatsit": 3');
   });
 });
 

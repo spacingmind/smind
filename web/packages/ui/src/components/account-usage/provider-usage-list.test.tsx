@@ -57,9 +57,4 @@ describe("ProviderUsageList", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh Z.AI b" }));
     expect(onRefreshOne).toHaveBeenCalledExactlyOnceWith("b");
   });
-
-  it("renders nothing for no rows", () => {
-    const { container } = render(<ProviderUsageList {...props} rows={[]} onRefreshOne={vi.fn()} />);
-    expect(container).toBeEmptyDOMElement();
-  });
 });

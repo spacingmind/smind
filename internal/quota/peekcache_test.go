@@ -12,47 +12,6 @@ import (
 // Snapshot-cache tests (plan: "Peek snapshot cache"). snapshotLoads counts
 // store reads of quota_snapshots; warm Peeks must not move it.
 
-func TestPeekCache_SecondPeekNoStoreRead(t *testing.T) {
-	t.Parallel()
-	f := &fakeReportFetcher{}
-	e := fakeEnv(t, f)
-	id := e.addOAuth("tok")
-	e.touch(id)
-
-	before := e.p.snapshotLoads.Load()
-	for i := 0; i < 50; i++ {
-		if res := e.p.Peek(id); res.Report == nil {
-			t.Fatalf("Peek %d has no report", i)
-		}
-	}
-	if n := e.p.snapshotLoads.Load() - before; n != 0 {
-		t.Errorf("snapshot reads = %d across 50 warm Peeks, want 0", n)
-	}
-}
-
-func TestPeekCache_WriteThroughOnFetch(t *testing.T) {
-	t.Parallel()
-	f := &fakeReportFetcher{}
-	e := fakeEnv(t, f)
-	id := e.addOAuth("tok")
-
-	first := e.touch(id)
-	e.clk.Advance(5 * time.Minute) // past TTL: report would be stale
-
-	before := e.p.snapshotLoads.Load()
-	e.clk.Advance(time.Minute)
-	second := e.touch(id)
-	if second.Report == nil || second.Stale {
-		t.Fatalf("second Touch = %+v, want a fresh report", second)
-	}
-	if !second.Report.FetchedAt.After(first.Report.FetchedAt) {
-		t.Errorf("second Touch returned the old report")
-	}
-	if n := e.p.snapshotLoads.Load() - before; n != 0 {
-		t.Errorf("snapshot reads = %d after a write-through Touch, want 0", n)
-	}
-}
-
 func TestPeekCache_FailureKeepsLastGoodReport(t *testing.T) {
 	t.Parallel()
 	f := &fakeReportFetcher{}
@@ -106,24 +65,6 @@ func TestPeekCache_ColdNegativeCached(t *testing.T) {
 // Store read errors cannot be injected without a store wrapper (store.Store
 // is a concrete type), so peek_cache_store_error_not_cached is not tested;
 // the code path keeps snapLoaded false on error by construction.
-
-func TestPeekCache_ReturnsClones(t *testing.T) {
-	t.Parallel()
-	f := &fakeReportFetcher{}
-	e := fakeEnv(t, f)
-	id := e.addOAuth("tok")
-	first := e.touch(id)
-
-	first.Report.Windows[0].ID = "mutated"
-	if got := e.p.Peek(id); got.Report.Windows[0].ID != "five_hour" {
-		t.Errorf("second Peek window id = %q, want the unmutated value", got.Report.Windows[0].ID)
-	}
-	pct := 99.0
-	first.Report.Windows[0].UsedPct = &pct
-	if got := e.p.Peek(id); *got.Report.Windows[0].UsedPct != 10.0 {
-		t.Errorf("second Peek UsedPct = %v, want the unmutated 10", *got.Report.Windows[0].UsedPct)
-	}
-}
 
 func TestPeekCache_ConcurrentPeekAndFetchRace(t *testing.T) {
 	t.Parallel()

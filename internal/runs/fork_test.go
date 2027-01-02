@@ -169,20 +169,6 @@ func TestChatFork_SeededPrefixOnceAndNotStored(t *testing.T) {
 	}
 }
 
-// The native_ref hash that finds a seeded fork's first turn again is of the text
-// the provider was given, not of the stored prompt.
-func TestRun_NativePromptIsTheDeliveredOne(t *testing.T) {
-	t.Parallel()
-	r := &run{prompt: "question"}
-	if r.nativePrompt() != "question" {
-		t.Fatal("without a seed the native prompt is the run's prompt")
-	}
-	r.deliveredPrompt = "SEED question"
-	if r.nativePrompt() != "SEED question" {
-		t.Fatal("with a seed the native prompt is what was delivered")
-	}
-}
-
 // A first run that fails gives the seed back, so the retry still carries it.
 func TestChatFork_SeedGivenBackWhenTheFirstRunFails(t *testing.T) {
 	t.Parallel()

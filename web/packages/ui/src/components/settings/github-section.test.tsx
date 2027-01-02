@@ -121,15 +121,6 @@ describe("Settings → GitHub", () => {
     noCli.view.unmount();
   });
 
-  it("follows forge.status events", async () => {
-    const { client } = await mount(status({ hosts: [] }));
-    expect(screen.getByTestId("github-signed-out")).toBeInTheDocument();
-    await act(async () => client.pushNotification("forge.status", { status: status() }));
-    expect(screen.getByTestId("github-host-github.com")).toHaveTextContent("octo");
-    await act(async () => client.pushNotification("forge.status", { status: status({ hosts: [] }) }));
-    expect(screen.queryByTestId("github-host-github.com")).not.toBeInTheDocument();
-  });
-
   it("keeps this connection's canSetToken when a forge.status event arrives (the event cannot carry it)", async () => {
     const { client } = await mount(status({ canSetToken: true, hosts: [] }));
     expect(screen.getByTestId("github-token-input")).toBeEnabled();

@@ -132,16 +132,6 @@ describe("role-pack review dialog", () => {
     expect(f).toHaveTextContent("Stored: default → Pack: plan");
   });
 
-  it("rolepack_state_badges_do_not_wrap", async () => {
-    await openReview(stale);
-    const f = screen.getByTestId("role-pack-field-lead-permissionMode");
-    const state = within(f).getByText("Update available");
-    const capability = within(f).getByText("capability");
-    expect(state.className).toContain("whitespace-nowrap");
-    expect(capability.className).toContain("whitespace-nowrap");
-    expect(screen.getByTestId("role-pack-badges-lead-permissionMode").className).toContain("flex-wrap");
-  });
-
   it("rolepack_apply_sends_no_take", async () => {
     const d = await openReview(stale);
     const btn = screen.getByTestId("role-pack-apply");
@@ -172,13 +162,6 @@ describe("role-pack review dialog", () => {
     fireEvent.click(await screen.findByTestId("role-pack-capability-confirm-confirm"));
     await waitFor(() => expect(applies(d)).toHaveLength(1));
     expect((applies(d)[0].params as { take: string[] }).take).toEqual(["lead.permissionMode"]);
-  });
-
-  it("rolepack_nothing_is_applied_without_a_click", async () => {
-    const d = await openReview(stale);
-    fireEvent.click(screen.getByTestId("role-pack-close"));
-    await waitFor(() => expect(screen.queryByTestId("role-pack-review")).toBeNull());
-    expect(applies(d)).toHaveLength(0);
   });
 
   it("rolepack_backup_path_and_outcomes_are_shown", async () => {

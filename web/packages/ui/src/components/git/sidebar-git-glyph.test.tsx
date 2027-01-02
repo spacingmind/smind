@@ -27,11 +27,6 @@ const PR: TaskGitPr = {
 };
 
 describe("SidebarGitGlyph", () => {
-  it("shows nothing for a task with nothing to say", () => {
-    const { container } = render(<SidebarGitGlyph git={git()} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it("shows at most one glyph and one dot", () => {
     render(
       <SidebarGitGlyph

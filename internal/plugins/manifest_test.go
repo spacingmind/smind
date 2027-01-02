@@ -137,13 +137,6 @@ func TestManifest_Validation_FieldNamed(t *testing.T) {
 	})
 }
 
-func TestManifest_UnknownTopLevel_Ignored(t *testing.T) {
-	m, err := ParseManifest([]byte(`{"id":"demo","name":"D","version":"1.0.0","api":1,"engines":{"smind":"*"},"futureKey":{"x":1},"license":"MIT"}`), "0.15.0")
-	if err != nil || m.ID != "demo" {
-		t.Fatalf("%v %v", m, err)
-	}
-}
-
 func TestManifest_PathsConfined(t *testing.T) {
 	for _, p := range []string{"a/b.md", "skills/review", "x"} {
 		if err := ConfinedPath(p); err != nil {
@@ -219,19 +212,5 @@ func TestEngines_SemverAndPrerelease(t *testing.T) {
 	// A real version below the range is refused with the field named.
 	if _, err := ParseManifest([]byte(`{"id":"demo","name":"D","version":"1.0.0","api":1,"engines":{"smind":">=99.0.0"}}`), "0.15.0"); err == nil {
 		t.Fatal("engines gate not enforced")
-	}
-}
-
-// TestParseManifest_DevBuildEngines: ParseManifest accepts a -dev build for a
-// range its release core satisfies and rejects one it does not.
-func TestParseManifest_DevBuildEngines(t *testing.T) {
-	m := func(rng string) []byte {
-		return []byte(`{"id":"demo","name":"Demo","version":"1.0.0","api":1,"engines":{"smind":"` + rng + `"},"capabilities":["tasks.read"]}`)
-	}
-	if _, err := ParseManifest(m(">=0.15.0"), "0.26.0-dev+abc"); err != nil {
-		t.Fatalf("dev build rejected: %v", err)
-	}
-	if _, err := ParseManifest(m(">=0.27.0"), "0.26.0-dev+abc"); err == nil {
-		t.Fatal("dev build 0.26.0 accepted for >=0.27.0")
 	}
 }

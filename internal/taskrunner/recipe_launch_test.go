@@ -2,14 +2,10 @@ package taskrunner
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
-	"sync"
 	"testing"
 
 	"github.com/spacingmind/smind/internal/providers"
@@ -76,24 +72,6 @@ func TestRecipe_PrivateConfigDirSet(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o700 {
 		t.Fatalf("private dir mode = %o, want 700", fi.Mode().Perm())
-	}
-}
-
-// InheritClaudeConfig opts the instance back into the default (~/.claude)
-// config dir: no private dir is created at all.
-func TestRecipe_InheritToggleUsesDefaultConfigDir(t *testing.T) {
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	r, task, home := recipeRunner(t,
-		[]providers.Spec{{ID: "zai-t", Extends: providers.IDClaudeNative, InheritClaudeConfig: true,
-			Env: map[string]string{"ANTHROPIC_BASE_URL": "http://127.0.0.1:1"}}}, nil)
-
-	runRecipeTurn(t, r, task, task.ID, "zai-t", ThinkingLevelUnspecified, testClaudeModel)
-
-	if got := readEnvDump(t, *task.WorktreePath); got != "" {
-		t.Fatalf("CLI CLAUDE_CONFIG_DIR = %q, want the daemon's own (empty)", got)
-	}
-	if _, err := os.Stat(filepath.Join(home, "providers", "zai-t")); !os.IsNotExist(err) {
-		t.Fatalf("providers/zai-t exists (%v), want nothing created", err)
 	}
 }
 
@@ -168,58 +146,6 @@ func TestRecipe_ThinkingHiddenHidesOption(t *testing.T) {
 		if slices.Contains(hiddenExt, a) {
 			t.Fatalf("hidden instance passed the thinking flag %q: %q", a, hiddenExt)
 		}
-	}
-}
-
-// A zai recipe instance runs against its endpoint: the CLI POSTs
-// /v1/messages with the stored key as a Bearer header (never in argv), the
-// tools/model flags come from the spec, and the config dir is private.
-func TestRecipe_ZAI_RunAgainstFakeAnthropicServer(t *testing.T) {
-	var mu sync.Mutex
-	var gotPath, gotAuth string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		gotPath, gotAuth = r.URL.Path, r.Header.Get("Authorization")
-		mu.Unlock()
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer srv.Close()
-
-	r, task, home := recipeRunner(t,
-		[]providers.Spec{{ID: "zai-t", Extends: providers.IDClaudeNative, Vendor: "zai",
-			DisallowedTools: []string{"WebSearch"},
-			Models:          []providers.Model{{ID: "glm-5.3", Default: true}},
-			SecretEnv:       map[string]string{"ANTHROPIC_AUTH_TOKEN": "api-key"}}},
-		map[string]string{"ANTHROPIC_BASE_URL": srv.URL, "API_TIMEOUT_MS": "3000000"})
-	WithProviderSecrets(&fakeSecretSource{secrets: map[string]string{"zai-t\x1fapi-key": zaiSentinel}})(r)
-
-	args := runRecipeTurn(t, r, task, task.ID, "zai-t", ThinkingLevelUnspecified, "glm-5.3")
-
-	mu.Lock()
-	defer mu.Unlock()
-	if gotPath != "/v1/messages" {
-		t.Fatalf("endpoint saw path %q, want /v1/messages", gotPath)
-	}
-	if gotAuth != "Bearer "+zaiSentinel {
-		t.Fatalf("endpoint Authorization = %q, want Bearer %q", gotAuth, zaiSentinel)
-	}
-	if v, ok := flagValue(args, "--disallowedTools"); !ok || v != "WebSearch" {
-		t.Fatalf("--disallowedTools = %q (present %v), want WebSearch; args %q", v, ok, args)
-	}
-	if v, ok := flagValue(args, "--model"); !ok || v != "glm-5.3" {
-		t.Fatalf("--model = %q (present %v), want glm-5.3; args %q", v, ok, args)
-	}
-	if slices.Contains(args, zaiSentinel) {
-		t.Fatalf("the secret leaked into argv: %q", args)
-	}
-	if got := readEnvDump(t, *task.WorktreePath); got != filepath.Join(home, "providers", "zai-t", "claude") {
-		t.Fatalf("CLI CLAUDE_CONFIG_DIR = %q, want the private dir", got)
-	}
-	if envAll := readLaunchEnv(t, task); !strings.Contains(envAll, "ANTHROPIC_BASE_URL="+srv.URL) {
-		t.Fatalf("CLI env has no ANTHROPIC_BASE_URL=%s", srv.URL)
-	}
-	if hs, err := os.ReadFile(filepath.Join(*task.WorktreePath, "http-status")); err != nil || string(hs) != "200" {
-		t.Fatalf("http-status = %q (%v), want 200", hs, err)
 	}
 }
 

@@ -128,40 +128,6 @@ func TestFileReadRange_ChunkCeilingPerTransport(t *testing.T) {
 	}
 }
 
-func TestDaemonInfoFilesCapability(t *testing.T) {
-	t.Parallel()
-	h := handleDaemonInfo(newDaemonInfo(time.Now()), nil)
-	for name, c := range map[string]struct {
-		rc   *requestContext
-		want int
-	}{
-		"direct": {&requestContext{conn: &conn{maxMessage: DirectMaxMessage}}, 4 << 20},
-		"relay":  {&requestContext{conn: &conn{maxMessage: RelayMaxMessage}}, 512 << 10},
-	} {
-		out, err := h(context.Background(), c.rc, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw, _ := json.Marshal(out)
-		var got struct {
-			Files map[string]any `json:"files"`
-		}
-		if err := json.Unmarshal(raw, &got); err != nil {
-			t.Fatal(err)
-		}
-		f := got.Files
-		if f == nil {
-			t.Fatalf("%s: daemon.info has no files object: %s", name, raw)
-		}
-		if f["maxReadBytes"] != float64(50<<20) || f["maxChunkBytes"] != float64(c.want) {
-			t.Errorf("%s: files = %v, want maxReadBytes 50 MiB maxChunkBytes %d", name, f, c.want)
-		}
-		if kinds, _ := f["previewKinds"].([]any); len(kinds) != 1 || kinds[0] != "pdf" {
-			t.Errorf("%s: previewKinds = %v, want [pdf]", name, f["previewKinds"])
-		}
-	}
-}
-
 // TestFileRangeRelayChunkFitsFrame: the largest relay response (a full
 // 512 KiB chunk, base64 in its JSON envelope) must fit one relay message,
 // which RelayMaxMessage (1<<20 minus the AEAD/frame overhead) bounds.

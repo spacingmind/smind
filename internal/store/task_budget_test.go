@@ -125,30 +125,6 @@ func TestTreeKnownCost_SumsSubtreeIncludingArchived(t *testing.T) {
 	}
 }
 
-func TestTreeKnownCost_UnknownRunsPartialNotCounted(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	ws, _ := s.CreateWorkspace(Workspace{Path: "/r", Title: "r", RoutingPolicy: "hard"})
-	root, err := s.CreateTask(Task{WorkspaceID: ws.ID, Title: "root", Status: "created"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := func(v float64) *float64 { return &v }
-	budgetRun(t, s, root.ID, "ok", "done", f(1), true)
-	budgetRun(t, s, root.ID, "nousage", "done", nil, false)     // no usage row
-	budgetRun(t, s, root.ID, "nullcost", "done", nil, true)     // usage row, NULL cost
-	budgetRun(t, s, root.ID, "live", "running", f(50), true)    // running with a usage row: counted
-	budgetRun(t, s, root.ID, "liveless", "running", nil, false) // running without usage: not unknown
-
-	known, unknown, err := s.TreeKnownCost(root.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if known != 51 || unknown != 2 {
-		t.Fatalf("TreeKnownCost = %v, %d, want 51, 2", known, unknown)
-	}
-}
-
 func TestTreeBudgetCountsRemoteSpend(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

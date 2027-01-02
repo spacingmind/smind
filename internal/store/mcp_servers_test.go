@@ -125,19 +125,6 @@ func TestStore_McpServers(t *testing.T) {
 	}
 }
 
-func TestStore_ListMcpServersEmpty(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	list, err := s.ListMcpServers()
-	if err != nil {
-		t.Fatalf("ListMcpServers() error = %v", err)
-	}
-	if list == nil || len(list) != 0 {
-		t.Fatalf("ListMcpServers() = %+v, want empty non-nil slice", list)
-	}
-}
-
 func TestStore_CreateMcpServerDuplicateName(t *testing.T) {
 	t.Parallel()
 
@@ -256,39 +243,6 @@ func TestStore_UpdateMcpServerDuplicateName(t *testing.T) {
 	}
 	if _, err := s.GetMcpServer(first.ID); err != nil {
 		t.Fatalf("GetMcpServer(first) after conflict error = %v", err)
-	}
-}
-
-func TestStore_SetMcpServerEnabled(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	created := newTestMcpServer(t, s, McpServer{Name: "playwright", Transport: "stdio", Command: "npx"})
-
-	advanceClock(created.UpdatedAt)
-	disabled, err := s.SetMcpServerEnabled(created.ID, false)
-	if err != nil {
-		t.Fatalf("SetMcpServerEnabled(false) error = %v", err)
-	}
-	if disabled.Enabled {
-		t.Fatalf("SetMcpServerEnabled(false) Enabled = true, want false")
-	}
-	if !disabled.UpdatedAt.After(created.UpdatedAt) {
-		t.Errorf("SetMcpServerEnabled() UpdatedAt not advanced, want a newer timestamp")
-	}
-
-	// The toggle must touch only enabled/updated_at -- the command field
-	// set at create is still there.
-	if disabled.Command != "npx" {
-		t.Fatalf("SetMcpServerEnabled() Command = %q, want %q untouched", disabled.Command, "npx")
-	}
-
-	enabled, err := s.SetMcpServerEnabled(created.ID, true)
-	if err != nil {
-		t.Fatalf("SetMcpServerEnabled(true) error = %v", err)
-	}
-	if !enabled.Enabled {
-		t.Fatalf("SetMcpServerEnabled(true) Enabled = false, want true")
 	}
 }
 

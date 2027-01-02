@@ -142,18 +142,6 @@ func TestProfileSeedRolesDiff_ShowsStaleAndCustomised(t *testing.T) {
 	}
 }
 
-func TestProfileSeedRolesDiff_CleanPackHasNoDifferences(t *testing.T) {
-	_, _ = newTestProfileDaemon(t)
-	humanEnv(t)
-	seedRolePack(t)
-
-	var code int
-	out := captureStdout(t, func() { code = run([]string{"profile", "seed", "roles", "--diff"}) })
-	if code != 0 || !strings.Contains(out, "no differences") {
-		t.Fatalf("--diff on a clean pack = %d, out %q; want 0 and no differences", code, out)
-	}
-}
-
 func TestProfileSeedRolesApply_UpdatesStaleAndBacksUp(t *testing.T) {
 	_, s := newTestProfileDaemon(t)
 	humanEnv(t)

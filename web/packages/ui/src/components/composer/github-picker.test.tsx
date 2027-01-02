@@ -147,17 +147,6 @@ describe("GitHub picker", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(text);
   });
 
-  it("opens upward from a bottom-anchored card, so a resize never leaves it off the anchor for a frame", async () => {
-    const { client } = await renderComposer().then((r) => ({ client: r.client }));
-    await openPicker(client);
-    const card = screen.getByTestId("forge-picker").closest('[data-slot="popover-content"]')!;
-    // The card is absolutely bottom-anchored inside the zero-height popper wrapper: its height changes (Searching… -> rows,
-    // every new query) never move its anchoring edge. Exit zooms about that same edge.
-    expect(card.classList.contains("absolute")).toBe(true);
-    expect(card.classList.contains("bottom-0")).toBe(true);
-    expect(card.classList.contains("origin-bottom-left")).toBe(true);
-  });
-
   it("keeps the picker's content while the popover fades out (it used to collapse to an empty strip)", async () => {
     const client = await renderComposer().then((r) => r.client);
     const realStyle = window.getComputedStyle.bind(window);

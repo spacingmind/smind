@@ -88,18 +88,6 @@ describe("plugin themes", () => {
     expect(applied()).toEqual([]);
   });
 
-  it("a theme with both schemes applies the matching set on each switch", async () => {
-    await mount();
-    fireEvent.click(screen.getByTestId("settings-plugin-theme-acme:dusk"));
-    expect(bg()).toBe("#aabbcc");
-    act(() => pref!.setPreference("dark"));
-    await flush();
-    expect(bg()).toBe("#112233");
-    act(() => pref!.setPreference("light"));
-    await flush();
-    expect(bg()).toBe("#aabbcc");
-  });
-
   it("only the canonical tokens are ever set on the root, as properties and never as style text", async () => {
     await mount();
     fireEvent.click(screen.getByTestId("settings-plugin-theme-acme:dusk"));

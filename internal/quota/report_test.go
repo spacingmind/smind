@@ -81,34 +81,6 @@ func TestReportRoundtripAndVersioning(t *testing.T) {
 	}
 }
 
-func TestToneThresholds(t *testing.T) {
-	t.Parallel()
-
-	pct := func(v float64) *float64 { return &v }
-	tests := []struct {
-		name string
-		in   *float64
-		want Tone
-	}{
-		{"nil default", nil, ToneDefault},
-		{"zero ok", pct(0), ToneOK},
-		{"69.9 ok", pct(69.9), ToneOK},
-		{"70 warning", pct(70), ToneWarning},
-		{"90 warning", pct(90), ToneWarning},
-		{"90.1 danger", pct(90.1), ToneDanger},
-		{"100 danger", pct(100), ToneDanger},
-		{"150 danger", pct(150), ToneDanger},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := ToneFromUsedPct(tt.in); got != tt.want {
-				t.Errorf("ToneFromUsedPct(%v) = %q, want %q", tt.in, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestWindowAppliesTo(t *testing.T) {
 	t.Parallel()
 

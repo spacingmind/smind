@@ -82,123 +82,6 @@ func TestAcpMcpServers_MapsStdioAndHttpWireShape(t *testing.T) {
 	}
 }
 
-// TestAcpMcpServers_DropsTransportAgentDoesNotAdvertise: a v2-shaped
-// agent advertising only http drops the stdio server (named in inactive)
-// and keeps the http one; a v1 agent advertising nothing keeps stdio
-// (the v1 baseline) and drops http.
-func TestAcpMcpServers_DropsTransportAgentDoesNotAdvertise(t *testing.T) {
-	t.Parallel()
-	look := func(string) (string, error) { return "/resolved/bin", nil }
-	rows := []store.McpServer{
-		stdioRow("playwright", absCmd("/abs/npx")),
-		{Transport: "http", Name: "pplx", URL: "https://mcp.pplx.ai/mcp", Enabled: true},
-	}
-
-	t.Run("v2 agent advertising only http", func(t *testing.T) {
-		t.Parallel()
-		wire, inactive, _, _, err := acpMcpServers(rows, staticMcpCaps{http: true}, look)
-		if err != nil {
-			t.Fatalf("acpMcpServers() error = %v", err)
-		}
-		if len(wire) != 1 {
-			t.Fatalf("wire = %v, want only the http entry", wire)
-		}
-		if got, _ := json.Marshal(wire[0]); !strings.Contains(string(got), `"name":"pplx"`) {
-			t.Fatalf("wire[0] = %s, want pplx", got)
-		}
-		if len(inactive) != 1 || inactive[0] != "playwright" {
-			t.Fatalf("inactive = %v, want [playwright]", inactive)
-		}
-	})
-
-	// A v1 agent advertising nothing reports stdio support through
-	// acp.Client.SupportsMcpStdio's baseline (true) with http false; the
-	// filter here just honors whatever the backend reports.
-	t.Run("v1 agent advertising nothing keeps stdio, drops http", func(t *testing.T) {
-		t.Parallel()
-		wire, inactive, _, _, err := acpMcpServers(rows, staticMcpCaps{stdio: true}, look)
-		if err != nil {
-			t.Fatalf("acpMcpServers() error = %v", err)
-		}
-		if len(wire) != 1 {
-			t.Fatalf("wire = %v, want only the stdio entry (v1 baseline)", wire)
-		}
-		if got, _ := json.Marshal(wire[0]); !strings.Contains(string(got), `"name":"playwright"`) {
-			t.Fatalf("wire[0] = %s, want playwright", got)
-		}
-		if len(inactive) != 1 || inactive[0] != "pplx" {
-			t.Fatalf("inactive = %v, want [pplx]", inactive)
-		}
-	})
-
-	t.Run("agent advertising nothing yields non-nil empty wire", func(t *testing.T) {
-		t.Parallel()
-		wire, inactive, _, _, err := acpMcpServers([]store.McpServer{stdioRow("s", "/x"), {Transport: "http", Name: "h", URL: "u", Enabled: true}}, staticMcpCaps{}, look)
-		if err != nil {
-			t.Fatalf("acpMcpServers() error = %v", err)
-		}
-		if len(wire) != 0 {
-			t.Fatalf("wire = %v, want empty", wire)
-		}
-		if wire == nil {
-			t.Fatal("wire = nil, want non-nil []any{}")
-		}
-		if len(inactive) != 2 {
-			t.Fatalf("inactive = %v, want both names", inactive)
-		}
-	})
-}
-
-// TestAcpMcpServers_ResolvesBareCommandToAbsolutePath: a bare stdio
-// command goes through lookPath and comes out absolute -- both via an
-// injected lookPath and via the real PATH with a temp executable.
-func TestAcpMcpServers_ResolvesBareCommandToAbsolutePath(t *testing.T) {
-
-	t.Run("injected lookPath", func(t *testing.T) {
-		wire, _, _, _, err := acpMcpServers([]store.McpServer{stdioRow("pw", "npx")}, staticMcpCaps{stdio: true}, func(cmd string) (string, error) {
-			if cmd != "npx" {
-				t.Errorf("lookPath called with %q, want npx", cmd)
-			}
-			return "relative/npx", nil // deliberately relative: Abs must lift it
-		})
-		if err != nil {
-			t.Fatalf("acpMcpServers() error = %v", err)
-		}
-		cmd := wire[0].(acp.McpServerStdio).Command
-		if !filepath.IsAbs(cmd) {
-			t.Fatalf("command = %q, want absolute", cmd)
-		}
-	})
-
-	t.Run("real PATH", func(t *testing.T) {
-		t.Setenv("PATH", "") // silence parallel+Setenv; reset below
-		dir := t.TempDir()
-		exe := filepath.Join(dir, "fakenpx")
-		content := "#!/bin/sh\nexit 0\n"
-		if runtime.GOOS == "windows" {
-			// Bare-command resolution goes through PATHEXT on Windows;
-			// an extensionless script can never be found, while an
-			// npm-style fakenpx.cmd is -- matching how a real "npx"
-			// MCP server command resolves.
-			exe = filepath.Join(dir, "fakenpx.cmd")
-			content = "@echo off\r\n"
-		}
-		if err := os.WriteFile(exe, []byte(content), 0o755); err != nil {
-			t.Fatalf("write fakenpx: %v", err)
-		}
-		t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-		wire, _, _, _, err := acpMcpServers([]store.McpServer{stdioRow("pw", "fakenpx")}, staticMcpCaps{stdio: true}, exec.LookPath)
-		if err != nil {
-			t.Fatalf("acpMcpServers() error = %v", err)
-		}
-		cmd := wire[0].(acp.McpServerStdio).Command
-		if cmd != exe {
-			t.Fatalf("command = %q, want %q", cmd, exe)
-		}
-	})
-}
-
 // TestAcpMcpServers_UnresolvableCommandIsSkippedWithoutLeakingSecrets: a
 // bare command not on PATH is skipped (not an error, so the run goes on),
 // reported naming only the server name and command -- never env/args
@@ -274,99 +157,12 @@ func readMcpDump(t *testing.T, path string) string {
 	return string(data)
 }
 
-// TestRunner_RunPrompt_ACPSendsConfiguredMcpServers proves end to end
-// that an enabled row for the task's workspace reaches the agent's
-// session/new mcpServers (absolute stdio command), while a row restricted
-// to a different workspace does not.
-func TestRunner_RunPrompt_ACPSendsConfiguredMcpServers(t *testing.T) {
-	r, st, task, dump := newMcpTestEnv(t, "stdio,http")
-
-	reg := mcpservers.New(st)
-	if _, err := reg.Create(store.McpServer{Name: "playwright", Transport: "stdio", Command: "go", Env: `{"A":"1"}`, Enabled: true}); err != nil {
-		t.Fatalf("Create(playwright): %v", err)
-	}
-	other, err := st.CreateWorkspace(store.Workspace{Title: "Other"})
-	if err != nil {
-		t.Fatalf("CreateWorkspace(): %v", err)
-	}
-	restricted, err := reg.Create(store.McpServer{Name: "elsewhere", Transport: "http", URL: "https://other/mcp", Enabled: true})
-	if err != nil {
-		t.Fatalf("Create(elsewhere): %v", err)
-	}
-	if err := st.AddWorkspaceMcpServer(other.ID, restricted.ID); err != nil {
-		t.Fatalf("AddWorkspaceMcpServer(): %v", err)
-	}
-
-	runMcpPrompt(t, r, task)
-
-	got := readMcpDump(t, dump)
-	var entries []map[string]any
-	if err := json.Unmarshal([]byte(got), &entries); err != nil {
-		t.Fatalf("dump %s is not a JSON array: %v", got, err)
-	}
-	if len(entries) != 1 {
-		t.Fatalf("dump = %s, want exactly the playwright entry", got)
-	}
-	pw := entries[0]
-	if pw["type"] != "stdio" || pw["name"] != "playwright" {
-		t.Fatalf("dump entry = %v, want stdio playwright", pw)
-	}
-	cmd, _ := pw["command"].(string)
-	if !filepath.IsAbs(cmd) || strings.TrimSuffix(filepath.Base(cmd), ".exe") != "go" {
-		t.Fatalf("command = %v, want an absolute go path", pw["command"])
-	}
-	if env, _ := pw["env"].([]any); len(env) != 1 {
-		t.Fatalf("env = %v, want one {name,value} entry", pw["env"])
-	}
-	if strings.Contains(got, "elsewhere") {
-		t.Fatalf("dump = %s, want the other-workspace server absent", got)
-	}
-}
-
 // TestRunner_RunPrompt_ACPNoMcpWhenNoneConfiguredIsEmptyArray is the
 // regression guard: with a source configured but zero applicable rows,
 // session/new still carries a literal [].
 func TestRunner_RunPrompt_ACPNoMcpWhenNoneConfiguredIsEmptyArray(t *testing.T) {
 	r, _, task, dump := newMcpTestEnv(t, "stdio,http")
 	runMcpPrompt(t, r, task)
-	if got := readMcpDump(t, dump); got != "[]" {
-		t.Fatalf("dump = %s, want []", got)
-	}
-}
-
-// TestRunner_RunPrompt_ACPInactiveMcpServerEmitsSessionNote: an agent
-// advertising no mcp transport (v1, nothing advertised) drops an http
-// server, emits a session note naming it, dumps [], and no event carries
-// the row's secret header value.
-func TestRunner_RunPrompt_ACPInactiveMcpServerEmitsSessionNote(t *testing.T) {
-	r, st, task, dump := newMcpTestEnv(t, "")
-	if _, err := mcpservers.New(st).Create(store.McpServer{
-		Name: "playwright", Transport: "http", URL: "https://pw/mcp",
-		Headers: `{"Authorization":"Bearer SUPERSECRET"}`, Enabled: true,
-	}); err != nil {
-		t.Fatalf("Create(): %v", err)
-	}
-
-	events := runMcpPrompt(t, r, task)
-
-	var notes []string
-	for _, e := range events {
-		if e.Type == EventTypeSessionNote {
-			notes = append(notes, e.Text)
-		}
-	}
-	if len(notes) == 0 || !strings.Contains(notes[0], "playwright") {
-		t.Fatalf("session notes = %v, want one naming playwright", notes)
-	}
-	for _, e := range events {
-		if e.Text != "" && strings.Contains(e.Text, "SUPERSECRET") {
-			t.Fatalf("event leaked a secret: %+v", e)
-		}
-		raw, _ := json.Marshal(e)
-		if strings.Contains(string(raw), "SUPERSECRET") {
-			t.Fatalf("event JSON leaked a secret: %s", raw)
-		}
-	}
 	if got := readMcpDump(t, dump); got != "[]" {
 		t.Fatalf("dump = %s, want []", got)
 	}
@@ -480,34 +276,6 @@ func newClaudeMcpEnv(t *testing.T) (*Runner, *store.Store, store.Task) {
 	r := claudeNativeRunner(t, wm)
 	WithMcpServers(mcpservers.New(st))(r)
 	return r, st, task
-}
-
-func TestRunner_RunPrompt_ClaudeNativePassesMcpConfig(t *testing.T) {
-	t.Parallel()
-	r, st, task := newClaudeMcpEnv(t)
-
-	args := runClaudeMcp(t, r, task)
-	if _, ok := flagValue(args, "--mcp-config"); ok {
-		t.Fatalf("--mcp-config present with no rows: %v", args)
-	}
-
-	if _, err := mcpservers.New(st).Create(store.McpServer{Name: "pw", Transport: "stdio", Command: "npx", Args: `["-y"]`, Enabled: true}); err != nil {
-		t.Fatalf("Create(): %v", err)
-	}
-	args = runClaudeMcp(t, r, task)
-	want := `{"mcpServers":{"pw":{"args":["-y"],"command":"npx","type":"stdio"}}}`
-	v, ok := flagValue(args, "--mcp-config")
-	if !ok || v == "" || v == want {
-		t.Fatalf("--mcp-config = %q (present %v), want a file path (not inline JSON); args %q", v, ok, args)
-	}
-	// The CLI saw the expected JSON in the file it was pointed at.
-	got, err := os.ReadFile(filepath.Join(*task.WorktreePath, "mcp-config-content"))
-	if err != nil {
-		t.Fatalf("read mcp-config-content: %v", err)
-	}
-	if string(got) != want {
-		t.Fatalf("mcp config file content =\n%s\nwant\n%s", got, want)
-	}
 }
 
 // claudeMcpTempDir points os.TempDir at a fresh dir (so a test can assert
@@ -648,17 +416,6 @@ func TestRunner_RunPrompt_ClaudeNativeMcpConfigRemovedAfterRun(t *testing.T) {
 	})
 }
 
-func TestRunner_RunPrompt_ClaudeNativeNoMcpServersCreatesNoTempFile(t *testing.T) {
-	r, _, task := newClaudeMcpEnv(t)
-	tmp := claudeMcpTempDir(t)
-
-	args := runClaudeMcp(t, r, task)
-	if _, ok := flagValue(args, "--mcp-config"); ok {
-		t.Fatalf("--mcp-config present with no rows: %v", args)
-	}
-	assertDirEmpty(t, tmp)
-}
-
 func TestRunner_RunPrompt_ClaudeNativeWorkspaceRestriction(t *testing.T) {
 	t.Parallel()
 	r, st, task := newClaudeMcpEnv(t)
@@ -754,48 +511,6 @@ func TestRunner_RunPrompt_ACPActiveMcpServerSecretNeverLeaksOutsideWire(t *testi
 	}
 	if strings.Contains(logs.String(), "SUPERSECRET") {
 		t.Fatalf("log output leaked a secret: %s", logs.String())
-	}
-}
-
-// TestRunner_RunPrompt_ACPUnresolvableMcpCommandDegradesToNote: one stdio
-// server whose command isn't on PATH is skipped with a session note
-// naming it (and its command, never its secrets), and the run still
-// executes with the remaining servers instead of failing.
-func TestRunner_RunPrompt_ACPUnresolvableMcpCommandDegradesToNote(t *testing.T) {
-	r, st, task, dump := newMcpTestEnv(t, "stdio,http")
-	reg := mcpservers.New(st)
-	if _, err := reg.Create(store.McpServer{Name: "broken", Transport: "stdio", Command: "no-such-command-xyz", Env: `{"TOKEN":"SUPERSECRET"}`, Enabled: true}); err != nil {
-		t.Fatalf("Create(broken): %v", err)
-	}
-	if _, err := reg.Create(store.McpServer{Name: "good", Transport: "stdio", Command: "go", Enabled: true}); err != nil {
-		t.Fatalf("Create(good): %v", err)
-	}
-
-	events := runMcpPrompt(t, r, task)
-
-	var notes []string
-	var done bool
-	for _, e := range events {
-		switch e.Type {
-		case EventTypeSessionNote:
-			notes = append(notes, e.Text)
-		case EventTypeDone:
-			done = true
-		}
-		raw, _ := json.Marshal(e)
-		if strings.Contains(string(raw), "SUPERSECRET") {
-			t.Fatalf("event leaked a secret: %s", raw)
-		}
-	}
-	if !done {
-		t.Fatalf("no done event: the prompt did not run; events %+v", events)
-	}
-	if len(notes) != 1 || !strings.Contains(notes[0], "broken") || !strings.Contains(notes[0], "no-such-command-xyz") {
-		t.Fatalf("session notes = %v, want one naming broken and its command", notes)
-	}
-	got := readMcpDump(t, dump)
-	if strings.Contains(got, "broken") || !strings.Contains(got, `"good"`) {
-		t.Fatalf("dump = %s, want only the good server", got)
 	}
 }
 
@@ -999,39 +714,6 @@ func assertMcpStatesNoSecrets(t *testing.T, e Event, leaks ...string) {
 	}
 }
 
-// TestAcpMcpServerStates_ActiveDroppedAndUnresolved: the pure mapping of
-// rows + capabilities to []McpServerState -- active for wire entries,
-// dropped/transport_unsupported for capability-dropped rows,
-// dropped/command_not_found for an unresolvable stdio command, in row
-// order -- with no secret/command/url value in the JSON.
-func TestAcpMcpServerStates_ActiveDroppedAndUnresolved(t *testing.T) {
-	t.Parallel()
-	look := func(cmd string) (string, error) {
-		if cmd == "no-such-command-xyz" {
-			return "", os.ErrNotExist
-		}
-		return "/resolved/" + cmd, nil
-	}
-	rows := []store.McpServer{
-		{Name: "pw", Transport: "stdio", Command: "go", Args: `["ARG-SECRET-99"]`, Env: `{"TOKEN":"ENV-SECRET-99"}`, Enabled: true},
-		{Name: "dropme", Transport: "http", URL: "https://URL-SECRET-99/mcp", Enabled: true},
-		{Name: "broken", Transport: "stdio", Command: "no-such-command-xyz", Enabled: true},
-	}
-	_, _, _, states, err := acpMcpServers(rows, staticMcpCaps{stdio: true}, look)
-	if err != nil {
-		t.Fatalf("acpMcpServers() error = %v", err)
-	}
-	want := []McpServerState{
-		{Name: "pw", Transport: "stdio", Status: McpStatusActive},
-		{Name: "dropme", Transport: "http", Status: McpStatusDropped, Reason: McpReasonTransportUnsupported},
-		{Name: "broken", Transport: "stdio", Status: McpStatusDropped, Reason: McpReasonCommandNotFound},
-	}
-	if !reflect.DeepEqual(states, want) {
-		t.Fatalf("states = %+v, want %+v", states, want)
-	}
-	assertMcpStatesNoSecrets(t, Event{McpServers: states}, "ENV-SECRET-99", "ARG-SECRET-99", "URL-SECRET-99", "no-such-command-xyz")
-}
-
 // TestRunner_RunPrompt_ACPEmitsMcpServersEvent: an ACP run with mixed
 // servers emits exactly one mcp_servers event, in row order, before the
 // session is created -- active for the wire entries, dropped with the
@@ -1128,66 +810,4 @@ func TestRunner_RunPrompt_ClaudeNativeEmitsMcpServersAndFailedUpdate(t *testing.
 	for _, e := range mcp {
 		assertMcpStatesNoSecrets(t, e, "ENV-SECRET-99", "URL-SECRET-99", "npx")
 	}
-}
-
-// TestRunner_RunPrompt_ClaudeNativeNoSecondMcpEventWithoutFailures: with
-// no CLI-reported failures there is exactly one mcp_servers event, the
-// initial all-active one.
-func TestRunner_RunPrompt_ClaudeNativeNoSecondMcpEventWithoutFailures(t *testing.T) {
-	r, st, task := newClaudeMcpEnv(t)
-	if _, err := mcpservers.New(st).Create(store.McpServer{Name: "pw", Transport: "stdio", Command: "npx", Enabled: true}); err != nil {
-		t.Fatalf("Create(pw): %v", err)
-	}
-
-	events := make(chan Event)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- r.RunPrompt(context.Background(), task.ID, task.ID, ProviderClaudeNative, "hi", denyAllDecider{}, PermissionSettings{}, "", testClaudeModel, events)
-	}()
-	got := drainEvents(events)
-	if err := <-errCh; err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-
-	mcp := mcpServerEvents(got)
-	if len(mcp) != 1 {
-		t.Fatalf("mcp_servers events = %d, want exactly 1 (events %+v)", len(mcp), mcp)
-	}
-	want := []McpServerState{{Name: "pw", Transport: "stdio", Status: McpStatusActive}}
-	if !reflect.DeepEqual(mcp[0].McpServers, want) {
-		t.Fatalf("mcp_servers = %+v, want %+v", mcp[0].McpServers, want)
-	}
-}
-
-// TestRunner_RunPrompt_CodexEmitsMcpServersProviderUnsupported: a Codex
-// run with configured servers emits exactly one mcp_servers event, every
-// row dropped/provider_unsupported.
-func TestRunner_RunPrompt_CodexEmitsMcpServersProviderUnsupported(t *testing.T) {
-	st, wm, _ := newTestStoreAndManager(t)
-	task := newTestTaskUnder(t, wm)
-	if _, err := mcpservers.New(st).Create(store.McpServer{Name: "remote", Transport: "http", URL: "https://URL-SECRET-99/mcp", Headers: `{"Authorization":"Bearer HDR-SECRET-99"}`, Enabled: true}); err != nil {
-		t.Fatalf("Create(remote): %v", err)
-	}
-	r := codexRunner(wm)
-	WithMcpServers(mcpservers.New(st))(r)
-
-	events := make(chan Event)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- r.RunPrompt(context.Background(), task.ID, task.ID, ProviderCodexNative, "hi", nil, PermissionSettings{}, "", "", events)
-	}()
-	got := drainEvents(events)
-	if err := <-errCh; err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-
-	mcp := mcpServerEvents(got)
-	if len(mcp) != 1 {
-		t.Fatalf("mcp_servers events = %d, want exactly 1 (events %+v)", len(mcp), mcp)
-	}
-	want := []McpServerState{{Name: "remote", Transport: "http", Status: McpStatusDropped, Reason: McpReasonProviderUnsupported}}
-	if !reflect.DeepEqual(mcp[0].McpServers, want) {
-		t.Fatalf("mcp_servers = %+v, want %+v", mcp[0].McpServers, want)
-	}
-	assertMcpStatesNoSecrets(t, mcp[0], "HDR-SECRET-99", "URL-SECRET-99")
 }

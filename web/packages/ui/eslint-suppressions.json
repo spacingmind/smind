@@ -4,11 +4,6 @@
       "count": 1
     }
   },
-  "src/components/app-sidebar-rail.test.tsx": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
   "src/components/composer/use-slash-command.ts": {
     "react-hooks/exhaustive-deps": {
       "count": 1

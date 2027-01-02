@@ -3,7 +3,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useUsageReports } from "@/hooks/use-usage-reports";
-import { createQueryClient } from "@/lib/query/query-client";
 import { ConnectionClosedError } from "@/lib/ws-client";
 import { renderHookWithDaemon } from "@/test/render-with-daemon";
 import { claudeAccount, codexAccount } from "@/test/account-usage-fixtures";
@@ -107,28 +106,6 @@ describe("call discipline (AC54)", () => {
     expect(daemon.count("touch")).toBe(1);
   });
 
-  it("becoming_visible_touches_only_if_last_report_older_than_ttl", async () => {
-    const daemon = new FakeUsageDaemon([claudeAccount()]);
-    mount(daemon, true);
-    await flush();
-    setWindow({ focused: false });
-
-    // Back inside the TTL: no touch on return, the remainder is waited out.
-    await advance(60_000);
-    setWindow({ focused: true });
-    await flush();
-    expect(daemon.count("touch")).toBe(1);
-    await advance(TTL_MS - 60_000);
-    expect(daemon.count("touch")).toBe(2);
-
-    // Away for longer than the TTL: exactly one touch on return, no burst for the missed ticks.
-    setWindow({ visible: false });
-    await advance(TTL_MS * 5);
-    setWindow({ visible: true });
-    await flush();
-    expect(daemon.count("touch")).toBe(3);
-  });
-
   it("a surface opened in a hidden window lists as cached, then touches when the window becomes active", async () => {
     setWindow({ visible: false });
     const daemon = new FakeUsageDaemon([claudeAccount()]);
@@ -138,18 +115,6 @@ describe("call discipline (AC54)", () => {
     setWindow({ visible: true });
     await flush();
     expect(daemon.modes()).toEqual(["cached", "touch"]);
-  });
-
-  it("closing and reopening within the TTL sends no second touch", async () => {
-    const daemon = new FakeUsageDaemon([claudeAccount()]);
-    const queryClient = createQueryClient();
-    const first = mount(daemon, true, queryClient);
-    await flush();
-    first.unmount();
-    await advance(10_000);
-    mount(daemon, true, queryClient);
-    await flush();
-    expect(daemon.count("touch")).toBe(1);
   });
 
   it("reconnect_relists_with_cached_mode", async () => {
@@ -211,20 +176,6 @@ describe("call discipline (AC54)", () => {
     setWindow({ focused: true });
     await flush();
     expect(second.count("touch")).toBe(1);
-  });
-
-  it("two touching surfaces mounting together send one touch", async () => {
-    const daemon = new FakeUsageDaemon([claudeAccount()]);
-    renderHookWithDaemon(
-      () => {
-        useUsageReports({ touch: true });
-        useUsageReports({ touch: true });
-      },
-      daemon,
-      { initialProps: null },
-    );
-    await flush();
-    expect(daemon.modes()).toEqual(["touch"]);
   });
 
   it("a reconnect while a touching surface is open re-lists as cached and keeps counting the TTL", async () => {

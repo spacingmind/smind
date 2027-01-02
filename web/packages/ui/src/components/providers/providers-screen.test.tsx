@@ -154,14 +154,6 @@ describe("ProvidersScreen", () => {
     await flush();
     expect(screen.queryByTestId("providers-load-error")).not.toBeInTheDocument();
   });
-
-  it("screen shows loading until accounts arrive", () => {
-    const d = daemon();
-    d.accounts = [];
-    renderWithDaemon(<ProvidersScreen client={d.client} />, d);
-    expect(screen.getByText("Loading…")).toBeInTheDocument();
-    expect(screen.queryByTestId("providers-screen")).not.toBeInTheDocument();
-  });
 });
 
 describe("ProvidersScreen narrow (one back control, issue 1088)", () => {

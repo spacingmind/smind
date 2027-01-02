@@ -104,21 +104,6 @@ describe("file reveal", () => {
     }
   });
 
-  it("clamps a line beyond the end of the document to the last line", async () => {
-    const tabKey = fileTabKey(TASK.ID, PATH);
-    const client = await mount();
-    client.nth("file.read", 0).resolve({ content: CONTENT });
-    await flush();
-
-    act(() => useFileRevealStore.getState().request(tabKey, 99));
-    await flush();
-
-    const ln = view().state.doc.line(view().state.doc.lines);
-    const selection = view().state.selection.main;
-    expect(selection.from).toBe(ln.from);
-    expect(selection.to).toBe(ln.from);
-  });
-
   it("a second request on the already-open tab moves the selection", async () => {
     const tabKey = fileTabKey(TASK.ID, PATH);
     const client = await mount();

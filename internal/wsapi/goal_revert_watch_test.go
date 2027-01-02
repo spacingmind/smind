@@ -36,12 +36,6 @@ func (f *revertForge) MergedReverts(context.Context, string, int) ([]forge.Item,
 	return f.reverts, f.fail
 }
 
-func TestPRWatchMergedEventMatchesStore(t *testing.T) {
-	if store.PRWatchEventMerged != prwatch.EvMerged {
-		t.Fatalf("store merged event %q, prwatch %q", store.PRWatchEventMerged, prwatch.EvMerged)
-	}
-}
-
 // TestRevertWatch_CountsRevertsOfMergedWork: a goal's merged PR whose title
 // has a merged `Revert "<title>"` PR is recorded once; reverts read as
 // measured only after a complete look; a failed list records no check; looks

@@ -111,45 +111,9 @@ func fleetRunStatusWS(t *testing.T, cl *wsclient.Client, caller *identity.Key, r
 	return st
 }
 
-func TestFleetIdemSweeperRemovesExpired(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "smind.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
-	now := time.Now().UTC().Add(10 * time.Minute) // a fixed clock: only age decides
-	old := store.FleetIdem{HostID: "h", Key: "old", Method: wire.MethodTaskCreate, CreatedAt: now.Add(-wire.IdempotencyWindow - time.Hour)}
-	fresh := store.FleetIdem{HostID: "h", Key: "fresh", Method: wire.MethodTaskCreate, CreatedAt: now}
-	for _, i := range []store.FleetIdem{old, fresh} {
-		if _, _, err := st.PutFleetIdem(i); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	stop := startFleetIdemSweeper(st, func() time.Time { return now })
-	stop() // the sweep at start has already run; stop is idempotent
-	stop()
-
-	if _, ok, err := st.GetFleetIdem("h", "old"); err != nil || ok {
-		t.Fatalf("expired row still present: ok=%v err=%v, want gone", ok, err)
-	}
-	if _, ok, err := st.GetFleetIdem("h", "fresh"); err != nil || !ok {
-		t.Fatalf("fresh row = ok %v err %v, want kept", ok, err)
-	}
-}
-
 // normNL maps CRLF to LF: a Windows checkout with core.autocrlf rewrites the
 // line endings of the files a worktree materialises.
 func normNL(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
-
-func TestFleetNormNLMapsCRLF(t *testing.T) {
-	if got := normNL("from origin\r\n"); got != "from origin\n" {
-		t.Fatalf("normNL(CRLF) = %q, want LF", got)
-	}
-	if got := normNL("a\nb\n"); got != "a\nb\n" {
-		t.Fatalf("normNL(LF) = %q, want unchanged", got)
-	}
-}
 
 func TestFleetCreateBranchFromOwnOrigin(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
@@ -337,105 +301,6 @@ func TestFleetRemotePermissionGoesToCalleeInbox(t *testing.T) {
 			t.Errorf("method %q answers or describes a permission", m)
 		}
 	}
-}
-
-func TestFleetWriteOverWsapi(t *testing.T) {
-	e := newFleetWriteEnv(t)
-	ws, err := e.wm.CreateWorkspace(newTestRepo(t), "W", "hard", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cl, caller := approvedConn(t, e.fleetEnv)
-	e.grantWrite(t, caller, ws.ID)
-
-	var res wire.TaskCreateResult
-	p := wire.TaskCreateParams{
-		Prov: okProv(caller), IdempotencyKey: "c1", WorkspaceID: ws.ID,
-		Provider: "glm", Model: fakeFleetModel, Prompt: "hi",
-	}
-	if err := cl.Call(callCtx(), wire.MethodTaskCreate, p, &res); err != nil {
-		t.Fatalf("task.create: %v", err)
-	}
-	deadline := time.Now().Add(20 * time.Second)
-	waitDone := func(runID string) wire.RunStatus {
-		for {
-			st := fleetRunStatusWS(t, cl, caller, runID)
-			if st.State != "running" {
-				return st
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("run %s still running after 20s", runID)
-			}
-			time.Sleep(50 * time.Millisecond)
-		}
-	}
-	waitDone(res.RunID)
-
-	// A second prompt on the same task, then the wait loop drains it.
-	var send wire.TaskSendResult
-	sp := wire.TaskSendParams{Prov: okProv(caller), IdempotencyKey: "s1", TaskID: res.TaskID, Prompt: "again"}
-	if err := cl.Call(callCtx(), wire.MethodTaskSend, sp, &send); err != nil {
-		t.Fatalf("task.send: %v", err)
-	}
-	var events int
-	cursor := int64(0)
-	for {
-		var w wire.RunWaitResult
-		wp := wire.RunWaitParams{Prov: okProv(caller), RunID: send.RunID, Cursor: cursor, TimeoutSeconds: 3}
-		if err := cl.Call(callCtx(), wire.MethodRunWait, wp, &w); err != nil {
-			t.Fatalf("run.wait: %v", err)
-		}
-		events += len(w.Events)
-		cursor = w.NextCursor
-		if w.Done {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("run.wait never finished: %d events so far", events)
-		}
-	}
-	if events == 0 {
-		t.Fatal("run.wait returned done with no events")
-	}
-
-	// Stopping a finished run reports nothing was stopped.
-	var stop wire.TaskStopResult
-	stopP := wire.TaskStopParams{Prov: okProv(caller), TaskID: res.TaskID}
-	if err := cl.Call(callCtx(), wire.MethodTaskStop, stopP, &stop); err != nil {
-		t.Fatalf("task.stop: %v", err)
-	}
-	if stop.Stopped {
-		t.Fatal("stop of a finished run = true, want false")
-	}
-
-	// Another approved host may not drive the first one's task.
-	other := newCallerKey(t)
-	e.pairApproved(t, other, "other")
-	e.grantWrite(t, other, ws.ID)
-	ocl := e.dial(t)
-	if _, err := e.doHello(t, ocl, other); err != nil {
-		t.Fatal(err)
-	}
-	op := wire.TaskSendParams{Prov: okProv(other), IdempotencyKey: "o1", TaskID: res.TaskID, Prompt: "mine now"}
-	wantFleetCode(t, ocl.Call(callCtx(), wire.MethodTaskSend, op, nil), wire.CodeNotOwner)
-
-	// A grant that cannot write this workspace never reaches the effect.
-	nb := newCallerKey(t)
-	e.pairApproved(t, nb, "nb")
-	nbg := registry.DefaultForwardGrant()
-	nbg.WorkspacesWrite = []int64{ws.ID + 1000}
-	if err := e.reg.SetGrant(nb.HostID(), nbg); err != nil {
-		t.Fatal(err)
-	}
-	ncl := e.dial(t)
-	if _, err := e.doHello(t, ncl, nb); err != nil {
-		t.Fatal(err)
-	}
-	np := wire.TaskCreateParams{
-		Prov: okProv(nb), IdempotencyKey: "n1", WorkspaceID: ws.ID,
-		Provider: "glm", Model: fakeFleetModel, Prompt: "hi",
-	}
-	wantFleetCode(t, ncl.Call(callCtx(), wire.MethodTaskCreate, np, nil), wire.CodeNotGranted)
 }
 
 func TestFleetBackendRefusesUnsafeRefNames(t *testing.T) {

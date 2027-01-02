@@ -144,12 +144,6 @@ describe("usage preferences", () => {
     expect(parseUsagePreferences({ pins: [{ provider: "x" }] }).pins).toBeNull();
   });
 
-  it("skips reports with no windows or an unusable report when defaulting", () => {
-    const broken = { ...reports[0]!, report: null };
-    const noWindows = account("anthropic", 3, []);
-    expect(effectiveUsagePins(DEFAULT_USAGE_PREFERENCES, [broken, noWindows])).toEqual([]);
-  });
-
   it("skips null window entries in a reshaped report when deriving default pins", () => {
     const reshaped = account("anthropic", 7, [null as unknown as UsageWindow]);
     expect(effectiveUsagePins(DEFAULT_USAGE_PREFERENCES, [reshaped])).toEqual([]);

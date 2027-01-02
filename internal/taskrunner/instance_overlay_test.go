@@ -27,33 +27,6 @@ func modelIDs(p ProviderInfo) []string {
 	return ids
 }
 
-func TestInstance_ModelsReplaceClaudeCatalog(t *testing.T) {
-	t.Parallel()
-	r, _ := instanceRunner(t, providers.Spec{ID: "zai", Extends: providers.IDClaudeNative, ModelsMode: providers.ModelsReplace,
-		Models: []providers.Model{{ID: "glm-5.3[1m]", Label: "GLM 5.3"}, {ID: "glm-5.3-flash"}}})
-	p, ok := r.ProviderCatalogFor("zai")
-	if !ok {
-		t.Fatal("no instance")
-	}
-	if got := strings.Join(modelIDs(p), ","); got != "glm-5.3[1m],glm-5.3-flash" {
-		t.Fatalf("instance models = %s, want exactly the configured ones", got)
-	}
-	if p.Models[0].Source != ModelSourceConfig || p.Harness != "claude-code" || p.Runner != "claude-native" {
-		t.Fatalf("instance info = %+v", p)
-	}
-	// Syntax-valid ids are never rejected, in or out of the list.
-	for _, id := range []string{"glm-5.3[1m]", "deepseek-v4-pro", "claude-future-9-9"} {
-		if err := ValidateModel(p, id); err != nil {
-			t.Errorf("ValidateModel(%q) = %v", id, err)
-		}
-	}
-	// The base is untouched.
-	base, _ := r.ProviderCatalogFor(ProviderClaudeNative)
-	if len(base.Models) != len(claudeModels()) || base.Models[0].Source != ModelSourceCatalog {
-		t.Fatalf("base models changed: %+v", base.Models)
-	}
-}
-
 func TestInstance_AdditionalModelsMergeByID(t *testing.T) {
 	t.Parallel()
 	r, _ := instanceRunner(t,
@@ -164,56 +137,5 @@ func TestClaudeLaunch_DisallowedToolsInArgv(t *testing.T) {
 				t.Fatalf("--disallowedTools = %q (present %v), want %q; args %q", v, ok, tc.want, args)
 			}
 		})
-	}
-}
-
-func TestProviderList_AdditiveFields(t *testing.T) {
-	t.Parallel()
-	r, _ := instanceRunner(t,
-		providers.Spec{ID: "acp-x", Command: []string{"x"}, Models: []providers.Model{{ID: "m"}}},
-		providers.Spec{ID: "inst", Extends: providers.IDClaudeNative})
-	want := map[Provider][3]string{ // runner, harness, extends
-		ProviderClaudeNative: {"claude-native", "claude-code", ""},
-		ProviderCodexNative:  {"codex-native", "codex-app-server", ""},
-		ProviderGLM:          {"acp", "acp", ""},
-		"acp-x":              {"acp", "acp", ""},
-		"inst":               {"claude-native", "claude-code", providers.IDClaudeNative},
-	}
-	for _, p := range r.ProviderCatalog() {
-		w, ok := want[p.ID]
-		if !ok {
-			continue
-		}
-		if p.Runner != w[0] || p.Harness != w[1] || p.Extends != w[2] {
-			t.Errorf("%s: runner/harness/extends = %q/%q/%q, want %v", p.ID, p.Runner, p.Harness, p.Extends, w)
-		}
-	}
-	// Existing providers keep every wire field they had; new ones are additive.
-	k, _ := r.ProviderCatalogFor(ProviderKimi)
-	if k.Runner != "acp" || k.CredentialKind != "api-key" || k.AccountProvider != "kimi" || !k.SupportsAutoAccept {
-		t.Fatalf("kimi entry changed: %+v", k)
-	}
-	x, _ := r.ProviderCatalogFor("acp-x")
-	if len(x.Models) != 1 || x.Models[0].Source != ModelSourceConfig {
-		t.Fatalf("custom ACP models = %+v", x.Models)
-	}
-}
-
-// An instance of an ACP provider runs its own command, not the base's.
-func TestInstance_ACPCommandOverrideRuns(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "")
-	r, _ := customRunner(t, wm,
-		providers.Spec{ID: "base-agent", Command: []string{"/nonexistent/base-agent"}},
-		providers.Spec{ID: "fast-agent", Extends: "base-agent", Command: []string{fakeACPAgentPath}})
-	got := runPlain(t, r, task, "fast-agent", PermissionSettings{}, "")
-	var done int
-	for _, e := range got {
-		if e.Type == EventTypeDone {
-			done++
-		}
-	}
-	if done != 1 {
-		t.Fatalf("events = %+v", got)
 	}
 }

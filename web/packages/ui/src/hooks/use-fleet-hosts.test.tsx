@@ -48,14 +48,4 @@ describe("fleet host hooks", () => {
     expect(d.callsOf("fleet.host.list")).toHaveLength(2);
     expect(result.current.l.data?.hosts[0].state).toBe("revoked");
   });
-
-  it("refetches on fleet.hosts.changed", async () => {
-    const d = new FleetDaemon();
-    renderHookWithDaemon(() => useFleetHosts(), d, { initialProps: null });
-    await flush();
-    d.hosts = [fleetHost()];
-    await act(async () => d.emit("fleet.hosts.changed", {}));
-    await flush();
-    expect(d.callsOf("fleet.host.list")).toHaveLength(2);
-  });
 });

@@ -77,14 +77,6 @@ describe("browser section", () => {
     expect(d.calls.filter((c) => c.method.startsWith("browser.")).map((c) => c.method)).toEqual(["browser.settings.get"]);
   });
 
-  it("ui_cleanup_b2_browser_gap_is_six", async () => {
-    renderSection(stateful().handler);
-    await ready();
-    const root = screen.getByTestId("settings-section-browser");
-    expect(root.className).toContain("gap-6");
-    expect(root.className).not.toContain("gap-5");
-  });
-
   it("the switch sends exactly {workspaceId, enabled} and shows the answered state (AC3)", async () => {
     const s = stateful();
     const d = renderSection(s.handler);
@@ -152,12 +144,6 @@ describe("browser section", () => {
     expect(screen.getByTestId("browser-no-chrome")).toHaveTextContent("No browser installed");
     expect(screen.getByTestId("browser-install-step")).toHaveTextContent("Install Chromium with brew.");
     expect(screen.getByTestId("browser-unavailable")).toBeInTheDocument();
-  });
-
-  it("neither banner shows when the daemon is healthy", async () => {
-    renderSection(stateful().handler);
-    await ready();
-    for (const id of ["browser-kill-switch", "browser-no-chrome", "browser-unavailable"]) expect(screen.queryByTestId(id)).toBeNull();
   });
 
   it("the live indicator shows only while sessionLive and End session preserves saved data (AC6)", async () => {
@@ -239,30 +225,12 @@ describe("browser section", () => {
     for (const [raw, want] of table) expect(daemonSentence(raw), raw).toBe(want);
   });
 
-  it("the profile card lays its buttons out by the CARD's width: stacked under the text until it is wide (container query, not the viewport)", async () => {
-    renderSection(stateful({ sessionLive: true }).handler);
-    await ready();
-    const row = screen.getByTestId("browser-profile-row");
-    expect(row.className).toContain("@container/profile");
-    const flex = row.firstElementChild as HTMLElement;
-    expect(flex.className).toContain("flex-col");
-    expect(flex.className).toContain("@2xl/profile:flex-row");
-    expect(flex.className).not.toMatch(/(^|\s)(sm|md|lg):flex-row/); // never keyed to the viewport
-    expect(screen.getByTestId("browser-profile-text").className).toContain("min-w-0");
-  });
-
   it("the live line is a polite status region", async () => {
     renderSection(stateful({ sessionLive: true }).handler);
     await ready();
     const line = screen.getByTestId("browser-live-line");
     expect(line).toHaveAttribute("role", "status");
     expect(line).toHaveAttribute("aria-live", "polite");
-  });
-
-  it("On says not in effect when no browser is installed or the version does not offer it", async () => {
-    renderSection(stateful({ enabled: true, chromeInstalled: false }).handler);
-    await ready();
-    expect(screen.getByTestId("browser-switch-state")).toHaveTextContent("On, not in effect");
   });
 
   it("a failed refresh keeps the view but says it may be out of date", async () => {

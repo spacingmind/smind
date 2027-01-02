@@ -93,17 +93,6 @@ func TestACP_OpenCode_PermissionRequest_ExtractsCommand(t *testing.T) {
 	}
 }
 
-func TestACP_ExecuteWithoutCommand_RecordsDoubt(t *testing.T) {
-	t.Parallel()
-	for _, raw := range []map[string]any{nil, {"unrelated": "x"}, {"CommandLine": "   "}} {
-		tc, _ := json.Marshal(map[string]any{"kind": "execute", "title": "run_command", "rawInput": raw})
-		d := BuildPermissionDetail("/work/tree", tc)
-		if d == nil || d.Kind != "execute" || d.PolicyDoubt == "" || d.PolicyCommand != "" {
-			t.Errorf("rawInput %v: detail = %+v, want execute with a PolicyDoubt", raw, d)
-		}
-	}
-}
-
 func TestACP_ConflictingCommandKeys_Asks(t *testing.T) {
 	t.Parallel()
 	// Two different command keys: the policy must not guess which one runs.

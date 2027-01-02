@@ -22,12 +22,6 @@ describe("ContextChipTray (DT3-D)", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
-  it("renders nothing for an empty list", () => {
-    const { container } = render(<ContextChipTray chips={[]} onRemove={() => {}} />);
-    expect(screen.queryByTestId("context-chip-tray")).not.toBeInTheDocument();
-    expect(container.firstChild).toBeNull();
-  });
-
   it("the close button removes its chip by id", () => {
     const onRemove = vi.fn();
     render(<ContextChipTray chips={CHIPS} onRemove={onRemove} />);

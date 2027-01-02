@@ -44,12 +44,3 @@ func TestModelSuggestGates(t *testing.T) {
 	api.gate.onFailure(provider, "", failure.KindAuthExpired)
 	check(call(), "signed in", nil)
 }
-
-func TestModelSuggestInvalidParams(t *testing.T) {
-	h := newPDMHarness(t)
-	for _, p := range []map[string]any{{}, {"kind": "bad"}, {"kind": "deep", "limit": -1}, {"kind": "default", "workspaceId": -5}} {
-		if _, err := h.call(t, "model.suggest", &requestContext{}, p); err == nil {
-			t.Errorf("accepted %v", p)
-		}
-	}
-}

@@ -158,17 +158,6 @@ func TestProfileEdit_QuestionsFlagAndCarry(t *testing.T) {
 	}
 }
 
-func TestProfileLs_ShowsQuestions(t *testing.T) {
-	_, s := newTestProfileDaemon(t)
-	reg := profiles.New(s)
-	_, _ = reg.Create(store.AgentProfile{Name: "quiet", Provider: "claude-native", Questions: "decline"})
-	var code int
-	out := captureStdout(t, func() { code = run([]string{"profile", "ls"}) })
-	if code != 0 || !strings.Contains(out, "QUESTIONS") || !strings.Contains(out, "decline") {
-		t.Fatalf("profile ls (code %d) = %q", code, out)
-	}
-}
-
 func TestAddProfileFailoverFields_ShowsQuestionsUnlessDefault(t *testing.T) {
 	p := map[string]any{"Questions": "decline"}
 	addProfileFailoverFields(p)

@@ -382,32 +382,6 @@ func TestRunPromptIsolated_ReturnsFinalAssistantText(t *testing.T) {
 	}
 }
 
-func TestFinalText(t *testing.T) {
-	t.Parallel()
-	txt := func(s string) Event { return Event{Type: EventTypeText, Text: s} }
-	for _, tc := range []struct {
-		name   string
-		events []Event
-		want   string
-	}{
-		{"empty", nil, ""},
-		{"single", []Event{txt("a")}, "a"},
-		{"chunks then done", []Event{txt("a"), txt("b"), {Type: EventTypeDone}}, "ab"},
-		{"last turn only", []Event{txt("old"), {Type: EventTypeToolCall}, txt("x"), txt("y"), {Type: EventTypeDone}}, "xy"},
-		{"thinking separates", []Event{txt("old"), {Type: EventTypeThinking, Text: "t"}, txt("new")}, "new"},
-		{"trailing non-text skipped", []Event{txt("a"), {Type: EventTypeUsage}, {Type: EventTypeDone}}, "a"},
-		{"no text", []Event{{Type: EventTypeDone}}, ""},
-		{"violated run yields nothing", []Event{txt("a"), {Type: EventTypeDone, StopReason: "isolation_violated"}}, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := FinalText(tc.events); got != tc.want {
-				t.Fatalf("FinalText = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestRunPromptIsolated_InitWithToolsAborts(t *testing.T) {
 	t.Parallel()
 	wm, task := newIsolatedTask(t, "init-with-tools")

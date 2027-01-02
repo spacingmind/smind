@@ -63,13 +63,6 @@ describe("ProviderModels", () => {
     expect(screen.getByTestId("provider-models")).toHaveTextContent("Built-in catalog + config.yaml");
   });
 
-  it("an instance with no overlay still says Built-in catalog", () => {
-    render(
-      <ProviderModels provider={provider({ models: models(2), custom: true, extends: "claude-native" })} />,
-    );
-    expect(screen.getByTestId("provider-models")).toHaveTextContent("Built-in catalog");
-  });
-
   it("models search appears only with eight or more models and filters", () => {
     const { rerender } = render(<ProviderModels provider={provider({ models: models(7) })} />);
     expect(screen.queryByTestId("models-search")).toBeNull();

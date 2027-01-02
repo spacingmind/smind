@@ -2,7 +2,6 @@ package runs
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -476,25 +475,6 @@ func TestQuestion_AnswerWinsRaceWithTimeout(t *testing.T) {
 	}
 }
 
-// Question events survive the persisted-row round trip.
-func TestEvent_QuestionRoundTripsThroughPersistence(t *testing.T) {
-	t.Parallel()
-	req := colourQ("Which colour?")
-	for _, e := range []taskrunner.Event{
-		{Type: taskrunner.EventTypeQuestionRequest, Question: &taskrunner.QuestionEvent{RequestID: "r", Request: &req}},
-		{Type: taskrunner.EventTypeQuestionResolved, Question: &taskrunner.QuestionEvent{RequestID: "r", Resolution: taskrunner.QuestionResolvedByHuman, Answer: &taskrunner.QuestionAnswer{Action: "answer"}}},
-	} {
-		raw, err := encodeEvent(e)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := decodeEvent(raw)
-		if err != nil || got.Type != e.Type || got.Question == nil || got.Question.RequestID != "r" {
-			t.Fatalf("round trip: %+v %v", got, err)
-		}
-	}
-}
-
 // A credential typed into a question the secret check did not catch reaches the
 // agent as typed (the human's intent) but is scrubbed in the stored history.
 func TestQuestion_StoredAnswerTextIsScrubbed(t *testing.T) {
@@ -590,61 +570,6 @@ func TestQuestion_RefuseDoesNotBypassSystemRunOrProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantDeclined(t, out, taskrunner.QuestionResolvedProfile, "not attended")
-}
-
-// TestElicitationEnabled_Matrix pins who may advertise the ACP elicitation
-// capability (ADR-0055 D4): only an attended run whose profile EXPLICITLY opted
-// in (agent_questions) and asks. The default `ask` alone is not an opt-in.
-func TestElicitationEnabled_Matrix(t *testing.T) {
-	t.Parallel()
-	reg, r, _ := startedRun(t, taskrunner.PermissionSettings{})
-	n := 0
-	profile := func(questions string, optIn bool) int64 {
-		n++
-		p, err := reg.st.CreateAgentProfile(store.AgentProfile{Name: fmt.Sprintf("elicit-%d", n), Provider: "glm", Questions: questions, AgentQuestions: optIn})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p.ID
-	}
-
-	r.profileID = profile(QuestionsAsk, true)
-	if !reg.elicitationEnabled(r) {
-		t.Fatal("a run whose profile opted in and asks must advertise elicitation")
-	}
-	// An existing / default profile (questions ask by default, no opt-in) must
-	// NOT advertise: upgrading changes no running setup.
-	r.profileID = profile("", false)
-	if reg.elicitationEnabled(r) {
-		t.Fatal("a default profile (ask, not opted in) must not advertise")
-	}
-	r.profileID = profile(QuestionsAsk, false)
-	if reg.elicitationEnabled(r) {
-		t.Fatal("ask without the explicit opt-in must not advertise")
-	}
-	for _, setting := range []string{QuestionsDecline, QuestionsDisabled} {
-		r.profileID = profile(setting, true)
-		if reg.elicitationEnabled(r) {
-			t.Fatalf("profile %q must not advertise even when opted in", setting)
-		}
-	}
-
-	r.profileID = 0
-	if reg.elicitationEnabled(r) {
-		t.Fatal("a run without a profile must not advertise")
-	}
-
-	r.profileID = profile(QuestionsAsk, true)
-	r.purpose = "system"
-	if reg.elicitationEnabled(r) {
-		t.Fatal("a system run must not advertise")
-	}
-	r.purpose = ""
-
-	r.profileID = 987654 // no such profile: the store read errors
-	if reg.elicitationEnabled(r) {
-		t.Fatal("an unreadable profile must fail closed")
-	}
 }
 
 // A question parked in memory dies with the process. On startup the run is

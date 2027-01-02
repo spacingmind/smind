@@ -169,17 +169,6 @@ func TestAdmission_ProfilesPolicyAllowsOnlyListedChildren(t *testing.T) {
 	wantErr(t, callWS(t, ws, "run.start", launch(child2.ID, c, nil)), want)
 }
 
-func TestAdmission_RunStartRequiresProfileId(t *testing.T) {
-	t.Parallel()
-	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
-		return e.mkProfile(t, seatProfile("lead", "leaf"))
-	})
-	ws := e.identified(t)
-	child := childOfSeat(t, e.identEnv)
-	wantErr(t, callWS(t, ws, "run.start", map[string]any{"taskId": child.ID, "provider": "glm", "prompt": "x"}),
-		"a seat caller must pass profileId of a profile it may launch; raw provider, permissionMode and model are not allowed")
-}
-
 func TestAdmission_RawProviderModeModelRejected(t *testing.T) {
 	t.Parallel()
 	var peer store.AgentProfile

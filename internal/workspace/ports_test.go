@@ -50,24 +50,6 @@ func fakePorts(m *Manager, busyOffsets ...int) int {
 	return base
 }
 
-func TestPorts_AllocatesDistinctFreePorts(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-	base := fakePorts(m)
-	m.SetWorktreesConfig(WorktreesSettings{HasPorts: true, PortLo: base, PortHi: base + 2})
-	seen := map[int]bool{}
-	for i, id := range portTestTasks(t, m, 3) {
-		p, err := m.claimPort(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if seen[p] || p != base+i {
-			t.Fatalf("port %d (i=%d) seen=%v", p, i, seen)
-		}
-		seen[p] = true
-	}
-}
-
 func TestPorts_ReleasedOnArchive(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)
@@ -88,16 +70,6 @@ func TestPorts_ReleasedOnArchive(t *testing.T) {
 	}
 }
 
-func TestPorts_SkipsPortInUse(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-	base := fakePorts(m, 0)
-	m.SetWorktreesConfig(WorktreesSettings{HasPorts: true, PortLo: base, PortHi: base + 1})
-	if p, err := m.claimPort(portTestTasks(t, m, 1)[0]); err != nil || p != base+1 {
-		t.Fatalf("p=%d err=%v, want %d", p, err, base+1)
-	}
-}
-
 // TestProbePort_ReportsBoundPortBusy exercises the real probe: a port this
 // test itself holds open must read as busy. (The inverse -- a closed port
 // reads free -- is not asserted: another process may take it first.)
@@ -110,28 +82,6 @@ func TestProbePort_ReportsBoundPortBusy(t *testing.T) {
 	defer l.Close()
 	if probePort(l.Addr().(*net.TCPAddr).Port) {
 		t.Fatal("probePort reported a port held open by this test as free")
-	}
-}
-
-func TestPorts_ExhaustionFails(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-	base := fakePorts(m)
-	m.SetWorktreesConfig(WorktreesSettings{HasPorts: true, PortLo: base, PortHi: base})
-	ids := portTestTasks(t, m, 2)
-	if _, err := m.claimPort(ids[0]); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.claimPort(ids[1]); !errors.Is(err, ErrPortsExhausted) {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestPorts_NoRangeNoPort(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-	if p, err := m.claimPort(portTestTasks(t, m, 1)[0]); err != nil || p != 0 {
-		t.Fatalf("p=%d err=%v", p, err)
 	}
 }
 

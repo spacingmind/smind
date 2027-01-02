@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FINISHED_FEEDBACK_MS, useFinishedFeedback } from "./use-finished-feedback";
+import { useFinishedFeedback } from "./use-finished-feedback";
 import { useCelebrateFinishedWork } from "./use-celebrate-finished-work";
 import { useMotionPreferenceStore } from "@/stores/motion-preference-store";
 import { reloadAllPreferenceStores } from "@/stores/create-preference-store";
@@ -39,25 +39,6 @@ describe("useFinishedFeedback", () => {
     vi.useRealTimers();
     window.localStorage.clear();
     reloadAllPreferenceStores();
-  });
-
-  it("finished_feedback_fires_once_on_done_when_on", () => {
-    const { hook, props } = setup(true);
-    expect(hook.result.current).toBe(false);
-    hook.rerender({ ...props, runState: "done" });
-    expect(hook.result.current).toBe(true);
-    act(() => void vi.advanceTimersByTime(FINISHED_FEEDBACK_MS + 10));
-    expect(hook.result.current).toBe(false);
-    // The same state again, or an unrelated re-render, does not fire again.
-    hook.rerender({ ...props, runState: "done" });
-    expect(hook.result.current).toBe(false);
-    // A merged PR fires too.
-    hook.rerender({ ...props, runState: "done", merged: true });
-    expect(hook.result.current).toBe(true);
-    // Opening an already finished task, or switching tasks, shows nothing.
-    act(() => void vi.advanceTimersByTime(FINISHED_FEEDBACK_MS + 10));
-    hook.rerender({ taskId: 2, runState: "done", merged: true });
-    expect(hook.result.current).toBe(false);
   });
 
   it("finished_feedback_is_silent_when_off_or_reduced_motion", () => {

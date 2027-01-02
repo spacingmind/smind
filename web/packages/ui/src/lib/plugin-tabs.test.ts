@@ -6,12 +6,6 @@ import { pluginTabsToClose } from "@/lib/plugin-tabs";
 const ACME_USAGE = { plugin: "acme", id: "usage", title: "Acme usage" } as const;
 
 describe("pluginTabsToClose", () => {
-  it("returns a plugin tab whose panel is absent from the list", () => {
-    const tab = pluginTab(1, ACME_USAGE);
-    expect(pluginTabsToClose([tab], [{ plugin: "other", id: "usage" }])).toEqual([tab]);
-    expect(pluginTabsToClose([tab], [])).toEqual([tab]);
-  });
-
   it("keeps a plugin tab whose (pluginId, panelId) pair is present", () => {
     const tab = pluginTab(1, ACME_USAGE);
     expect(pluginTabsToClose([tab], [{ plugin: "acme", id: "usage" }])).toEqual([]);

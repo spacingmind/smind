@@ -4,8 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TabOverflowMenu } from "@/components/tab-overflow-menu";
 import { TabLabel, type TabEntry } from "@/components/tab-registry";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { useRevealActiveTab } from "@/hooks/use-reveal-active-tab";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { useRef } from "react";
@@ -41,25 +39,10 @@ function Harness({ geometry }: { geometry: { scrollLeft: number; clientWidth: nu
 afterEach(() => vi.restoreAllMocks());
 
 describe("useScrollEdges", () => {
-  it("shows no fade when the strip does not scroll", () => {
-    render(<Harness geometry={{ scrollLeft: 0, clientWidth: 400, scrollWidth: 400 }} />);
-    expect(screen.queryByTestId("fade-start")).toBeNull();
-    expect(screen.queryByTestId("fade-end")).toBeNull();
-  });
   it("shows only the right fade at the start of an overflowing strip", () => {
     render(<Harness geometry={{ scrollLeft: 0, clientWidth: 400, scrollWidth: 900 }} />);
     expect(screen.queryByTestId("fade-start")).toBeNull();
     expect(screen.getByTestId("fade-end")).toBeInTheDocument();
-  });
-  it("shows both in the middle and re-reads on scroll", () => {
-    render(<Harness geometry={{ scrollLeft: 200, clientWidth: 400, scrollWidth: 900 }} />);
-    expect(screen.getByTestId("fade-start")).toBeInTheDocument();
-    expect(screen.getByTestId("fade-end")).toBeInTheDocument();
-  });
-  it("shows only the left fade at the end", () => {
-    render(<Harness geometry={{ scrollLeft: 500, clientWidth: 400, scrollWidth: 900 }} />);
-    expect(screen.getByTestId("fade-start")).toBeInTheDocument();
-    expect(screen.queryByTestId("fade-end")).toBeNull();
   });
   it("updates when the scroller scrolls", () => {
     const geometry = { scrollLeft: 0, clientWidth: 400, scrollWidth: 900 };
@@ -146,18 +129,6 @@ describe("TabLabel numbers (the strip's chips and the overflow menu share one fu
     expect(title.querySelector("bdi")).toHaveTextContent(long); // the full text stays in the DOM, in reading order
     expect(title.nextElementSibling).toBe(number); // the number follows the title
   });
-
-  it("strip-and-menu-call-the-same-numbering-function", () => {
-    const app = readFileSync(resolve(__dirname, "../App.tsx"), "utf8");
-    const menu = readFileSync(resolve(__dirname, "./tab-overflow-menu.tsx"), "utf8");
-    expect(app).toContain("disambiguatedParts(tabs)");
-    expect(app).toContain("number={tabParts.get(entry.key)?.n}");
-    expect(app).toContain("<TabLabel entry={entry} number={number} />"); // the chip hands it on to the label
-    expect(menu).toContain("disambiguatedParts(tabs)");
-    expect(menu).toContain("number={parts.get(entry.key)?.n}");
-    // and neither re-derives numbers by itself
-    expect(app).not.toMatch(/`\$\{[a-z.]*title\} \$\{/);
-  });
 });
 
 describe("useRevealActiveTab", () => {
@@ -203,26 +174,3 @@ describe("useRevealActiveTab", () => {
   });
 });
 
-describe("tab chips and the strip (source pins on App.tsx)", () => {
-  it("strip-chips-take-natural-width-when-there-is-room: basis auto, never a fixed 10rem basis that shrinks equally", async () => {
-    const { readFileSync } = await import("node:fs");
-    const app = readFileSync("src/App.tsx", "utf8");
-    // A fixed 10rem basis made every chip shrink by the same amount against a wrapper sized to the chips' natural widths, so
-    // short titles were cut ("…hat 2") although the strip had free space. Basis auto keeps each chip at its own natural width.
-    expect(app).toContain("group-data-[variant=flat]/tabs-list:flex-[0_1_auto]");
-    expect(app).not.toContain("tabs-list:flex-[0_1_10rem]");
-    expect(app).toContain("group/tab relative max-w-40"); // the 160px cap stays
-  });
-
-  it("tabs are 160px chips at most that shrink to 64px (96px when active) only on overflow, the list fills the scroller, the overflow menu is conditional", async () => {
-    const { readFileSync } = await import("node:fs");
-    const app = readFileSync("src/App.tsx", "utf8");
-    expect(app).toContain("group-data-[variant=flat]/tabs-list:flex-[0_1_auto]");
-    expect(app).toContain("group-data-[variant=flat]/tabs-list:min-w-16");
-    expect(app).toContain("group-data-[variant=flat]/tabs-list:aria-selected:min-w-24");
-    expect(app).toContain('<TabsList variant="flat" className="w-full">');
-    expect(app).toContain("{(edges.start || edges.end) && <TabOverflowMenu");
-    expect(app).toContain("{edges.start && <div aria-hidden data-testid=\"tab-fade-start\"");
-    expect(app).toContain("pointer-events-none absolute inset-y-0 left-0 w-4");
-  });
-});

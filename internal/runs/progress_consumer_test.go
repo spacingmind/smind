@@ -31,42 +31,6 @@ func progressEvent(t *testing.T, s ProgressSummary) events.Event {
 	return e
 }
 
-// busyWindow is the supervisor's 2026-12-04 loop window: eight identical
-// `sleep 90; smind validation show 250` reads.
-func busyWindow(base time.Time) []ProgressCall {
-	calls := make([]ProgressCall, 0, noProgressWindow)
-	for i := 0; i < noProgressWindow; i++ {
-		calls = append(calls, ProgressCall{Key: "9f1c0a2b", Kind: "r", At: base.Add(time.Duration(i) * time.Second)})
-	}
-	return calls
-}
-
-// TestProgress_BusyWaitLoop_FlagsStalled replays the 2026-12-04 supervisor
-// `sleep` + `validation show` loop: summaries keep arriving, but the window
-// never advances, so after stuck-after the run is flagged and not live.
-func TestProgress_BusyWaitLoop_FlagsStalled(t *testing.T) {
-	reg := &Registry{runs: map[string]*run{}}
-	c := reg.ProgressConsumer()
-	base := time.Now().Add(-25 * time.Minute)
-	window := busyWindow(base)
-	for m := 0; m <= 25; m += 5 {
-		at := base.Add(time.Duration(m) * time.Minute)
-		if err := c.Process(context.Background(), []events.Event{progressEvent(t, ProgressSummary{
-			RunID: "r1", TaskID: 7, State: "running", Calls: window, StuckAfterSeconds: 1200, At: at,
-		})}); err != nil {
-			t.Fatalf("process: %v", err)
-		}
-	}
-	f, ok := c.FlagsKnown("r1", base.Add(25*time.Minute))
-	if !ok || !f.NoProgress {
-		t.Fatalf("flags = %+v (known %v), want NoProgress after 25m in the loop", f, ok)
-	}
-	live := c.Liveness()[7]
-	if !live.Equal(base) {
-		t.Fatalf("liveness = %v, want %v: a busy loop is not progress", live, base)
-	}
-}
-
 // TestProgress_RealWork_NotFlagged: a run whose window keeps advancing (new
 // targets, writes, dispatches) is never flagged and stays live.
 func TestProgress_RealWork_NotFlagged(t *testing.T) {

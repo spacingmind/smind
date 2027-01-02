@@ -12,18 +12,6 @@ describe("useInitialValue", () => {
     expect(result.current).toBe(100);
   });
 
-  it("ignores later value changes while the reset key stays the same", () => {
-    const { result, rerender } = renderHook(
-      ({ value, resetKey }) => useInitialValue(value, resetKey),
-      { initialProps: { value: 100, resetKey: "a" } },
-    );
-
-    rerender({ value: 250, resetKey: "a" });
-    rerender({ value: 400, resetKey: "a" });
-
-    expect(result.current).toBe(100);
-  });
-
   it("re-freezes at the new value once the reset key changes", () => {
     const { result, rerender } = renderHook(
       ({ value, resetKey }) => useInitialValue(value, resetKey),

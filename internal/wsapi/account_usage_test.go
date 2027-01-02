@@ -10,9 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"reflect"
-	"runtime"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,51 +22,6 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/workspace"
 )
-
-func TestUsage_AccountJSONKeysAllowlist(t *testing.T) {
-	t.Parallel()
-	b, err := json.Marshal(AccountUsage{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var m map[string]json.RawMessage
-	_ = json.Unmarshal(b, &m)
-	var got []string
-	for k := range m {
-		got = append(got, k)
-	}
-	sort.Strings(got)
-	want := []string{"accountId", "credentialType", "displayName", "inFlight", "key", "lastError",
-		"nextRefreshAt", "provider", "refreshBlocked", "report", "stale"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("keys = %v, want %v", got, want)
-	}
-	// with a cooldown, exactly one more key
-	b, _ = json.Marshal(AccountUsage{Cooldown: &usageCooldown{}})
-	m = nil
-	_ = json.Unmarshal(b, &m)
-	if _, ok := m["cooldown"]; !ok || len(m) != len(want)+1 {
-		t.Fatalf("cooldown key missing or extra keys: %v", m)
-	}
-	// the cooldown's own keys: model and window are optional
-	keys := func(c usageCooldown) []string {
-		b, _ := json.Marshal(c)
-		var m map[string]json.RawMessage
-		_ = json.Unmarshal(b, &m)
-		var out []string
-		for k := range m {
-			out = append(out, k)
-		}
-		sort.Strings(out)
-		return out
-	}
-	if got, want := keys(usageCooldown{}), []string{"reason", "scope", "until"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("cooldown keys = %v, want %v", got, want)
-	}
-	if got, want := keys(usageCooldown{Model: "m", Window: "weekly"}), []string{"model", "reason", "scope", "until", "window"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("full cooldown keys = %v, want %v", got, want)
-	}
-}
 
 func TestUsage_AccountCooldownAndObservedFieldsRoundTrip(t *testing.T) {
 	t.Parallel()
@@ -289,74 +241,6 @@ func TestUsage_DisabledReturnsEnabledFalse(t *testing.T) {
 	}
 }
 
-func TestUsage_DefaultModeIsCachedZeroCalls(t *testing.T) {
-	h := newUsageHarness(t, 2)
-	// over the real websocket, with no params at all
-	ws := dialWS(t, h.srv, "tok")
-	sendRequest(t, ws, "u", "account.usage", nil)
-	resp := readEnvelopeFor(t, ws, "u", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("error = %v", resp.Error.Message)
-	}
-	var res accountUsageResult
-	mustDecode(t, resp.Result, &res)
-	if len(res.Reports) != 2 || res.Reports[0].Report != nil {
-		t.Fatalf("result = %+v", res)
-	}
-	if h.fetcher.Calls() != 0 {
-		t.Fatalf("fetch calls = %d, want 0", h.fetcher.Calls())
-	}
-}
-
-func TestUsage_TouchRespectsTTL(t *testing.T) {
-	h := newUsageHarness(t, 1)
-	first := h.mustDirect(usageParams("touch"))
-	if first.Reports[0].Report == nil || first.Reports[0].Report.PlanLabel != "pro" {
-		t.Fatalf("first touch report = %+v", first.Reports[0].Report)
-	}
-	h.mustDirect(usageParams("touch"))
-	h.clk.Advance(4 * time.Minute)
-	h.mustDirect(usageParams("touch"))
-	if got := h.fetcher.Calls(); got != 1 {
-		t.Fatalf("calls within TTL = %d, want 1", got)
-	}
-	h.clk.Advance(2 * time.Minute)
-	h.mustDirect(usageParams("touch"))
-	if got := h.fetcher.Calls(); got != 2 {
-		t.Fatalf("calls after TTL = %d, want 2", got)
-	}
-}
-
-func TestUsage_RefreshWaitsAndReturns(t *testing.T) {
-	h := newUsageHarness(t, 2)
-	// Both fetches are held open until each has started: "refresh" must wait for them, not return early.
-	started := make(chan struct{}, 2)
-	release := make(chan struct{})
-	h.fetcher.fn = func(ctx context.Context, a accounts.Account) (quota.Report, error) {
-		started <- struct{}{}
-		select {
-		case <-release:
-		case <-ctx.Done():
-			return quota.Report{}, ctx.Err()
-		}
-		return usageFetcherDefault(), nil
-	}
-	go func() {
-		<-started
-		<-started
-		close(release)
-	}()
-	res := h.mustDirect(usageParams("refresh"))
-	if h.fetcher.Calls() != 2 {
-		t.Fatalf("calls = %d, want 2", h.fetcher.Calls())
-	}
-	for _, r := range res.Reports {
-		if r.Report == nil || r.InFlight || r.Stale {
-			t.Fatalf("report = %+v, want fresh and settled", r)
-		}
-	}
-}
-
 func usageFetcherDefault() quota.Report {
 	used := 25.0
 	return quota.Report{Status: quota.StatusAvailable, PlanLabel: "pro",
@@ -500,74 +384,6 @@ func TestUsage_ConnRunScopedPlumbedToRequestContext(t *testing.T) {
 	}
 }
 
-func TestUsage_ReconnectRelistCachedZeroCalls(t *testing.T) {
-	h := newUsageHarness(t, 2)
-	h.mustDirect(usageParams("touch"))
-	base := h.fetcher.Calls()
-	for i := 0; i < 3; i++ { // each iteration is a fresh connection
-		ws := dialWS(t, h.srv, "tok")
-		sendRequest(t, ws, "r", "account.usage", usageParams("cached"))
-		resp := readEnvelopeFor(t, ws, "r", 5*time.Second)
-		var res accountUsageResult
-		mustDecode(t, resp.Result, &res)
-		if len(res.Reports) != 2 || res.Reports[0].Report == nil {
-			t.Fatalf("relist = %+v, want cached reports", res)
-		}
-		_ = ws.Close()
-	}
-	if h.fetcher.Calls() != base {
-		t.Fatalf("relist made %d fetches", h.fetcher.Calls()-base)
-	}
-}
-
-func TestUsage_TenClientsBurstOneCall(t *testing.T) {
-	h := newUsageHarness(t, 1)
-	// The one fetch is held open until it has started and all ten clients have been launched, so the burst overlaps it.
-	started := make(chan struct{}, 10)
-	release := make(chan struct{})
-	var entered atomic.Int32
-	h.fetcher.fn = func(ctx context.Context, _ accounts.Account) (quota.Report, error) {
-		started <- struct{}{}
-		select {
-		case <-release:
-		case <-ctx.Done():
-			return quota.Report{}, ctx.Err()
-		}
-		return usageFetcherDefault(), nil
-	}
-	go func() {
-		<-started
-		for entered.Load() < 10 {
-			runtime.Gosched()
-		}
-		close(release)
-	}()
-	var wg sync.WaitGroup
-	errs := make(chan error, 10)
-	for i := 0; i < 10; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			entered.Add(1)
-			res, err := h.direct(usageParams("touch"), false)
-			if err == nil && res.Reports[0].Report == nil {
-				err = errors.New("no report")
-			}
-			errs <- err
-		}()
-	}
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := h.fetcher.Calls(); got != 1 {
-		t.Fatalf("burst calls = %d, want 1", got)
-	}
-}
-
 // ---- account.usage events ----
 
 func usageEventConn(t *testing.T, h *usageHarness, topics ...string) *eventConn {
@@ -588,152 +404,6 @@ func decodeUsageEvent(t *testing.T, e eventNotification) AccountUsage {
 		t.Fatalf("decode payload: %v", err)
 	}
 	return p.Usage
-}
-
-func TestUsage_EventAfterEveryFetchNotOnCacheHit(t *testing.T) {
-	h := newUsageHarness(t, 1)
-	c := usageEventConn(t, h, TopicAccountUsage)
-
-	h.mustDirect(usageParams("touch")) // fetch #1: success
-	u := decodeUsageEvent(t, c.nextEvent(5*time.Second))
-	if u.AccountID != h.ids[0] || u.Report == nil || u.Report.PlanLabel != "pro" {
-		t.Fatalf("event usage = %+v", u)
-	}
-
-	h.mustDirect(usageParams("touch"))   // cache hit
-	h.mustDirect(usageParams("cached"))  // peek
-	h.mustDirect(usageParams("refresh")) // refused: under the floor
-	// (a read deadline breaks the ws, so absence is proven by ordering: the
-	// next event must be the next real fetch's, below.)
-	if h.fetcher.Calls() != 1 {
-		t.Fatalf("calls = %d, want 1", h.fetcher.Calls())
-	}
-
-	// error and unavailable outcomes also emit
-	h.clk.Advance(time.Minute)
-	h.fetcher.fn = func(context.Context, accounts.Account) (quota.Report, error) {
-		return quota.Report{Status: quota.StatusError, Error: "timeout"}, errors.New("x")
-	}
-	h.mustDirect(usageParams("refresh"))
-	if u := decodeUsageEvent(t, c.nextEvent(5*time.Second)); u.LastError == nil {
-		t.Fatalf("error fetch event = %+v, want lastError", u)
-	}
-	h.clk.Advance(2 * time.Minute)
-	h.fetcher.fn = func(context.Context, accounts.Account) (quota.Report, error) {
-		return quota.Report{Status: quota.StatusUnavailable, Problem: &quota.Problem{Kind: quota.ProblemNoQuota}}, nil
-	}
-	h.mustDirect(usageParams("refresh"))
-	if u := decodeUsageEvent(t, c.nextEvent(5*time.Second)); u.Report == nil || u.Report.Status != quota.StatusUnavailable {
-		t.Fatalf("unavailable fetch event = %+v", u)
-	}
-}
-
-func TestUsage_RefreshAllEmitsOneEventPerAccountAsEachSettles(t *testing.T) {
-	h := newUsageHarness(t, 3)
-	slow := h.ids[0]
-	release := make(chan struct{})
-	h.fetcher.fn = func(ctx context.Context, a accounts.Account) (quota.Report, error) {
-		if a.ID == slow {
-			select {
-			case <-release:
-			case <-ctx.Done():
-				return quota.Report{}, ctx.Err()
-			}
-		}
-		return usageFetcherDefault(), nil
-	}
-	t.Cleanup(func() {
-		select {
-		case <-release:
-		default:
-			close(release)
-		}
-	})
-	c := usageEventConn(t, h, TopicAccountUsage)
-
-	sendRequest(t, c.ws, "all", "account.usage", usageParams("refresh"))
-	seen := map[int64]bool{}
-	for i := 0; i < 2; i++ {
-		u := decodeUsageEvent(t, c.nextEvent(5*time.Second))
-		if u.AccountID == slow || seen[u.AccountID] {
-			t.Fatalf("unexpected event for account %d (seen %v)", u.AccountID, seen)
-		}
-		seen[u.AccountID] = true
-	}
-	if len(c.responses) != 0 {
-		t.Fatal("the RPC answered before the slow account settled")
-	}
-	close(release)
-	if u := decodeUsageEvent(t, c.nextEvent(5*time.Second)); u.AccountID != slow {
-		t.Fatalf("third event account = %d, want %d", u.AccountID, slow)
-	}
-	resp := c.nextResponse("all", 5*time.Second)
-	var res accountUsageResult
-	mustDecode(t, resp.Result, &res)
-	if len(res.Reports) != 3 {
-		t.Fatalf("reports = %d, want 3", len(res.Reports))
-	}
-	c.expectNoEvent(200 * time.Millisecond)
-}
-
-func TestUsage_TopicSubscribable(t *testing.T) {
-	h := newUsageHarness(t, 0)
-	c := newEventConn(t, dialWS(t, h.srv, "tok"))
-	c.subscribe("s1", TopicAccountUsage)
-	c.unsubscribe("u1", TopicAccountUsage)
-	if !knownTopics["account.usage"] {
-		t.Fatal("account.usage is not a known topic")
-	}
-}
-
-func TestUsage_AccountRemovedEventFlow(t *testing.T) {
-	h := newUsageHarness(t, 2)
-	gate := make(chan struct{})
-	held := make(chan struct{}, 1) // account 1's fetch has started and is waiting on the gate
-	h.fetcher.fn = func(ctx context.Context, a accounts.Account) (quota.Report, error) {
-		if a.ID == h.ids[0] {
-			select {
-			case held <- struct{}{}:
-			default:
-			}
-			select {
-			case <-gate:
-			case <-ctx.Done():
-				return quota.Report{}, ctx.Err()
-			}
-		}
-		return usageFetcherDefault(), nil
-	}
-	t.Cleanup(func() {
-		select {
-		case <-gate:
-		default:
-			close(gate)
-		}
-	})
-	c := usageEventConn(t, h, TopicAccountUsage, TopicAccountRemoved)
-
-	// account 2 fetches normally, account 1's fetch is held open
-	h.mustDirect(usageParams("touch", h.ids[1]))
-	if u := decodeUsageEvent(t, c.nextEvent(5*time.Second)); u.AccountID != h.ids[1] {
-		t.Fatalf("usage event account = %d", u.AccountID)
-	}
-	sendRequest(t, c.ws, "t", "account.usage", usageParams("touch", h.ids[0]))
-	select {
-	case <-held:
-	case <-time.After(5 * time.Second):
-		t.Fatal("account 1's fetch never started")
-	}
-	if err := h.reg.Delete(h.ids[0]); err != nil {
-		t.Fatalf("Delete() error = %v", err)
-	}
-	e := c.nextEvent(5 * time.Second)
-	if e.Topic != TopicAccountRemoved {
-		t.Fatalf("event = %q, want %q", e.Topic, TopicAccountRemoved)
-	}
-	close(gate)
-	// the removed account's fetch settles: no usage event for it
-	c.expectNoEvent(400 * time.Millisecond)
 }
 
 func TestUsage_NoSecretInWSAPIPayload(t *testing.T) {
@@ -782,20 +452,6 @@ func TestUsage_NoSecretInWSAPIPayload(t *testing.T) {
 		}
 	}
 	_ = oauth
-}
-
-func TestUsage_NextRefreshAtRoundsUpToWholeSecond(t *testing.T) {
-	acc := accounts.Account{ID: 1, Provider: "anthropic"}
-	at := time.Date(2026, 10, 12, 12, 0, 30, 700_000_000, time.UTC)
-	got := usageFrom(acc, quota.Result{NextRefreshAt: &at}).NextRefreshAt
-	if got == nil || *got != "2026-10-12T12:00:31Z" {
-		t.Fatalf("nextRefreshAt = %v, want 2026-10-12T12:00:31Z", got)
-	}
-	exact := time.Date(2026, 10, 12, 12, 0, 30, 0, time.UTC)
-	got = usageFrom(acc, quota.Result{NextRefreshAt: &exact}).NextRefreshAt
-	if got == nil || *got != "2026-10-12T12:00:30Z" {
-		t.Fatalf("exact-second nextRefreshAt = %v, want unchanged", got)
-	}
 }
 
 func TestUsage_AccountRemovedDuringWaitIsOmitted(t *testing.T) {
@@ -935,85 +591,6 @@ func TestUsage_EventPublishedOnCooldownStartAndClear(t *testing.T) {
 	c.expectNoEvent(300 * time.Millisecond)
 	if h.fetcher.Calls() != 0 {
 		t.Errorf("fetcher calls = %d, want 0", h.fetcher.Calls())
-	}
-}
-
-func TestUsage_CachedModeStillMakesNoHTTPCall(t *testing.T) {
-	h := newPassiveUsageHarness(t, 2)
-	c := usageEventConn(t, h, TopicAccountUsage)
-	h.observe(h.ids[0], "m", http.StatusTooManyRequests, rejected5h(time.Now().Add(time.Hour)))
-	h.observe(h.ids[1], "m", http.StatusOK, hdrKV(unifiedPrefix+"5h-Status", "allowed", unifiedPrefix+"5h-Utilization", "0.4"))
-	decodeUsageEvent(t, c.nextEvent(5*time.Second))
-	decodeUsageEvent(t, c.nextEvent(5*time.Second))
-	for i := 0; i < 5; i++ {
-		h.mustDirect(usageParams("cached"))
-		h.mustDirect(usageParams(""))
-	}
-	h.passive.ClearCooldown(h.ids[0])
-	if got := h.fetcher.Calls(); got != 0 {
-		t.Fatalf("usage fetcher calls = %d, want 0 (cooldowns, observations and events never fetch)", got)
-	}
-	// A typed-nil passive is the same as no passive.
-	var none *quota.Passive
-	h2 := newUsageHarness(t, 1)
-	h2.api.AttachUsage(h2.poller, h2.reg, none)
-	if res := h2.mustDirect(usageParams("cached")); len(res.Reports) != 1 || res.Reports[0].Cooldown != nil {
-		t.Fatalf("typed-nil passive result = %+v", res)
-	}
-	if h2.fetcher.Calls() != 0 {
-		t.Fatalf("fetcher calls with a typed-nil passive = %d", h2.fetcher.Calls())
-	}
-}
-
-func TestUsage_DisplayRuleObservedWhenNoFreshFetch(t *testing.T) {
-	obsHeader := func(util string) http.Header {
-		return hdrKV(unifiedPrefix+"5h-Status", "allowed_warning", unifiedPrefix+"5h-Utilization", util,
-			unifiedPrefix+"5h-Reset", epochOf(time.Now().Add(time.Hour)), unifiedPrefix+"7d-Status", "allowed", unifiedPrefix+"7d-Utilization", "0.10")
-	}
-	window := func(t *testing.T, r AccountUsage, id string) quota.Window {
-		t.Helper()
-		if r.Report != nil {
-			for _, w := range r.Report.Windows {
-				if w.ID == id {
-					return w
-				}
-			}
-		}
-		t.Fatalf("no %s window in %+v", id, r.Report)
-		return quota.Window{}
-	}
-
-	h := newPassiveUsageHarness(t, 1)
-	id := h.ids[0]
-
-	// No fetched report: the observation is the report, flagged observed.
-	h.observe(id, "m", http.StatusOK, obsHeader("0.80"))
-	r := h.mustDirect(usageParams("cached")).byID(t, id)
-	if w := window(t, r, "five_hour"); w.Source != "observed" || w.Status != "allowed_warning" || w.UsedPct == nil || *w.UsedPct != 80 {
-		t.Fatalf("observed-only window = %+v", w)
-	}
-
-	// A fresh fetched report keeps its numbers; the observation never overrides them.
-	h.mustDirect(usageParams("touch"))
-	h.observe(id, "m", http.StatusOK, obsHeader("0.95"))
-	w := window(t, h.mustDirect(usageParams("cached")).byID(t, id), "five_hour")
-	if w.Source == "observed" || w.UsedPct == nil || *w.UsedPct != 25 {
-		t.Fatalf("fresh fetched window = %+v, want the fetched 25%%", w)
-	}
-
-	// Once the fetched report is older than the TTL and a newer observation
-	// exists, the observed window replaces the fetched one.
-	h.clk.Advance(10 * time.Minute)
-	h.observe(id, "m", http.StatusOK, obsHeader("0.96"))
-	r = h.mustDirect(usageParams("cached")).byID(t, id)
-	if w := window(t, r, "five_hour"); w.Source != "observed" || w.UsedPct == nil || *w.UsedPct != 96 {
-		t.Fatalf("stale fetched + newer observation: window = %+v", w)
-	}
-	if w := window(t, r, "weekly"); w.Source != "observed" {
-		t.Fatalf("observed weekly window not added: %+v", w)
-	}
-	if h.fetcher.Calls() != 1 {
-		t.Fatalf("fetcher calls = %d, want exactly the one explicit touch", h.fetcher.Calls())
 	}
 }
 

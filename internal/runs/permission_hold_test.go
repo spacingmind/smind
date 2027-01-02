@@ -112,33 +112,6 @@ func TestHeldAskDeniedLateRunContinues(t *testing.T) {
 	}
 }
 
-// A held run is visible: the run status says so and `task runs` words it.
-func TestHeldRunVisibleInRunsAndChildEvent(t *testing.T) {
-	t.Parallel()
-	reg, r, runID, _ := policyRun(t, taskrunner.PermissionSettings{}, "-", false)
-	reg.SetPermissionTimeout(30 * time.Millisecond)
-	decideAsync(t, runPermissionDecider{reg: reg, r: r}, bashDetail("ls"))
-	waitHeld(t, r)
-	st, err := reg.State(runID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !st.PermissionHeld || !st.PendingPermission || st.ExpiredPermissions != 1 {
-		t.Fatalf("status = held %v pending %v expired %d", st.PermissionHeld, st.PendingPermission, st.ExpiredPermissions)
-	}
-	r.mu.Lock()
-	var note string
-	for _, e := range r.history {
-		if e.Type == taskrunner.EventTypeSessionNote {
-			note = e.Text
-		}
-	}
-	r.mu.Unlock()
-	if !strings.Contains(note, "held") || !strings.Contains(note, "Human") {
-		t.Fatalf("the timeline note does not say the ask is held: %q", note)
-	}
-}
-
 func TestHeldAskNotifiesParent(t *testing.T) {
 	e := newNotifyEnv(t)
 	e.reg.SetNotifyDebounce(time.Hour)

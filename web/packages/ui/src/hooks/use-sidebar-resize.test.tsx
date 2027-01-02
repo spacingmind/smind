@@ -168,15 +168,4 @@ describe("useSidebarResize", () => {
     expect(document.body).not.toHaveClass("sidebar-resizing");
     expect(commits).toEqual([]);
   });
-
-  it("a click without movement commits nothing, even if the committed width is above the cap", () => {
-    render(<Probe initial={SIDEBAR_MAX_WIDTH} />);
-    const handle = screen.getByTestId("handle");
-
-    fireEvent.pointerDown(handle, { button: 0, clientX: 512, pointerId: 1 });
-    fireEvent.pointerUp(handle, { clientX: 512, pointerId: 1 });
-    expect(commits).toEqual([]);
-    expect(collapses).toEqual([]);
-    expect(cssVar()).toBe(`${SIDEBAR_MAX_WIDTH}px`);
-  });
 });

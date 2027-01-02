@@ -153,21 +153,6 @@ func TestParseRFC3339RejectsUnmarshalableYears(t *testing.T) {
 	}
 }
 
-func TestParseRetryAfterNaNAndInf(t *testing.T) {
-	t.Parallel()
-	for _, v := range []string{"NaN", "nan", "-Inf"} {
-		if got := parseRetryAfter(v, time.Unix(0, 0)); got != 0 {
-			t.Errorf("parseRetryAfter(%q) = %v, want 0", v, got)
-		}
-	}
-	// "A very long time" is the cap, never the shortest wait.
-	for _, v := range []string{"Inf", "+Inf"} {
-		if got := parseRetryAfter(v, time.Unix(0, 0)); got != retryAfterCap {
-			t.Errorf("parseRetryAfter(%q) = %v, want %v", v, got, retryAfterCap)
-		}
-	}
-}
-
 func TestCapText(t *testing.T) {
 	t.Parallel()
 	if got := capText("  hi  "); got != "hi" {
