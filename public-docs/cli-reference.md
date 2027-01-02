@@ -318,8 +318,8 @@ Usage:
                                                            ban an IP, CIDR, or relay host id
   smind relay ban rm <ip|cidr|host-id> [--data-dir <dir>] remove an IP, CIDR, or relay host id from the ban list
   smind relay connect [--relay <addr>] [--fingerprint <hex>] [--yes]
-                                                           enrol this daemon on a relay with open enrolment (default
-                                                           relay.spacingmind.com:443); requires a daemon password and
+                                                           enrol this daemon on a relay with open enrolment (named by
+                                                           --relay or SMIND_RELAY_ADDRESS); requires a daemon password and
                                                            consent (--yes skips the prompt)
   smind relay connect [--fingerprint <hex>] <relay-url>   paste one relay:// URL (method=grpc or method=socket; omitted means grpc)
   smind relay connect [--fingerprint <hex>] <address> <host-id> <secret>
@@ -342,7 +342,7 @@ is pinned. Otherwise (a self-signed relay, the default) it shows the certificate
 fingerprint and asks you to confirm it, or takes --fingerprint <hex>; it never
 pins a certificate silently.
 
-The public host is desktop-only for now. Mobile is not supported on it.
+There is no public relay: run your own, or use a link from a relay operator.
 A relay:// URL writes method=grpc or method=socket. No port means 443. The
 port is the port of that transport. Choosing WebSocket does not build a
 mobile app; it only records method=socket and dials the existing WebSocket.
@@ -351,8 +351,7 @@ A relay host is one daemon's mailbox on a relay: a host id plus an admission
 secret. ("smind relay workspace ..." is the deprecated name for "smind relay
 host ...".) Host changes take effect when the relay restarts.
 
-"smind relay offer --desktop" carries the native gRPC address for a second desktop,
-including relay.spacingmind.com:443. Mobile and browser offers still refuse there.
+"smind relay offer --desktop" carries the native gRPC address for a second desktop.
 
 "smind relay offer" prints the pairing link on stdout; on a terminal, or with
 --qr, it also draws a QR code on stderr, and --png writes one to a file. Treat
@@ -379,9 +378,8 @@ Connecting registers this daemon once with the relay; every paired client sees a
 ### Pair another desktop over a native gRPC relay
 
 After `smind relay connect '<relay:// link from the operator>'`, restart the
-daemon if needed and run `smind relay offer --desktop`. For the public relay,
-the connection link uses `relay.spacingmind.com:443` and `method=grpc` (port 443
-may be omitted in the connection link). Keep the operator’s secret and pinned
+daemon if needed and run `smind relay offer --desktop`. A
+native gRPC link uses `method=grpc`, and port 443 may be omitted in it. Keep the operator’s secret and pinned
 fingerprint intact.
 
 Paste the offer into **Settings → Connections** on the second, updated desktop
@@ -391,10 +389,8 @@ desktop app**. `--desktop` cannot be combined with `--web` or `--web-url`.
 
 Desktop offers carry the configured native host:port and `method=grpc`, including
 on any 443 relay. Older desktop offers with gRPC-web URLs still parse. Mobile
-(default) and browser (`--web`) offers keep refusing on the public host with the
-existing desktop-only message; self-hosted relays with a WebSocket listener
-keep their mobile/browser flow. The approval window and link-secret precautions
-are the same for all devices. See [Mobile and relay pairing](mobile-and-relay.md#pair-a-second-desktop-through-the-public-relay).
+(default) and browser (`--web`) offers need a relay with a WebSocket listener. The approval window and link-secret precautions
+are the same for all devices. See [Mobile and relay pairing](mobile-and-relay.md#pair-a-second-desktop-through-a-relay).
 
 
 ## Commands the summary leaves out

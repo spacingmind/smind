@@ -219,9 +219,8 @@ user's rights. Choose a long, unique one (the minimum is 12 characters; there is
 
 ## Path B: relay
 
-> **Hosted relay: pending.** A public relay operated for smind users is planned but does not exist yet (it waits for the mobile
-> app to be published, which has not happened), so for now you run your own relay. The public host
-> `relay.spacingmind.com` is desktop-only for now; mobile is not supported on it. For a hostname the phone trusts without managing a certificate or opening ports, see
+> **There is no hosted relay.** The desktop-only public host `relay.spacingmind.com` was retired in January 2027, so you run
+> your own relay. For a hostname the phone trusts without managing a certificate or opening ports, see
 > [Self-host the relay with Cloudflare Tunnel](../public-docs/mobile-and-relay.md#self-host-the-relay-with-cloudflare-tunnel):
 > a tunnel carries the phone's gRPC-web port, not the daemon's native gRPC, so the daemon dials the relay directly.
 

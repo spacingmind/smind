@@ -13,7 +13,8 @@ import (
 )
 
 const (
-	// OfficialHost is the public desktop relay. A missing port means 443.
+	// OfficialHost was the public desktop relay, retired in January 2027. Old links
+	// and saved configs can still name it. A missing port means 443.
 	OfficialHost = "relay.spacingmind.com"
 	defaultPort  = "443"
 	maxURLBytes  = 4096
@@ -206,9 +207,8 @@ func Sentence(method string) string {
 
 // ClientAddr is the host:port written into a relay:// URL for method.
 // native and web are the addresses the relay bound (empty when it is not
-// running). A wildcard host becomes 127.0.0.1. The production layout — native
-// gRPC on a wildcard port 7400, WebSocket on loopback — advertises gRPC as
-// relay.spacingmind.com:443. The socket URL keeps the WebSocket listener.
+// running). A wildcard host becomes 127.0.0.1. The socket URL keeps the
+// WebSocket listener.
 // Nothing here adds 1 to a port, and choosing socket does not build an app.
 func ClientAddr(method, native, web string) (string, error) {
 	if method != MethodGRPC && method != MethodSocket {
@@ -218,9 +218,6 @@ func ClientAddr(method, native, web string) (string, error) {
 	wHost, wPort, wOK := splitBind(web)
 	if method == MethodSocket {
 		return concrete(wHost, wPort, wOK, "127.0.0.1", "7401"), nil
-	}
-	if nOK && wOK && wildcardHost(nHost) && nPort == "7400" && loopbackHost(wHost) {
-		return net.JoinHostPort(OfficialHost, defaultPort), nil
 	}
 	return concrete(nHost, nPort, nOK, "127.0.0.1", "7400"), nil
 }
@@ -238,10 +235,6 @@ func splitBind(addr string) (host, port string, ok bool) {
 
 func wildcardHost(host string) bool {
 	return host == "" || host == "0.0.0.0" || host == "::"
-}
-
-func loopbackHost(host string) bool {
-	return host == "127.0.0.1" || host == "::1" || host == "localhost"
 }
 
 func concrete(host, port string, ok bool, defHost, defPort string) string {

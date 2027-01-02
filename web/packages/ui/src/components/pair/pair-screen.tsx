@@ -219,7 +219,7 @@ export function PairScreen({
           >
             <Icons.info aria-hidden className="mt-0.5 size-4 shrink-0 text-foreground-muted" />
             <p className="min-w-0">
-              Browser pairing needs a self-hosted relay for now: the public relay refuses{" "}
+              Browser pairing needs a self-hosted relay with a WebSocket listener. Get a link with{" "}
               <code className="font-mono whitespace-nowrap text-foreground">{OFFER_COMMAND}</code>.{" "}
               <a
                 href={RELAY_DOCS_URL}

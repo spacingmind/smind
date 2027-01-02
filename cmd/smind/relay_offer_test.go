@@ -434,7 +434,7 @@ func TestRelayOfferDesktop(t *testing.T) {
 	}
 	for _, args := range [][]string{nil, {"--web"}} {
 		code, out, stderr = offer(t, dir, false, args...)
-		if code != 1 || out != "" || !strings.Contains(stderr, "mobile pairing is not available on the public host yet. The public host is desktop-only for now. Mobile is not supported on it.") {
+		if code != 1 || out != "" || !strings.Contains(stderr, "mobile pairing is not available on the public host. The public relay has been retired. Connect to a relay you run yourself.") {
 			t.Fatal("public refusal changed")
 		}
 	}

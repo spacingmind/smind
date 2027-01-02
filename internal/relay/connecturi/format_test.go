@@ -37,8 +37,8 @@ func TestClientAddrKeepsTheSocketPort(t *testing.T) {
 		t.Fatalf("socket addr %q %v", got, err)
 	}
 	grpc, err := ClientAddr(MethodGRPC, "0.0.0.0:7400", "127.0.0.1:7401")
-	if err != nil || grpc != "relay.spacingmind.com:443" {
-		t.Fatalf("public grpc addr %q %v", grpc, err)
+	if err != nil || grpc != "127.0.0.1:7400" {
+		t.Fatalf("loopback-web grpc addr %q %v", grpc, err)
 	}
 	home, err := ClientAddr(MethodGRPC, "[::]:7400", "[::]:7401")
 	if err != nil || home != "127.0.0.1:7400" {

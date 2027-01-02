@@ -57,7 +57,7 @@ func TestRelayConnectURLOfficialHostWithoutPort(t *testing.T) {
 	if p.verifyN != 1 || len(p.verifyAddr) != 1 || p.verifyAddr[0] != "relay.spacingmind.com:443" || p.fpN != 0 {
 		t.Fatalf("probe verify %d %v fingerprint calls %d", p.verifyN, p.verifyAddr, p.fpN)
 	}
-	for _, want := range []string{"native gRPC", "desktop-only", "Mobile is not supported"} {
+	for _, want := range []string{"native gRPC", "has been retired"} {
 		if !strings.Contains(r.stdout, want) {
 			t.Errorf("stdout missing %q: %s", want, r.stdout)
 		}
@@ -180,11 +180,11 @@ func TestRelayConnectURLUntrustedDoesNotCallFingerprint(t *testing.T) {
 	}
 }
 
-func TestRelayConnectHelpSaysDesktopOnly(t *testing.T) {
+func TestRelayConnectHelpSaysThereIsNoPublicRelay(t *testing.T) {
 	var buf bytes.Buffer
 	printRelayUsage(&buf)
 	help := buf.String()
-	for _, want := range []string{"desktop-only", "Mobile is not supported", "method=grpc", "method=socket", "<host-id>", "never\npins a certificate silently"} {
+	for _, want := range []string{"There is no public relay", "method=grpc", "method=socket", "<host-id>", "never\npins a certificate silently"} {
 		if !strings.Contains(help, want) {
 			t.Errorf("help lacks %q", want)
 		}

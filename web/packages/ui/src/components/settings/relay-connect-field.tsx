@@ -64,7 +64,7 @@ export function RelayConnectField() {
     <SettingsGroup
       testId="relay-connect"
       title="Connect this daemon"
-      description="The public host is desktop-only for now. Mobile is not supported on it."
+      description="Paste the relay:// link from the relay you run."
     >
       <div className="flex flex-col gap-3 px-4 py-3">
         <Input

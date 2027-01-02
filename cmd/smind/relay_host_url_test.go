@@ -93,7 +93,7 @@ func TestRelayHostURLRejectsUnknownMethod(t *testing.T) {
 	}
 }
 
-func TestRelayHostURLPublicLayoutOmitsPort(t *testing.T) {
+func TestRelayHostURLWildcardLayoutUsesLoopback(t *testing.T) {
 	home := relayHostHome(t)
 	lis := filepath.Join(home, "listeners")
 	writeListener(t, lis, "relay", "0.0.0.0:7400")
@@ -104,11 +104,11 @@ func TestRelayHostURLPublicLayoutOmitsPort(t *testing.T) {
 	}
 	link := hostURLLine(t, text)
 	parsed, err := connecturi.Parse(link)
-	if err != nil || parsed.Address != "relay.spacingmind.com:443" || parsed.Method != "grpc" {
+	if err != nil || parsed.Address != "127.0.0.1:7400" || parsed.Method != "grpc" {
 		t.Fatalf("parsed %+v %v link %s", parsed, err, link)
 	}
-	if strings.Contains(link, ":443") || strings.Contains(link, ":7400") || strings.Contains(link, ":444") {
-		t.Fatalf("link should omit the public port: %s", link)
+	if strings.Contains(link, ":443") || strings.Contains(link, ":444") {
+		t.Fatalf("link should keep the relay's own port: %s", link)
 	}
 	code, sockText, sockErr := runHostCLI(t, "new", "web", "--method", "socket")
 	if code != 0 {
