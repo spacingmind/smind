@@ -21,12 +21,12 @@ import (
 // output-shape note on taskNewOutput -- never a bare array, and an empty
 // list is empty, not null.
 func registerMCPDiscoveryTools(srv *mcp.Server, client *wsclient.Client) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "workspace_list", Description: "List workspaces. Keys: workspaces[{id,title,path}], host."}, mcpWorkspaceList(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_get", Description: "Get one task by id. Keys: task{id,title,status,branch,worktreePath,parentTaskId,budgetUsd/budgetSpentUsd/budgetRemainingUsd/overBudget (root budget),...}."}, mcpTaskGet(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "run_list", Description: "List runs newest-first (capped). Params: taskId, chatId, status, limit, fields. Keys: runs[{id,taskId,chatId,status,stopReason,err,failureKind,window,resetAt,action,...}]."}, mcpRunList(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "workspace_list", Annotations: readOnlyTool, Description: "List workspaces. Keys: workspaces[{id,title,path}], host."}, mcpWorkspaceList(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_get", Annotations: readOnlyTool, Description: "Get one task by id. Keys: task{id,title,status,branch,worktreePath,parentTaskId,budgetUsd/budgetSpentUsd/budgetRemainingUsd/overBudget (root budget),...}."}, mcpTaskGet(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "run_list", Annotations: readOnlyTool, Description: "List runs newest-first (capped). Params: taskId, chatId, status, limit, fields. Keys: runs[{id,taskId,chatId,status,stopReason,err,failureKind,window,resetAt,action,...}]."}, mcpRunList(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "model_suggest", Description: "Rank quick/default/deep models. Free endpoints may retain prompts.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, mcpModelSuggest(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "provider_list", Description: "List providers, modes, models and gates."}, mcpProviderList(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "profile_list", Description: "List human-authored profiles and availability."}, mcpProfileList(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "provider_list", Annotations: readOnlyTool, Description: "List providers, modes, models and gates."}, mcpProviderList(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "profile_list", Annotations: readOnlyTool, Description: "List human-authored profiles and availability."}, mcpProfileList(client))
 }
 
 // workspaceListOutput is workspace_list's structured output: every

@@ -75,6 +75,8 @@ const (
 	IDGoose        = "goose"
 	IDCursor       = "cursor"
 	IDAntigravity  = "antigravity"
+	IDOMP          = "omp"
+	IDMistralVibe  = "mistral-vibe"
 )
 
 // Health is what provider.test reports beyond "the binary is on PATH": no model call is ever made.
@@ -394,6 +396,12 @@ func builtins() []Spec {
 				},
 			},
 		},
+		{ID: IDOMP, Label: "Oh My Pi", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "unknown",
+			Command: []string{"omp", "acp"}, HealthCommand: []string{"omp"}, Delivery: DeliveryPreface,
+			Health: Health{Install: "curl -fsSL https://omp.sh/install | sh, or brew install can1357/tap/omp", Login: "run `omp setup` to pick a provider and sign in", Unverified: true, VersionArg: "--version"}},
+		{ID: IDMistralVibe, Label: "Mistral Vibe", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "unknown",
+			Command: []string{"vibe-acp"}, HealthCommand: []string{"vibe-acp"}, Delivery: DeliveryPreface,
+			Health: Health{Install: "curl -LsSf https://mistral.ai/vibe/install.sh | bash", Login: "run `vibe` once and sign in, or set MISTRAL_API_KEY", Unverified: true, VersionArg: "--version"}},
 	}
 }
 

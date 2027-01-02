@@ -15,6 +15,7 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -240,6 +241,11 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// from the chat's inherited human-authored profile/last run (admission
 	// blocked caller overrides).
 	refuseAutoApprove := sendGrantID == 0 && !reg.MayAutoApprove(source)
+	// An agent's heartbeat follows the agent's rule, not an automation's (#1776).
+	if refuseAutoApprove && source == store.ChatQueueSourceAutomation && reg.ToolOn(toolsets.FullAuto) &&
+		reg.agentHeartbeat(resolveStartOptions(opts).automationAuditID, chatID) {
+		refuseAutoApprove = false
+	}
 	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, model, reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider, refuseAutoApprove)
 	if err != nil {
 		return StartOutcome{}, err
@@ -885,6 +891,20 @@ func (reg *Registry) deliverOne(chatID int64) {
 		if cfg.SendGrantID != 0 {
 			if err := reg.requireActiveSendGrant(cfg.SendGrantID, chat.TaskID, chatID); err != nil {
 				reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, err.Error())
+				continue
+			}
+		}
+
+		// Full-auto may have been turned off while a heartbeat waited.
+		if reg.agentHeartbeat(cfg.AutomationAuditID, chatID) && !reg.ToolOn(toolsets.FullAuto) {
+			catalog, ok := runner.ProviderCatalogFor(taskrunner.Provider(cfg.Provider))
+			if !ok || taskrunner.ModeAutoApproves(catalog, taskrunner.PermissionSettings{Mode: cfg.PermissionMode, AutoAccept: cfg.AutoAccept}) {
+				reason := "full-auto is off and this mode approves tool calls by itself"
+				reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, reason)
+				// An open firing would block the heartbeat for good.
+				if err := reg.st.FinishAutomationAudit(cfg.AutomationAuditID, "start_failed", reason, time.Now().UTC()); err != nil {
+					log.Printf("runs: finish automation audit %d: %v", cfg.AutomationAuditID, err)
+				}
 				continue
 			}
 		}

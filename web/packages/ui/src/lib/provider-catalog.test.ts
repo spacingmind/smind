@@ -116,6 +116,8 @@ describe("new ACP built-ins", () => {
       goose: "Goose",
       cursor: "Cursor",
       antigravity: "Antigravity",
+      omp: "Oh My Pi",
+      "mistral-vibe": "Mistral Vibe",
     } as const;
     for (const [id, label] of Object.entries(labels)) {
       expect(providerIdentity(id)?.key).toBe(id);

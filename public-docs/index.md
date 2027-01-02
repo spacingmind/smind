@@ -23,9 +23,10 @@ agent is doing and what it costs.
 ## Where to read next
 
 - [Getting started](getting-started.md): install smind, start the daemon, create your first workspace and task.
-- [Providers](providers.md): log in the coding agents sMind runs — Claude Code, Codex, Grok, GLM, Kimi, OpenCode, GitHub Copilot, Cline, Goose, Cursor and Antigravity.
+- [Providers](providers.md): log in the coding agents sMind runs — Claude Code, Codex, Grok, GLM, Kimi, OpenCode, GitHub Copilot, Cline, Goose, Cursor, Antigravity, Oh My Pi and Mistral Vibe.
 - [Provider recipes](provider-recipes.md): add a login for Z.AI, DeepSeek, OpenRouter or a local model server from a built-in template.
 - [Why a provider or model is greyed out](model-picker-gates.md): the Signed out, Plan used up, Cooling down, Not in plan and Unsupported labels, and which ones block a send.
+- [Dictation](dictation.md): speak into the prompt box through a transcription service you choose.
 - [Write-only secrets](write-only-secrets.md): how provider keys are stored, what you can see afterwards and what is not protected.
 - [Workspaces and tasks](workspaces-and-tasks.md): the daily workflow, chats, attachments and the queue.
 - [Git and pull requests](git-and-prs.md): branches, publishing, updating from base and opening pull requests.

@@ -93,6 +93,14 @@ that carries the result. Several children finishing together arrive as one
 message, after a short delay (`orchestration.notifyDebounceSeconds`, default
 20). Set `orchestration.notifyParent: false` in `config.yaml` to turn this off.
 
+**Who has the tools.** Every agent gets smind's own tools, with or without a
+profile, next to your own MCP servers. So any chat can start a task with another
+provider. Your servers stay as they are. Two exceptions: the `grok-native`
+provider takes no servers from smind (the `grok` ACP provider does), and plugin
+providers never get them. The tools add about 2,000 tokens to the start of a
+Claude chat and less with Codex and OpenCode. Set `orchestration.agentTools: false`
+in `config.yaml` to keep them for profiles that ask for them.
+
 **See the tree.** Watch the work as it runs:
 
 ```sh
@@ -289,11 +297,20 @@ Its tools include:
 | `usage_summary`, `account_usage` | Read usage and plan windows. |
 | `list_hosts` | List connected peer hosts (needs connected hosts turned on). |
 
-**There are deliberately no approval tools.** An agent can read a pending
-permission request and show it to you. It cannot approve, deny or answer it,
-and it cannot pick an auto-approving mode. Those need a human or a
-human-authored profile. You can let agents pick such a mode with
-`smind tools enable full-auto` (see [Optional tools](tools.md)).
+By default, agents can read pending requests and show them to you.
+`smind tools enable permission-answers` adds `permission_respond` for child
+tasks and their descendants. It takes `runId`, `requestId` and `decision`
+(`allow` once or `deny`), plus an optional denial `reason`. An agent cannot
+answer for its own task, a parent or a sibling. [Policy rules](permission-policy.md)
+that ask you still apply. Only you can answer `AskUserQuestion` or save a grant.
+`smind tools enable full-auto` separately lets agents pick auto-approving modes.
+
+`smind tools enable workspaces` adds `workspace_create` for an existing Git
+checkout (absolute `path` and `title`). Any agent can use `workspace_rename`
+(`id`, `title`) or `workspace_remove` (`id`) on a workspace added by an agent
+once its runs and queued prompts finish. Removal drops the entry and task
+history but keeps the checkout and worktrees. You can rename any workspace
+with `smind workspace rename <id> <name>`. See [Optional tools](tools.md).
 
 ### Read a connected host
 

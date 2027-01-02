@@ -59,7 +59,10 @@ type Signal struct {
 
 // Template is the task an automation starts.
 type Template struct {
-	ProfileID      int64   `json:"profileId"`
+	ProfileID int64 `json:"profileId"`
+	// Provider is set on an agent's schedule, whose creating run may have no
+	// profile; ProfileID and Model are then optional.
+	Provider       string  `json:"provider,omitempty"`
 	Model          string  `json:"model"`
 	Mode           string  `json:"mode"`
 	AutoAccept     bool    `json:"autoAccept,omitempty"`
@@ -268,8 +271,8 @@ func (d Def) Validate(lim Limits) error {
 	if t.WorkflowID != 0 {
 		return fmt.Errorf("this automation starts saved workflow %d, and smind no longer has saved workflows: delete it and create one that starts a task", t.WorkflowID)
 	}
-	if d.Signal.Kind != KindPR {
-		// A github.pr follow-up queues on the owning task's chat: the seat
+	if d.Signal.Kind != KindPR && d.Target == nil && t.Provider == "" {
+		// A follow-up into an existing chat queues on that chat: the seat
 		// (profile, model) is that chat's, not a template's.
 		if t.ProfileID <= 0 {
 			return fmt.Errorf("template.profileId is required")

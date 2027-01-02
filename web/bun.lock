@@ -1,6 +1,5 @@
 {
   "lockfileVersion": 1,
-  "configVersion": 0,
   "workspaces": {
     "": {
       "name": "smind-web",
@@ -11,6 +10,15 @@
         "@axe-core/playwright": "4.10.1",
         "@playwright/test": "1.49.1",
         "typescript": "^5.9.0",
+      },
+    },
+    "packages/client": {
+      "name": "@smind/client",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@types/node": "*",
+        "typescript": "^5.9.0",
+        "vitest": "^4.1.11",
       },
     },
     "packages/relay-client": {
@@ -498,6 +506,8 @@
     "@sec-ant/readable-stream": ["@sec-ant/readable-stream@0.4.1", "", {}, "sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg=="],
 
     "@sindresorhus/merge-streams": ["@sindresorhus/merge-streams@4.0.0", "", {}, "sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ=="],
+
+    "@smind/client": ["@smind/client@workspace:packages/client"],
 
     "@smind/e2e": ["@smind/e2e@workspace:e2e"],
 

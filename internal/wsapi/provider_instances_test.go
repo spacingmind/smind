@@ -301,7 +301,7 @@ func TestProviderReload_AddsAndRemovesInstanceLive(t *testing.T) {
 	if _, err := h.call(t, "provider.reload", &requestContext{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(h.listIDs(t), ","); got != "claude-native,glm,kimi,codex-native,grok-native,opencode,copilot,cline,goose,cursor,antigravity,claude-a,my-agent" {
+	if got := strings.Join(h.listIDs(t), ","); got != "claude-native,glm,kimi,codex-native,grok-native,opencode,copilot,cline,goose,cursor,antigravity,omp,mistral-vibe,claude-a,my-agent" {
 		t.Fatalf("after reload: %s", got)
 	}
 	e := h.listedEntry(t, "claude-a")
@@ -318,7 +318,7 @@ func TestProviderReload_AddsAndRemovesInstanceLive(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "providers.custom[1].command: required") {
 		t.Fatalf("err = %v", err)
 	}
-	if got := strings.Join(h.listIDs(t), ","); got != "claude-native,glm,kimi,codex-native,grok-native,opencode,copilot,cline,goose,cursor,antigravity,claude-a,my-agent" {
+	if got := strings.Join(h.listIDs(t), ","); got != "claude-native,glm,kimi,codex-native,grok-native,opencode,copilot,cline,goose,cursor,antigravity,omp,mistral-vibe,claude-a,my-agent" {
 		t.Fatalf("a rejected reload changed the registry: %s", got)
 	}
 
@@ -327,7 +327,7 @@ func TestProviderReload_AddsAndRemovesInstanceLive(t *testing.T) {
 	if _, err := h.call(t, "provider.reload", &requestContext{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(h.listIDs(t), ","); got != "claude-native,glm,kimi,codex-native,grok-native,opencode,copilot,cline,goose,cursor,antigravity" {
+	if got := strings.Join(h.listIDs(t), ","); got != "claude-native,glm,kimi,codex-native,grok-native,opencode,copilot,cline,goose,cursor,antigravity,omp,mistral-vibe" {
 		t.Fatalf("after removal: %s", got)
 	}
 }

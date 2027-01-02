@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 // can read or write a workspace's setup/teardown script text, and the
 // outputs of the task tools never contain it. task_get/workspace_list are
 // not on this base; the exposure check covers task_new and task_list.
+// The dev script tools (#1776) only list names, start and stop.
 func TestWorkspaceSetScripts_NoMCPTool(t *testing.T) {
 	env := newMCPSession(t)
 
@@ -28,6 +30,9 @@ func TestWorkspaceSetScripts_NoMCPTool(t *testing.T) {
 		raw, _ := json.Marshal(tool.InputSchema)
 		_ = json.Unmarshal(raw, &schema)
 		names := []string{tool.Name}
+		if slices.Contains([]string{"script_list", "script_start", "script_stop"}, tool.Name) {
+			names = nil
+		}
 		for prop := range schema.Properties {
 			names = append(names, prop)
 		}

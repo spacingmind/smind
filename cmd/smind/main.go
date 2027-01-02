@@ -125,6 +125,8 @@ func run(args []string) int {
 		return cmdHost(args[1:])
 	case "identity":
 		return cmdIdentity(args[1:])
+	case "script":
+		return cmdScript(args[1:])
 	case "workspace":
 		return cmdWorkspace(args[1:])
 	case "account":
@@ -282,10 +284,12 @@ Usage:
                                                            (daemon stopped; backs up to identity-backups/; humans only)
 
   smind workspace create <repoPath> <name> <policy>       register a workspace
+  smind workspace rename <id> <name>                      rename a workspace
   smind workspace ls                                      list workspaces
   smind workspace setup show|set|clear <workspaceId>      worktree setup/teardown scripts
   smind workspace readiness [workspaceId] [--json]        check whether a repo is ready for agents
                                                            [--setup-file F|-] [--teardown-file F|-]
+  smind script ls|set|rm|start|stop <task> [name]         dev scripts of the task's workspace
   smind workspace ssh <workspaceId> [set <target>|clear]  run a workspace's tasks on a Linux SSH target without a remote daemon
 
   smind account add [--base-url <url>] <provider> <label> < credential

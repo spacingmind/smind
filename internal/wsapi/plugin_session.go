@@ -100,7 +100,7 @@ var pluginNeverMethods = []string{
 	"session.identify", "session.projects", "daemon.setPassword", "set-password",
 	"mcp.create", "mcp.update", "mcp.delete", "mcp.setEnabled",
 	"profile.create", "profile.update", "profile.delete", "profile.rolePack.apply", "profile.rolePack.check",
-	"workspace.clone", "workspace.clone.cancel", "workspace.create", "workspace.delete", "workspace.get", "workspace.readiness", "workspace.setScripts",
+	"workspace.clone", "workspace.clone.cancel", "workspace.create", "workspace.rename", "workspace.delete", "workspace.get", "workspace.readiness", "workspace.setScripts",
 	"task.prompt", "task.diff", "task.fileDiff", "task.files",
 }
 

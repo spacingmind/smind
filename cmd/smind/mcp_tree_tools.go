@@ -17,7 +17,7 @@ import (
 // task-hierarchy plan (§4.2/§4.3): task_tree (one call for every task
 // with status/usage/permissions, nested) and task_wait's childrenOf mode.
 func registerMCPTreeTools(srv *mcp.Server, client *wsclient.Client) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_tree", Description: "Show task hierarchy as nested nodes. Params: workspaceId or taskId (exactly one), compact (true => only id,title,state,counts,children). Keys (full): id,parentId,workspaceId,title,depth,taskStatus,tier,childCount,run,counts,usage,children (+budget/stalled fields when present). Compact keys: id,title,state,counts,children. Also returns truncated, summary."}, mcpTaskTree(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_tree", Annotations: readOnlyTool, Description: "Show task hierarchy as nested nodes. Params: workspaceId or taskId (exactly one), compact (true => only id,title,state,counts,children). Keys (full): id,parentId,workspaceId,title,depth,taskStatus,tier,childCount,run,counts,usage,children (+budget/stalled fields when present). Compact keys: id,title,state,counts,children. Also returns truncated, summary."}, mcpTaskTree(client))
 }
 
 // taskTreeInput is task_tree's argument shape: exactly one of

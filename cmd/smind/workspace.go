@@ -15,12 +15,14 @@ import (
 
 func cmdWorkspace(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: smind workspace <create|ls|setup|readiness|policy|mode|preset|permissions|ssh|auto-enqueue> ...")
+		fmt.Fprintln(os.Stderr, "usage: smind workspace <create|rename|ls|setup|readiness|policy|mode|preset|permissions|ssh|auto-enqueue> ...")
 		return 2
 	}
 	switch args[0] {
 	case "create":
 		return cmdWorkspaceCreate(args[1:])
+	case "rename":
+		return cmdWorkspaceRename(args[1:])
 	case "ls":
 		return cmdWorkspaceList(args[1:])
 	case "setup":

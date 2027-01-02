@@ -45,6 +45,7 @@ type Config struct {
 	Instance      InstanceConfig      `yaml:"instance"`
 	Knowledge     KnowledgeConfig     `yaml:"knowledge"`
 	Tools         ToolsConfig         `yaml:"tools"`
+	Dictation     DictationConfig     `yaml:"dictation"`
 }
 
 // KnowledgeConfig configures per-workspace knowledge indexing and optional
@@ -891,6 +892,9 @@ type OrchestrationConfig struct {
 	// child task's subtree goes quiet the daemon queues one message on the
 	// parent chat. Default true.
 	NotifyParent bool `yaml:"notifyParent"`
+	// AgentTools gives every agent smind's own tools (start and follow other
+	// agents), also a run with no profile.
+	AgentTools bool `yaml:"agentTools"`
 	// NotifyDebounceSeconds is how long a parent notification is held so
 	// several children finishing together coalesce into one. Default 20; 0
 	// delivers at once; Load rejects negatives.
@@ -1065,7 +1069,7 @@ type FollowConfig struct {
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 0, MaxConcurrentRunsPerTree: 0, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, GoalDigestTime: DefaultGoalDigestTime, GoalShareRunSlots: DefaultGoalShareRunSlots, GoalStallPasses: DefaultGoalStallPasses, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch(), Memory: DefaultMemory()},
+		Orchestration: OrchestrationConfig{MaxDepth: 0, MaxConcurrentRunsPerTree: 0, NotifyParent: true, AgentTools: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, GoalDigestTime: DefaultGoalDigestTime, GoalShareRunSlots: DefaultGoalShareRunSlots, GoalStallPasses: DefaultGoalStallPasses, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch(), Memory: DefaultMemory()},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,

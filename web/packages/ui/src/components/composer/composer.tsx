@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 
 import { Icons } from "@/lib/icons";
 import { AttachmentTray } from "@/components/composer/attachment-tray";
+import { DictationButton, DictationStatus, insertDictation, useDictation } from "@/components/composer/dictation";
 import { ContextChipTray } from "@/components/composer/context-chip-tray";
 import { AttachMenu, type ForgeKind } from "@/components/composer/attach-menu";
 import { ForgePicker } from "@/components/composer/forge-picker";
@@ -86,7 +87,7 @@ export function composerPlaceholder({
  * card. The only
  * affordances shown are ones that work: the Attach button and tray exist
  * only when the daemon reports attachment support (`daemon.info`), and
- * there are no mic or voice buttons until those features exist.
+ * the microphone only while the "dictation" tool set is on.
  *
  * **Queue, not steer.** The daemon exposes no "send more input to a run
  * already in flight" RPC, so submitting while a run is live hands the
@@ -587,6 +588,17 @@ export function Composer({
         }
       : undefined;
 
+  const dictation = useDictation(client, `${taskId}:${chatId}`, (text) => {
+    const node = textareaNode.current;
+    // The live draft: the person may have typed while the recording was transcribed.
+    const value = draftRef.current.value;
+    const next = insertDictation(value, text, node?.selectionStart ?? value.length, node?.selectionEnd ?? value.length);
+    pendingCaret.current = next.caret;
+    draftRef.current.setValue(next.value);
+    setCaret(next.caret);
+    node?.focus();
+  });
+
   /** "Mention a file": puts an `@` at the caret (after a space when it would touch a word) and focuses the textarea so the popover opens. */
   function insertMentionTrigger() {
     const node = textareaNode.current;
@@ -697,6 +709,7 @@ export function Composer({
             {noImageProvider?.label ?? noImageProvider?.id} can&apos;t view images; the file path is sent instead
           </p>
         )}
+        <DictationStatus dictation={dictation} />
         <PromptTextarea
           ref={setTextareaNode}
           label="Prompt"
@@ -849,6 +862,7 @@ export function Composer({
               />
             )}
             <div className="ml-auto flex items-center gap-1">
+              <DictationButton dictation={dictation} disabled={inactive} />
               {running && hasText && supportsSteer && (
                 <Button
                   type="button"

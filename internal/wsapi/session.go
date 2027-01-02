@@ -30,7 +30,11 @@ type runIdentity struct {
 // session.identify. Anything else is refused before its handler runs. A test
 // in cmd/smind keeps it in step with the MCP tool sources.
 var RunScopedMethods = []string{
+	"agentPermission.respond", "agentWorkspace.create", "agentWorkspace.rename", "agentWorkspace.remove",
 	"account.usage",
+	"agentSchedule.create", "agentSchedule.delete", "agentSchedule.list", "agentSchedule.logs", "agentSchedule.run", "agentSchedule.update", // own task tree only (#1776)
+	"agentScript.list", "agentScript.start", "agentScript.stop", // the terminals tool set: own task tree only (#1776)
+	"agentTerminal.close", "agentTerminal.create", "agentTerminal.list", "agentTerminal.read", "agentTerminal.send",
 	"chat.create", "chat.list", "chat.queueCancel", "chat.queueList",
 	"goal.get", "goal.list", // read-only goals (#1572)
 	"goal.submitPlan",              // a planner's plan for the goal its task is linked to (#1577); every other goal write is human-only

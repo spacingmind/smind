@@ -38,6 +38,14 @@ type FileChangeApprovalRequest struct {
 type PermissionPolicy interface {
 	DecideCommandExecution(ctx context.Context, req CommandExecutionApprovalRequest) (accept bool, err error)
 	DecideFileChange(ctx context.Context, req FileChangeApprovalRequest) (accept bool, err error)
+	DecideMcpToolCall(ctx context.Context, req McpToolCallApprovalRequest) (accept bool, err error)
+}
+
+// McpToolCallApprovalRequest asks whether the agent may call one MCP tool.
+type McpToolCallApprovalRequest struct {
+	Server string
+	Tool   string
+	Input  map[string]any
 }
 
 // AutoApprovePolicy always accepts. It's the default PermissionPolicy for
@@ -57,6 +65,10 @@ func (AutoApprovePolicy) DecideFileChange(_ context.Context, _ FileChangeApprova
 	return true, nil
 }
 
+func (AutoApprovePolicy) DecideMcpToolCall(_ context.Context, _ McpToolCallApprovalRequest) (bool, error) {
+	return true, nil
+}
+
 // AutoDenyPolicy always declines -- the safer choice for anything
 // resembling production use, since it never lets the agent act on the host
 // without a human actually deciding.
@@ -67,6 +79,10 @@ func (AutoDenyPolicy) DecideCommandExecution(_ context.Context, _ CommandExecuti
 }
 
 func (AutoDenyPolicy) DecideFileChange(_ context.Context, _ FileChangeApprovalRequest) (bool, error) {
+	return false, nil
+}
+
+func (AutoDenyPolicy) DecideMcpToolCall(_ context.Context, _ McpToolCallApprovalRequest) (bool, error) {
 	return false, nil
 }
 

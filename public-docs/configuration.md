@@ -41,7 +41,7 @@ Only these paths can be set:
 | `server.port` | A port from 1 to 65535. |
 | `server.listen` | `host:port` to bind. |
 | `server.hostnames` | Comma-separated host names. |
-| `providers.<id>.defaultModel` | A model name. `<id>` is any built-in provider id: `claude-native`, `codex-native`, `grok-native`, `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`, `cursor` or `antigravity`. |
+| `providers.<id>.defaultModel` | A model name. `<id>` is any built-in provider id: `claude-native`, `codex-native`, `grok-native`, `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`, `cursor`, `antigravity`, `omp` or `mistral-vibe`. |
 | `fleet.enabled` | `true` or `false`. Needs a restart. |
 | `plugins.enabled` | `true` or `false`. Applies on the next call. |
 | `automations.enabled` | `true` or `false`. Applies on the next engine tick. |
@@ -113,6 +113,7 @@ The daemon refuses to start without one. The daemon always also listens on
 | `orchestration.maxDepth` | `0` | How many ancestors a task may have. A root task is depth 0. `0` means no limit. |
 | `orchestration.maxConcurrentRunsPerTree` | `0` | Runs that may be active at once in one task tree. `0` means no limit. |
 | `orchestration.notifyParent` | `true` | When a followed task goes quiet, queue one message on the follower chat (the parent, or the sender of a grant send). |
+| `orchestration.agentTools` | `true` | Give every agent sMind's own tools, so it can start and follow other agents. A profile with "Orchestration tools" off still hides them under Seat rules. |
 | `orchestration.follow.pendingLimitMinutes` | `30` | How long a follow stays silent while the target still has queued work or busy children. |
 | `orchestration.follow.onSend` | `true` | A non-parent agent send follows its own run. The parent always follows its children. |
 | `orchestration.notifyDebounceSeconds` | `20` | Hold a parent message so several finished children merge into one. `0` sends at once. |

@@ -14,10 +14,10 @@ import (
 func TestBuiltinsAreRegistered(t *testing.T) {
 	t.Parallel()
 	got := strings.Join(New().IDs(), ",")
-	if got != "antigravity,claude-native,cline,codex-native,copilot,cursor,glm,goose,grok-native,kimi,opencode" {
+	if got != "antigravity,claude-native,cline,codex-native,copilot,cursor,glm,goose,grok-native,kimi,mistral-vibe,omp,opencode" {
 		t.Fatalf("built-in ids = %s", got)
 	}
-	wantOrder := strings.Join([]string{IDClaudeNative, IDGLM, IDKimi, IDCodexNative, IDGrokNative, IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor, IDAntigravity}, ",")
+	wantOrder := strings.Join([]string{IDClaudeNative, IDGLM, IDKimi, IDCodexNative, IDGrokNative, IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor, IDAntigravity, IDOMP, IDMistralVibe}, ",")
 	if got := strings.Join(BuiltinIDs(), ","); got != wantOrder {
 		t.Fatalf("BuiltinIDs order = %s, want %s", got, wantOrder)
 	}
@@ -190,13 +190,15 @@ func TestACPProvider_AllFive_RowsRegister(t *testing.T) {
 	t.Parallel()
 	r := New()
 	wantCommand := map[string][]string{
-		IDOpenCode: {"opencode", "acp"},
-		IDCopilot:  {"copilot", "--acp"},
-		IDCline:    {"cline", "--acp"},
-		IDGoose:    {"goose", "acp"},
-		IDCursor:   {"cursor-agent", "acp"},
+		IDOpenCode:    {"opencode", "acp"},
+		IDCopilot:     {"copilot", "--acp"},
+		IDCline:       {"cline", "--acp"},
+		IDGoose:       {"goose", "acp"},
+		IDCursor:      {"cursor-agent", "acp"},
+		IDOMP:         {"omp", "acp"},
+		IDMistralVibe: {"vibe-acp"},
 	}
-	for _, id := range []string{IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor} {
+	for _, id := range []string{IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor, IDOMP, IDMistralVibe} {
 		s, ok := r.Get(id)
 		if !ok {
 			t.Fatalf("%s: not registered", id)
@@ -223,7 +225,7 @@ func TestACPProvider_AllFive_RowsRegister(t *testing.T) {
 	if s, _ := r.Get(IDCursor); s.Health.MinVersion != "2026.01.01" {
 		t.Errorf("cursor: Health.MinVersion = %q, want 2026.01.01", s.Health.MinVersion)
 	}
-	for _, id := range []string{IDCopilot, IDCline, IDGoose, IDCursor} {
+	for _, id := range []string{IDCopilot, IDCline, IDGoose, IDCursor, IDOMP, IDMistralVibe} {
 		if s, _ := r.Get(id); !s.Health.Unverified {
 			t.Errorf("%s: Health.Unverified must be true", id)
 		}

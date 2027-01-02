@@ -7,7 +7,7 @@
 // of its automatic behaviour runs. A person's explicit command still works, and
 // stored data is kept.
 //
-// A set that Loosens adds nothing: it lifts a protection that otherwise holds.
+// A set that Loosens lifts a protection and needs an explicit opt-in.
 package toolsets
 
 import (
@@ -29,10 +29,14 @@ const (
 	Knowledge   = "knowledge"
 	TreeChannel = "tree-channel"
 	SeatRules   = "seat-rules"
+	Terminals   = "terminals"
 
 	FullAuto     = "full-auto"
 	AnyWorkspace = "any-workspace"
 	AutoContinue = "auto-continue"
+
+	PermissionAnswers = "permission-answers"
+	Workspaces        = "workspaces"
 )
 
 // Set is one optional tool set.
@@ -64,10 +68,14 @@ var sets = []Set{
 	{Knowledge, "Knowledge search", "Agents search the workspace's indexed docs.", "tools.knowledge", []string{"knowledge_search"}, false},
 	{TreeChannel, "Tree channel", "A shared message channel for the agents of one task tree.", "tools.treeChannel", []string{"tree_post", "tree_read"}, false},
 	{SeatRules, "Seat rules", "Profiles limit which agents a seat may start and require a structured brief.", "tools.seatRules", nil, false},
-	{"automations", "Automations", "Starts runs on a schedule or on a signal.", "automations.enabled", nil, false},
+	{"dictation", "Dictation", "A microphone button in the prompt box that turns speech into text.", "tools.dictation", nil, false},
+	{"automations", "Automations", "Starts runs on a schedule or on a signal.", "automations.enabled", []string{"schedule_create", "schedule_list", "schedule_update", "schedule_delete", "schedule_run", "schedule_logs", "heartbeat_create"}, false},
 	{FullAuto, "Full auto", "Agents may use modes that approve tool calls without asking you.", "tools.fullAuto", nil, true},
 	{AnyWorkspace, "Any workspace", "Agents may create tasks in your other workspaces and read archived history outside their own tasks.", "tools.anyWorkspace", nil, true},
 	{AutoContinue, "Auto-continue", "Agents may continue a task that a restart interrupted mid-change, without waiting for you.", "tools.autoContinue", nil, true},
+	{PermissionAnswers, "Permission answers", "Agents may allow once or deny a permission request from a descendant task.", "tools.permissionAnswers", []string{"permission_respond"}, true},
+	{Workspaces, "Workspaces", "Agents may add Git workspaces and rename or remove idle workspaces added by agents.", "tools.workspaces", []string{"workspace_create", "workspace_rename", "workspace_remove"}, true},
+	{Terminals, "Terminals", "Agents open terminals and start your dev scripts in the worktrees of their own task tree. What an agent types there is not asked about command by command.", "tools.terminals", []string{"terminal_create", "terminal_list", "terminal_read", "terminal_send", "terminal_close", "script_list", "script_start", "script_stop"}, true},
 }
 
 // All returns every set in display order.

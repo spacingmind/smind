@@ -100,19 +100,34 @@ func TestMCPCatalog_InstructionsCarryHostOnce(t *testing.T) {
 	// instructions, and task_new's run fields. This
 	// is the size with every optional tool set on; the default is far smaller
 	// (next check).
-	if total > 64400 {
-		t.Fatalf("tools/list+instructions = %d bytes, want <= 64400", total)
+	// 64400 -> 80000 (#1776): the opt-in schedule, permission answer, workspace,
+	// terminal and dev script tools. Nobody gets all sets by default, so this
+	// only catches a runaway description.
+	if total > 80000 {
+		t.Fatalf("tools/list+instructions = %d bytes, want <= 80000", total)
 	}
 	// What an agent gets by default: no optional tool set.
 	off := func(string) bool { return false }
 	small := len(mcpInstructionsFor(off))
 	for _, tool := range res.Tools {
 		if toolsets.ToolVisible(tool.Name, off) {
-			one, _ := json.Marshal(tool)
+			// Annotations tell the client when to ask; the model does not read them.
+			t := *tool
+			t.Annotations = nil
+			one, _ := json.Marshal(t)
 			small += len(one) + 1
 		}
 	}
 	if small > 49500 {
 		t.Fatalf("default tools/list+instructions = %d bytes, want <= 49500", small)
+	}
+}
+
+// A reply read before the store has joined its pieces still comes back whole.
+func TestShapeTaskLogEvents_FinalReplyInPieces(t *testing.T) {
+	events := []mcpRunEvent{{Type: "text", Text: "P"}, {Type: "text", Text: "ONG"}, {Type: "done"}}
+	got := shapeTaskLogEvents(events, taskLogsInput{FinalOnly: true})
+	if len(got) != 1 || got[0].Text != "PONG" {
+		t.Fatalf("final reply = %+v, want PONG", got)
 	}
 }

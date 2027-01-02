@@ -39,6 +39,7 @@ const (
 var policyAuditDecisions = map[string]bool{
 	"allow": true, "deny": true, "ask": true,
 	"ask_human_allow": true, "ask_human_deny": true, "ask_timeout_deny": true,
+	"ask_agent_allow": true, "ask_agent_deny": true,
 	"heredoc_revealed": true,
 	"steward_allow":    true, "steward_deny": true, "steward_error": true,
 	"steward_override": true, "steward_skip": true,

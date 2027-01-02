@@ -23,6 +23,8 @@ const BUILTIN_RUNNERS: Readonly<Record<string, ProviderRunner>> = {
   goose: "acp",
   cursor: "acp",
   antigravity: "acp",
+  omp: "acp",
+  "mistral-vibe": "acp",
 };
 
 /**
@@ -47,12 +49,12 @@ export function providerFamilyId(id: string, providers?: readonly ServedProvider
  * the bare family word ("claude", "codex") is what the glyph code accepted.
  */
 export interface ProviderIdentity {
-  key: "claude" | "codex" | "glm" | "kimi" | "opencode" | "copilot" | "cline" | "goose" | "cursor" | "antigravity";
+  key: "claude" | "codex" | "glm" | "kimi" | "opencode" | "copilot" | "cline" | "goose" | "cursor" | "antigravity" | "omp" | "mistral-vibe";
   runtimeId: string;
   accountProvider?: string;
   label: string;
   shortName: string;
-  /** Which mark the family wears: its own brand SVG (Claude, Codex, GLM/Z.AI, Kimi, OpenCode, Copilot, Cline, Cursor — issue 1088), or the registry's agent glyph (Goose, Antigravity: the monogram chip in the UI). */
+  /** Which mark the family wears: its own brand SVG (Claude, Codex, GLM/Z.AI, Kimi, OpenCode, Copilot, Cline, Cursor — issue 1088), or the registry's agent glyph (Goose, Antigravity, Oh My Pi, Mistral Vibe: the monogram chip in the UI). */
   mark: "claude" | "codex" | "glm" | "kimi" | "opencode" | "copilot" | "cline" | "cursor" | "agent";
 }
 
@@ -67,6 +69,8 @@ const IDENTITIES: readonly ProviderIdentity[] = [
   { key: "goose", runtimeId: "goose", label: "Goose", shortName: "Goose", mark: "agent" },
   { key: "cursor", runtimeId: "cursor", label: "Cursor", shortName: "Cursor", mark: "cursor" },
   { key: "antigravity", runtimeId: "antigravity", label: "Antigravity", shortName: "Antigravity", mark: "agent" },
+  { key: "omp", runtimeId: "omp", label: "Oh My Pi", shortName: "Oh My Pi", mark: "agent" },
+  { key: "mistral-vibe", runtimeId: "mistral-vibe", label: "Mistral Vibe", shortName: "Mistral Vibe", mark: "agent" },
 ];
 
 /** The identity for either id vocabulary (runtime, account, or bare family word), case-insensitive. */

@@ -306,7 +306,7 @@ account (always asks which provider), Add an instance or Add from a recipe as a 
 
 Provider marks (`components/provider-icon.tsx`): a family with a logo wears it — Claude, Codex, GLM (Z.AI's rounded
 square), Kimi, OpenCode, GitHub Copilot, Cline, Cursor — monochrome via `currentColor`, so light and dark need no
-variants. Goose and Antigravity keep the initial-in-a-chip monogram (no canonical mark that reads at 16px), and any
+variants. Goose, Antigravity, Oh My Pi and Mistral Vibe keep the initial-in-a-chip monogram (no canonical mark that reads at 16px), and any
 id the catalog does not know (a custom ACP agent) wears the generic provider glyph. The marks live in the initial
 bundle.
 

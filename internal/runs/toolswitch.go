@@ -19,6 +19,16 @@ func (reg *Registry) ToolOn(id string) bool {
 	return !s.Loosens
 }
 
+// agentHeartbeat says whether the firing is of a heartbeat an agent created
+// for chatID.
+func (reg *Registry) agentHeartbeat(auditID, chatID int64) bool {
+	if auditID <= 0 {
+		return false
+	}
+	a, err := reg.st.AutomationForAudit(auditID)
+	return err == nil && a.CreatorTaskID != nil && a.TargetChatID != nil && *a.TargetChatID == chatID
+}
+
 // MayAutoApprove reports whether a run source may pick a permission mode that
 // approves tool calls by itself (ADR-0019 decision 6): a human always, an agent
 // or orchestrator while the full-auto set is on, and any other source (a plugin,

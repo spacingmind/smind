@@ -3,12 +3,13 @@ import { useEffect, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DevScriptsEditor } from "@/components/dev-scripts-editor";
 import { AutoEnqueuePanel } from "@/components/auto-enqueue-panel";
 import { useToolSetOn } from "@/hooks/use-tools";
 import { ReadinessPanel } from "@/components/readiness-panel";
 import { InlineSpinner } from "@/components/ui/inline-spinner";
 import { Input } from "@/components/ui/input";
-import type { Workspace } from "@/lib/types";
+import type { DevScript, Workspace } from "@/lib/types";
 import {
   getWorkspaceDefaultBase,
   getWorkspaceScripts,
@@ -45,6 +46,7 @@ export function WorkspaceScriptsDialog({
   const autoEnqueueOn = useToolSetOn("auto-enqueue");
   const [setup, setSetup] = useState("");
   const [teardown, setTeardown] = useState("");
+  const [devScripts, setDevScripts] = useState<DevScript[]>([]);
   const [defaultBase, setDefaultBase] = useState("");
   const [baseInfo, setBaseInfo] = useState<{ ref: string; detected: boolean; override: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,6 +68,7 @@ export function WorkspaceScriptsDialog({
         if (cancelled) return;
         setSetup(ws.SetupScript ?? "");
         setTeardown(ws.TeardownScript ?? "");
+        setDevScripts(ws.DevScripts ?? []);
         setBaseInfo(base);
         setDefaultBase(base?.override ?? "");
         setLoaded(true);
@@ -90,7 +93,7 @@ export function WorkspaceScriptsDialog({
       if (workspaceHasGit(workspace) && baseInfo && trimmed !== baseInfo.override) {
         await setWorkspaceDefaultBase(client, workspace.ID, trimmed);
       }
-      await setWorkspaceScripts(client, workspace.ID, { setupScript: setup, teardownScript: teardown });
+      await setWorkspaceScripts(client, workspace.ID, { setupScript: setup, teardownScript: teardown, devScripts });
       onSaved();
       onOpenChange(false);
     } catch (err) {
@@ -173,6 +176,7 @@ export function WorkspaceScriptsDialog({
                   disabled={pending}
                 />
               </div>
+              <DevScriptsEditor scripts={devScripts} onChange={setDevScripts} disabled={pending} />
             </>
           )}
           {/* After the editor loads, so the panel does not appear above the fields and then jump below them. */}

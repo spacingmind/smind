@@ -25,6 +25,7 @@ import { encodeTerminalKey, hasPendingModifiers, resolvePendingModifierData, ter
 import { BASE_CODE_FONT_PX, CODE_FONT_FAMILY, terminalPalette } from "@/lib/terminal-appearance";
 import { loadTerminalScrollback } from "@/lib/terminal-prefs";
 import {
+  setTerminalTitle,
   bindTerminal,
   boundTerminalId,
   clearTerminalActivity,
@@ -618,6 +619,7 @@ export function TerminalPane({
         const taken = terminalIdsBoundElsewhere(key);
         const existing = sessions.find((s) => s.Status === "running" && !taken.has(s.ID));
         if (existing) {
+          setTerminalTitle(key, existing.Title);
           attach(existing.ID);
           return;
         }

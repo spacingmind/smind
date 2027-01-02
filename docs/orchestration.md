@@ -1897,13 +1897,26 @@ or manual), or queues a prompt into an existing task chat (`target.taskId`,
 In target mode each fire queues the rendered prompt into that chat with
 `whenBusy: queue` and source `automation`, the chat keeps its sticky profile,
 and a target that is archived or deleted auto-pauses the automation (no
-fallback to creating a task). Only a human can create or retarget an
-automation; agents/seats are refused. CLI: `smind automation create ... --task <id> --chat <id>`.
+fallback to creating a task). Only a human can use `automation.*`;
+agents/seats are refused (their own, narrower door is below). CLI: `smind automation create ... --task <id> --chat <id>`.
 The daemon applies the rails on every evaluation: enabled/paused, dedupe,
 per-hour cap, single flight, budget, and auto-pause after consecutive failures.
 A firing records an audit row (fire, deduped, capped, paused, missed,
 disabled_kill_switch, failed); in target mode the audit is linked to the
 delivered run when it starts.
+
+**Agents' schedules and heartbeats (#1776).** With the `automations` set on,
+`agentSchedule.*` (`internal/wsapi/agent_schedules.go`) lets a run write cron
+automations of its own, marked by `automations.creator_task_id`. A schedule
+starts a new task in the run's workspace; a heartbeat prompts the run's own chat
+and ends with its task. Workspace, chat, seat and mode come from the run
+identity, never from a parameter. A mode that approves tool calls by itself needs
+`full-auto`, checked at creation, at each firing and when a queued heartbeat is
+delivered. An agent reaches only what its task tree created (at most 10); a
+person's edit clears the creator, which takes the row away from agents. A task a
+firing created may not write schedules, since each firing would start a tree with
+a limit of its own. A heartbeat skips the per-run budget block, because the cost
+it sees is its whole task's.
 
 **Event trigger (`smind.event`, E7 of Discussion #1229).** The event source
 (`internal/automation/source_event.go`) reads the journal after a per-automation

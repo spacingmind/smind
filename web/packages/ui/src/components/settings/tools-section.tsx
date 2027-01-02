@@ -1,3 +1,4 @@
+import { DictationGroup } from "@/components/settings/dictation-group";
 import { ConfigSwitchRow } from "@/components/settings/config-switch-row";
 import { SettingsEmptyCard, SettingsGroup } from "@/components/settings/settings-layout";
 import { registerSettingsSection, type SettingsSectionContext } from "@/components/settings/settings-registry";
@@ -92,6 +93,8 @@ export function ToolsSection(_props: SettingsSectionContext) {
           </SettingsGroup>
         )}
       </section>
+
+      {sets?.some((s) => s.id === "dictation" && s.enabled) && <DictationGroup />}
     </div>
   );
 }

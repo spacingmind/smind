@@ -39,7 +39,7 @@ func TestToolsList_ReportsConfigAndIsOpenToAgents(t *testing.T) {
 		if s.Tools == nil {
 			t.Errorf("%s: tools is null", s.ID)
 		}
-		if want := slices.Contains([]string{toolsets.FullAuto, toolsets.AnyWorkspace, toolsets.AutoContinue}, s.ID); s.Loosens != want || (want && s.Confirm == "") {
+		if want := slices.Contains([]string{toolsets.FullAuto, toolsets.AnyWorkspace, toolsets.AutoContinue, toolsets.PermissionAnswers, toolsets.Workspaces, toolsets.Terminals}, s.ID); s.Loosens != want || (want && s.Confirm == "") {
 			t.Errorf("%s: loosens=%v confirm=%q, want loosens=%v and a sentence to confirm", s.ID, s.Loosens, s.Confirm, want)
 		}
 	}

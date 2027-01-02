@@ -87,13 +87,30 @@ describe("workspace setup editor", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("adds and removes dev scripts and saves them", async () => {
+    const { client } = await openDialog({ SetupScript: "", TeardownScript: "" });
+
+    fireEvent.click(screen.getByText("Add script"));
+    fireEvent.click(screen.getByText("Add script"));
+    fireEvent.click(screen.getByLabelText("Remove script 1"));
+    fireEvent.change(screen.getByLabelText("Script 1 name"), { target: { value: "web" } });
+    fireEvent.change(screen.getByLabelText("Script 1 command"), { target: { value: "npm run dev" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /service/ }));
+    fireEvent.click(screen.getByTestId("workspace-scripts-save"));
+
+    expect(client.calls[2]).toMatchObject({
+      method: "workspace.setScripts",
+      params: { devScripts: [{ name: "web", command: "npm run dev", service: true }] },
+    });
+  });
+
   it("clearing sends empty string", async () => {
     const { client } = await openDialog({ SetupScript: "npm ci", TeardownScript: "echo bye" });
 
     fireEvent.change(screen.getByLabelText("Setup script"), { target: { value: "" } });
     fireEvent.click(screen.getByTestId("workspace-scripts-save"));
 
-    expect(client.calls[2]!.params).toEqual({ workspaceId: 7, setupScript: "", teardownScript: "echo bye" });
+    expect(client.calls[2]!.params).toEqual({ workspaceId: 7, setupScript: "", teardownScript: "echo bye", devScripts: [] });
   });
 
   it("shows the daemon error", async () => {

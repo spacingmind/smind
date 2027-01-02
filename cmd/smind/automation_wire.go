@@ -12,6 +12,7 @@ import (
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"github.com/spacingmind/smind/internal/workspace"
 	"github.com/spacingmind/smind/internal/wsapi"
 )
@@ -69,6 +70,10 @@ func (s automationStarter) Start(ctx context.Context, req automation.StartReques
 			}
 			// missing/cross-provider profile: keep last-run settings (stickyWakeConfig rule)
 		}
+		// An agent's heartbeat never runs wider than the run that created it.
+		if req.Automation.CreatorTaskID != nil {
+			perm = taskrunner.PermissionSettings{Mode: req.Def.Template.Mode}
+		}
 		if provider == "" {
 			return automation.StartResult{TaskID: req.Def.Target.TaskID}, fmt.Errorf("target chat has no inherited profile or prior run settings")
 		}
@@ -85,13 +90,29 @@ func (s automationStarter) Start(ctx context.Context, req automation.StartReques
 	}
 
 	// Existing behavior: create task + start run.
-	prof, err := s.db.GetAgentProfile(req.Def.Template.ProfileID)
-	if err != nil {
-		return automation.StartResult{}, fmt.Errorf("profile %d: %w", req.Def.Template.ProfileID, err)
+	var prof store.AgentProfile
+	tpl := req.Def.Template
+	if tpl.ProfileID > 0 || tpl.Provider == "" {
+		var err error
+		if prof, err = s.db.GetAgentProfile(tpl.ProfileID); err != nil {
+			return automation.StartResult{}, fmt.Errorf("profile %d: %w", tpl.ProfileID, err)
+		}
 	}
-	mode := req.Def.Template.Mode
-	if mode == "" {
-		mode = prof.PermissionMode
+	// A template that names its provider is an agent's schedule: the mode is the
+	// creating run's, never the profile's.
+	provider, mode := tpl.Provider, tpl.Mode
+	if provider == "" {
+		provider = prof.Provider
+		if mode == "" {
+			mode = prof.PermissionMode
+		}
+	}
+	// The check task_send applies to an agent, repeated at every launch.
+	if req.Automation.CreatorTaskID != nil && !s.reg.ToolOn(toolsets.FullAuto) {
+		catalog, ok := s.runner.ProviderCatalogFor(taskrunner.Provider(provider))
+		if !ok || taskrunner.ModeAutoApproves(catalog, taskrunner.PermissionSettings{Mode: mode}) {
+			return automation.StartResult{}, fmt.Errorf("mode %q approves tool calls by itself and an agent created this schedule: `smind tools enable full-auto` to allow it", mode)
+		}
 	}
 	lim := automation.Limits{}
 	if s.limits != nil {
@@ -125,7 +146,7 @@ func (s automationStarter) Start(ctx context.Context, req automation.StartReques
 	// when the handler returns, and that must not cancel the agent it started
 	// (the run.start handler starts runs on a background context for the same
 	// reason).
-	runID, err := s.reg.Start(context.WithoutCancel(ctx), s.wm, s.runner, task.ID, chat.ID, taskrunner.Provider(prof.Provider), req.Prompt,
+	runID, err := s.reg.Start(context.WithoutCancel(ctx), s.wm, s.runner, task.ID, chat.ID, taskrunner.Provider(provider), req.Prompt,
 		taskrunner.PermissionSettings{Mode: mode, AutoAccept: false}, taskrunner.ThinkingLevel(prof.ThinkingLevel),
 		runs.WithModel(req.Def.Template.Model), runs.WithOrigin(automation.OriginAutomation), runs.WithProfile(prof.ID))
 	if err != nil {

@@ -91,6 +91,7 @@ import {
   Mail,
   MessageSquare,
   MessageSquarePlus,
+  Mic,
   Minus,
   Monitor,
   Moon,
@@ -177,6 +178,8 @@ export const Icons = {
   download: Download,
   send: ArrowUp,
   stop: Square,
+  /** Speech into the prompt box. */
+  dictate: Mic,
   /** Interrupt the running turn and send now. */
   sendNow: Zap,
   sidebarToggle: PanelLeft,

@@ -29,7 +29,7 @@ type pendingSpy struct {
 }
 
 func (s *pendingSpy) policy() *McpPolicy {
-	return &McpPolicy{BrowserOnly: true, Browser: &BrowserPolicy{
+	return &McpPolicy{Additive: true, Browser: &BrowserPolicy{
 		Env: browserEnv(),
 		OpenPending: func() (string, func(int) error, error) {
 			s.mu.Lock()

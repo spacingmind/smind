@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
     created_at TIMESTAMP NOT NULL,
     updated_at TIMESTAMP NOT NULL,
     setup_script TEXT,
+    dev_scripts TEXT,
     teardown_script TEXT,
     default_base TEXT, -- ADR-0039: '' / NULL = auto-detect
     data_class TEXT NOT NULL DEFAULT 'private',

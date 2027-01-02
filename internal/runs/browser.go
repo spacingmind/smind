@@ -79,7 +79,7 @@ func (reg *Registry) withBrowserPolicy(ctx context.Context, r *run) context.Cont
 	}
 	c := taskrunner.RunContractFrom(ctx)
 	if c.Mcp == nil {
-		c.Mcp = &taskrunner.McpPolicy{BrowserOnly: true}
+		c.Mcp = &taskrunner.McpPolicy{Additive: true}
 	} else {
 		cp := *c.Mcp
 		c.Mcp = &cp

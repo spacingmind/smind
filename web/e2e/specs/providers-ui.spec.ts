@@ -231,15 +231,15 @@ test('PU-11 detail polish: logos, one status line, select size', async ({ app },
   await stub(app.page, MIXED)
   await openProviders(app)
 
-  // Logos: every family with a brand mark wears it in the list (SVG path), Goose and Antigravity keep the initial.
+  // Logos: every family with a brand mark wears it in the list (SVG path). Goose, Antigravity, Oh My Pi and Mistral Vibe keep the initial.
   // Wait until every row has drawn its glyph: a one-shot read right after the screen opens can run before the
   // last rows render and read "none" (#1645).
-  const ids = ['claude-native', 'codex-native', 'glm', 'kimi', 'opencode', 'copilot', 'cline', 'cursor', 'goose', 'antigravity']
+  const ids = ['claude-native', 'codex-native', 'glm', 'kimi', 'opencode', 'copilot', 'cline', 'cursor', 'goose', 'antigravity', 'omp', 'mistral-vibe']
   for (const id of ids) {
     await expect(app.page.getByTestId(`provider-list-row-${id}`).getByTestId('provider-glyph').first(), `${id} glyph`).toBeAttached()
   }
   const logos = await app.page.evaluate(() => {
-    const ids = ['claude-native', 'codex-native', 'glm', 'kimi', 'opencode', 'copilot', 'cline', 'cursor', 'goose', 'antigravity']
+    const ids = ['claude-native', 'codex-native', 'glm', 'kimi', 'opencode', 'copilot', 'cline', 'cursor', 'goose', 'antigravity', 'omp', 'mistral-vibe']
     const out: Record<string, string> = {}
     for (const id of ids) {
       const row = document.querySelector(`[data-testid="provider-list-row-${id}"]`)
@@ -260,6 +260,8 @@ test('PU-11 detail polish: logos, one status line, select size', async ({ app },
   }
   expect(logos['goose']).toBe('chip:G')
   expect(logos['antigravity']).toBe('chip:A')
+  expect(logos['omp']).toBe('chip:O')
+  expect(logos['mistral-vibe']).toBe('chip:M')
 
   await app.page.getByTestId('provider-list-row-claude-native').click()
   await expect(app.page.getByTestId('provider-detail')).toBeVisible()

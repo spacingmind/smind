@@ -19,6 +19,7 @@ import { useSyncExternalStore } from "react";
  */
 const bindings = new Map<string, string>();
 const activeTabs = new Set<string>();
+const titles = new Map<string, string>();
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -36,8 +37,25 @@ export function bindTerminal(tabKey: string, terminalId: string): void {
   emit();
 }
 
+/** Names a tab after its session (a dev script's terminal); no title clears it. */
+export function setTerminalTitle(tabKey: string, title: string | undefined): void {
+  if (titles.get(tabKey) === title) return;
+  if (title) titles.set(tabKey, title);
+  else titles.delete(tabKey);
+  emit();
+}
+
+export function useTerminalTitle(tabKey: string): string | undefined {
+  return useSyncExternalStore(
+    subscribe,
+    () => titles.get(tabKey),
+    () => undefined,
+  );
+}
+
 /** Forgets a tab's session -- what an explicit "Close terminal" does, so the next mount creates a fresh one rather than getting stuck on a closed id. */
 export function unbindTerminal(tabKey: string): void {
+  titles.delete(tabKey);
   if (bindings.delete(tabKey)) emit();
 }
 
@@ -72,7 +90,8 @@ export function hasTerminalActivity(tabKey: string): boolean {
 
 /** Test-only reset of both maps -- a binding or an activity flag left by one test would change the next one's session selection. */
 export function resetTerminalSessions(): void {
-  if (bindings.size === 0 && activeTabs.size === 0) return;
+  if (bindings.size === 0 && activeTabs.size === 0 && titles.size === 0) return;
+  titles.clear();
   bindings.clear();
   activeTabs.clear();
   emit();

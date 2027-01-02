@@ -537,6 +537,22 @@ func runTurnScript(cwd string) {
 		return
 	}
 
+	if scenario == "mcp-tool-approval" {
+		resp := call("mcpServer/elicitation/request", map[string]any{
+			"threadId":        threadID,
+			"turnId":          turnID,
+			"serverName":      "smind",
+			"mode":            "form",
+			"message":         "Allow the smind MCP server to run tool \"task_new\"?",
+			"requestedSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+			"_meta":           map[string]any{"codex_approval_kind": "mcp_tool_call", "tool_name": "task_new", "tool_params": map[string]any{"title": "t"}},
+		})
+		recordRPCResponse(cwd, resp)
+		delta("done")
+		turnCompleted("completed")
+		return
+	}
+
 	if scenario == "mcp-elicitation-url" {
 		resp := call("mcpServer/elicitation/request", map[string]any{
 			"threadId":      threadID,

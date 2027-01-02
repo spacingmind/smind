@@ -148,7 +148,7 @@ jobs:
         run: cd web && bun install --frozen-lockfile
 
       - name: Typecheck
-        run: cd web && bun run --filter '@smind/ui' typecheck && bun run --filter '@smind/relay-client' typecheck && bun run --filter '@smind/relay-web' typecheck
+        run: cd web && bun run --filter '@smind/ui' typecheck && bun run --filter '@smind/relay-client' typecheck && bun run --filter '@smind/relay-web' typecheck && bun run --filter '@smind/client' typecheck
 
   web-test:
     name: web-test (${{ matrix.shard }}/4)
@@ -191,6 +191,8 @@ jobs:
             bun run --filter '@smind/relay-client' test $extra
             # shellcheck disable=SC2086
             bun run --filter '@smind/relay-web' test $extra
+            # shellcheck disable=SC2086
+            bun run --filter '@smind/client' test $extra
           fi
 
   go:

@@ -4,7 +4,7 @@ import { Icons, pluginIconByName, type IconComponent } from "@/lib/icons";
 import type { PluginPanel } from "@/lib/plugin-panel-types";
 import { FileIcon } from "@/lib/file-icons";
 import { useBufferDirty } from "@/lib/dirty-buffers";
-import { useTerminalActivity } from "@/lib/terminal-sessions";
+import { useTerminalActivity, useTerminalTitle } from "@/lib/terminal-sessions";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -254,6 +254,9 @@ export function TabLabel({ entry, number }: { entry: TabEntry; number?: number }
   // meaningful for terminal tabs; the store is keyed by tab key, so
   // asking for any other kind is a cheap constant false.
   const busy = useTerminalActivity(entry.key);
+  // A script's terminal is named after it, unless the tab was renamed.
+  const sessionTitle = useTerminalTitle(entry.key);
+  const title = sessionTitle && entry.title.startsWith("Terminal") ? sessionTitle : entry.title;
   // A plugin tab shows the panel's own icon (`pluginIconByName` falls back to
   // the generic plugin glyph for an absent or unknown name); every other kind
   // shows its kind icon.
@@ -269,7 +272,7 @@ export function TabLabel({ entry, number }: { entry: TabEntry; number?: number }
       {/* Too narrow: the title is cut from its START ("…t 11"), so the end of a title (and the number after it) stays readable.
           dir=rtl moves the ellipsis to the start; <bdi> keeps the characters in their own left-to-right order. */}
       <span data-tab-title dir="rtl" className="min-w-0 truncate text-left">
-        <bdi>{entry.title}</bdi>
+        <bdi>{title}</bdi>
       </span>
       {number !== undefined && number > 1 && (
         // The repeat number never shrinks away: when the chip is too narrow the title is cut, the number stays.

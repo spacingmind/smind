@@ -405,6 +405,7 @@ const (
 	// run.respondPermission (internal/runs.Registry.RespondPermission)
 	// before any auto-resolution fired.
 	PermissionResolvedByHuman PermissionResolution = "human"
+	PermissionResolvedByAgent PermissionResolution = "agent"
 
 	// PermissionResolvedByAutoSafe is legacy (ADR-0019): smind's removed
 	// auto-safe shell allowlist auto-allowing a request. No new event ever
