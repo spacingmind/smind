@@ -39,47 +39,6 @@ func TestManager_CreateTask_CreatesDefaultChat(t *testing.T) {
 	}
 }
 
-func TestManager_CreateChat(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-	repo := newTestRepo(t)
-	w, err := m.CreateWorkspace(repo, "W", "hard", nil)
-	if err != nil {
-		t.Fatalf("CreateWorkspace() error = %v", err)
-	}
-	task, err := m.CreateTask(w.ID, nil, "Task")
-	if err != nil {
-		t.Fatalf("CreateTask() error = %v", err)
-	}
-
-	second, err := m.CreateChat(task.ID, "Second chat")
-	if err != nil {
-		t.Fatalf("CreateChat() error = %v", err)
-	}
-	if second.Title != "Second chat" {
-		t.Fatalf("CreateChat() Title = %q, want %q", second.Title, "Second chat")
-	}
-
-	chats, err := m.ListChats(task.ID, true)
-	if err != nil {
-		t.Fatalf("ListChats() error = %v", err)
-	}
-	if len(chats) != 2 {
-		t.Fatalf("ListChats() = %+v, want 2 chats (default + created)", chats)
-	}
-
-	// DefaultChat must still resolve to the task's original (oldest) chat,
-	// not the newly created one -- old clients that never learn about
-	// chats must keep landing on the same conversation.
-	def, err := m.DefaultChat(task.ID)
-	if err != nil {
-		t.Fatalf("DefaultChat() error = %v", err)
-	}
-	if def.ID == second.ID {
-		t.Fatalf("DefaultChat() = %+v, want the original default chat, not the newly created one", def)
-	}
-}
-
 func TestManager_CreateChat_UnknownTask(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)

@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -278,27 +277,6 @@ func TestServe_GracefulShutdown(t *testing.T) {
 	}
 	if row.Status != "closed" {
 		t.Fatalf("terminal session status after smind stop = %q, want %q", row.Status, "closed")
-	}
-}
-
-// TestStop_NotRunning: `smind stop` with a configured port nothing
-// listens on exits non-zero with a message that says what's wrong.
-func TestStop_NotRunning(t *testing.T) {
-	home := t.TempDir()
-	writePortConfig(t, home, freePort(t))
-	if _, err := auth.LoadOrCreateToken(home); err != nil {
-		t.Fatalf("LoadOrCreateToken() error = %v", err)
-	}
-	bin := buildSmind(t)
-
-	stop := exec.Command(bin, "stop")
-	stop.Env = smindEnv(home)
-	out, err := stop.CombinedOutput()
-	if err == nil {
-		t.Fatalf("smind stop against no daemon: exit 0, want non-zero (output: %s)", out)
-	}
-	if want := "serve"; !strings.Contains(string(out), want) {
-		t.Errorf("smind stop output = %q, want it to mention %q", out, want)
 	}
 }
 

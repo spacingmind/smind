@@ -77,7 +77,7 @@ func assertIsolatedFlags(t *testing.T, args []string, systemPrompt string) {
 	}
 }
 
-func TestReflector_HasNoTools(t *testing.T) {
+func TestIsolation_HasNoTools(t *testing.T) {
 	t.Parallel()
 	wm, task := newIsolatedTask(t, "echo-args")
 	r := claudeNativeRunner(t, wm)
@@ -94,7 +94,7 @@ func TestReflector_HasNoTools(t *testing.T) {
 	assertIsolatedFlags(t, args, "you reflect")
 }
 
-func TestReflector_NoMcpNoAddDir(t *testing.T) {
+func TestIsolation_NoMcpNoAddDir(t *testing.T) {
 	t.Parallel()
 	r, st, task := newClaudeMcpEnv(t)
 	if err := os.RemoveAll(filepath.Join(*task.WorktreePath, ".git")); err != nil {
@@ -222,7 +222,7 @@ func TestRunPromptIsolated_ClosesClientBeforeDone(t *testing.T) {
 	}
 }
 
-func TestReflector_MaxTurnsOverride(t *testing.T) {
+func TestIsolation_MaxTurnsOverride(t *testing.T) {
 	t.Parallel()
 	wm, task := newIsolatedTask(t, "echo-args")
 	r := claudeNativeRunner(t, wm)
@@ -234,7 +234,7 @@ func TestReflector_MaxTurnsOverride(t *testing.T) {
 	}
 }
 
-func TestReflector_UnchangedRunPromptFlags(t *testing.T) {
+func TestIsolation_UnchangedRunPromptFlags(t *testing.T) {
 	t.Parallel()
 	wm, task := newIsolatedTask(t, "echo-args")
 	r := claudeNativeRunner(t, wm)
@@ -382,32 +382,6 @@ func TestRunPromptIsolated_ReturnsFinalAssistantText(t *testing.T) {
 	}
 }
 
-func TestFinalText(t *testing.T) {
-	t.Parallel()
-	txt := func(s string) Event { return Event{Type: EventTypeText, Text: s} }
-	for _, tc := range []struct {
-		name   string
-		events []Event
-		want   string
-	}{
-		{"empty", nil, ""},
-		{"single", []Event{txt("a")}, "a"},
-		{"chunks then done", []Event{txt("a"), txt("b"), {Type: EventTypeDone}}, "ab"},
-		{"last turn only", []Event{txt("old"), {Type: EventTypeToolCall}, txt("x"), txt("y"), {Type: EventTypeDone}}, "xy"},
-		{"thinking separates", []Event{txt("old"), {Type: EventTypeThinking, Text: "t"}, txt("new")}, "new"},
-		{"trailing non-text skipped", []Event{txt("a"), {Type: EventTypeUsage}, {Type: EventTypeDone}}, "a"},
-		{"no text", []Event{{Type: EventTypeDone}}, ""},
-		{"violated run yields nothing", []Event{txt("a"), {Type: EventTypeDone, StopReason: "isolation_violated"}}, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := FinalText(tc.events); got != tc.want {
-				t.Fatalf("FinalText = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestRunPromptIsolated_InitWithToolsAborts(t *testing.T) {
 	t.Parallel()
 	wm, task := newIsolatedTask(t, "init-with-tools")
@@ -472,7 +446,7 @@ func TestInitViolation_RealCLIShape(t *testing.T) {
 	if got := initViolation(json.RawMessage(real)); got != "" {
 		t.Fatalf("initViolation(real isolated init) = %q, want none", got)
 	}
-	leak := strings.Replace(real, `"skills":[]`, `"skills":["learned-x"]`, 1)
+	leak := strings.Replace(real, `"skills":[]`, `"skills":["custom-x"]`, 1)
 	if got := initViolation(json.RawMessage(leak)); got != "skills" {
 		t.Fatalf("initViolation(skills leak) = %q, want skills", got)
 	}

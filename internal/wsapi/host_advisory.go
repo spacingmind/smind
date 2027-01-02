@@ -3,6 +3,7 @@ package wsapi
 import (
 	"github.com/spacingmind/smind/internal/hostwatch"
 	"github.com/spacingmind/smind/internal/inbox"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // SetHostAdvisor wires the host-pressure advisor (#1460) into the inbox: its
@@ -23,8 +24,12 @@ func (a *API) SetHostAdvisor(adv *hostwatch.Advisor) {
 	adv.SetOnRaise(a.inbox.Poke)
 }
 
-// HostAdvisorChats lists the live chats of running tasks, for hostwatch.NewAdvisor.
+// HostAdvisorChats lists the live chats of running tasks, for hostwatch.NewAdvisor;
+// none while the supervision tool set is off.
 func (a *API) HostAdvisorChats() []hostwatch.ChatRef {
+	if !a.Runs.ToolOn(toolsets.Supervision) {
+		return nil
+	}
 	rc := a.Runs.RunningChats()
 	out := make([]hostwatch.ChatRef, 0, len(rc))
 	for _, c := range rc {

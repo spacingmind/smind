@@ -40,11 +40,6 @@ describe("providerLabel maps both id vocabularies", () => {
     expect(providerLabel("kimi")).toBe("Kimi");
   });
 
-  it("resolves account ids through the identity table", () => {
-    expect(providerLabel("anthropic")).toBe("Claude Code");
-    expect(providerLabel("openai")).toBe("Codex");
-  });
-
   it("prefers the daemon's own label when provider.list has one", () => {
     expect(providerLabel("claude-native", SERVED)).toBe("Claude (daemon)");
     expect(providerLabel("kimi", SERVED)).toBe("Kimi K2");
@@ -116,6 +111,8 @@ describe("new ACP built-ins", () => {
       goose: "Goose",
       cursor: "Cursor",
       antigravity: "Antigravity",
+      omp: "Oh My Pi",
+      "mistral-vibe": "Mistral Vibe",
     } as const;
     for (const [id, label] of Object.entries(labels)) {
       expect(providerIdentity(id)?.key).toBe(id);

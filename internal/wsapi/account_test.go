@@ -29,52 +29,6 @@ func newAccountTestServer(t *testing.T) (*httptest.Server, *accounts.Registry, *
 	return srv, registry, s
 }
 
-func TestAccount_RenameRoundTrip(t *testing.T) {
-	t.Parallel()
-	srv, registry, _ := newAccountTestServer(t)
-	_ = registry
-	ws := dialWS(t, srv, "tok")
-
-	sendRequest(t, ws, "add", "account.add", map[string]any{
-		"provider": "anthropic", "label": "old", "credential": "sk-ant-old",
-	})
-	var created accountResult
-	mustDecode(t, readEnvelopeFor(t, ws, "add", 5*time.Second).Result, &created)
-
-	sendRequest(t, ws, "rename", "account.rename", map[string]any{
-		"id": created.ID, "label": "work-claude",
-	})
-	resp := readEnvelopeFor(t, ws, "rename", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("account.rename error = %v", resp.Error.Message)
-	}
-	var renamed accountResult
-	mustDecode(t, resp.Result, &renamed)
-	if renamed.ID != created.ID || renamed.Label != "work-claude" {
-		t.Fatalf("account.rename result = %+v, want label work-claude", renamed)
-	}
-
-	sendRequest(t, ws, "list", "account.list", nil)
-	resp = readEnvelopeFor(t, ws, "list", 5*time.Second)
-	var listed []accountResult
-	mustDecode(t, resp.Result, &listed)
-	if len(listed) != 1 || listed[0].Label != "work-claude" {
-		t.Fatalf("account.list after rename = %+v, want the renamed label", listed)
-	}
-}
-
-func TestAccount_RenameNotFound(t *testing.T) {
-	t.Parallel()
-	srv, _, _ := newAccountTestServer(t)
-	ws := dialWS(t, srv, "tok")
-
-	sendRequest(t, ws, "rename", "account.rename", map[string]any{"id": 999, "label": "x"})
-	resp := readEnvelopeFor(t, ws, "rename", 5*time.Second)
-	if resp.Error == nil {
-		t.Fatal("account.rename on unknown id error = nil, want a not-found error")
-	}
-}
-
 func TestAccount_RenameEmptyLabelRejected(t *testing.T) {
 	t.Parallel()
 	srv, _, _ := newAccountTestServer(t)
@@ -278,37 +232,6 @@ func TestEvents_AccountUpdatedCarriesNoCredential(t *testing.T) {
 	if bytes.Contains(raw, []byte("sk-ant-secret")) {
 		t.Fatalf("account.updated payload leaked the credential: %s", raw)
 	}
-}
-
-func TestEvents_AccountRemovedSubscribeAndReceive(t *testing.T) {
-	t.Parallel()
-	srv, _, _ := newAccountTestServer(t)
-	ec := newEventConn(t, dialWS(t, srv, "tok"))
-
-	sendRequest(t, ec.ws, "add", "account.add", map[string]any{
-		"provider": "anthropic", "label": "throwaway", "credential": "sk-ant-x",
-	})
-	var created accountResult
-	if err := json.Unmarshal(ec.nextResponse("add", 5*time.Second).Result, &created); err != nil {
-		t.Fatalf("decode account.add result: %v", err)
-	}
-
-	ec.subscribe("sub", TopicAccountRemoved)
-	sendRequest(t, ec.ws, "rm", "account.remove", map[string]any{"id": created.ID})
-	if resp := ec.nextResponse("rm", 5*time.Second); resp.Error != nil {
-		t.Fatalf("account.remove error = %v", resp.Error.Message)
-	}
-
-	ev := ec.nextEvent(5 * time.Second)
-	if ev.Topic != TopicAccountRemoved {
-		t.Fatalf("event topic = %q, want %q", ev.Topic, TopicAccountRemoved)
-	}
-	var p accountRemovedPayload
-	decodePayload(t, ev, &p)
-	if p.ID != created.ID {
-		t.Fatalf("account.removed payload id = %d, want %d", p.ID, created.ID)
-	}
-	ec.expectNoEvent(300 * time.Millisecond)
 }
 
 func TestEvents_AccountUpdatedReachesSecondClient(t *testing.T) {

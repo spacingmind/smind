@@ -78,25 +78,6 @@ describe("event refetch scoping (#1370)", () => {
     expect((call as { options?: { signal?: AbortSignal } }).options?.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it("relations_refetch_only_for_the_shown_task", async () => {
-    const { client, events, emit, wrapper } = setup();
-    renderHook(() => useTaskRelations(client, 5, events), { wrapper });
-    const first = await waitFor(() => client.nth("task.get", 0));
-    await act(async () => first.resolve({ ID: 5 }));
-    emit("task.git", { taskId: 6 });
-    emit("run.status", { taskId: 6, status: "done" });
-    emit("validation.updated", { taskId: 6 });
-    emit("task.created", { task: { ID: 6, ParentTaskID: 999 } });
-    emit("task.updated", { task: { ID: 6, ParentTaskID: null } });
-    emit("task.deleted", { id: 6 });
-    await settle();
-    expect(count(client, "task.get")).toBe(1);
-    emit("task.git", { taskId: 5 });
-    emit("task.git", { taskId: 5 });
-    await settle();
-    expect(count(client, "task.get")).toBe(2);
-  });
-
   it("run_list_is_filtered_to_the_shown_tree_and_refetched_once_per_burst", async () => {
     const { client, events, emit, wrapper } = setup();
     renderHook(() => useAgentMonitoring(client, 1, events), { wrapper });

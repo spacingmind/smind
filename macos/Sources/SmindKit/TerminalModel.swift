@@ -8,6 +8,8 @@ public protocol TerminalScreen: AnyObject {
     func feed(_ bytes: Data)
     /// Clears the screen and the scrollback.
     func reset()
+    /// Typing goes here from now on.
+    func takeKeys()
 }
 
 /// One shell. The daemon owns it and this app only attaches: when its tab is hidden or the connection is lost, the shell

@@ -9,7 +9,7 @@ import (
 
 func TestMcpSecrets_EnvHeadersArgs(t *testing.T) {
 	t.Parallel()
-	got := McpSecrets([]store.McpServer{{
+	got := mcpSecrets([]store.McpServer{{
 		Env:     `{"API_KEY":"sk-secret-1","SHORT":"on"}`,
 		Headers: `{"Authorization":"Bearer tok-abc123"}`,
 		Args:    `["-y","--token=tkn-xyz789","positional-secret","--flag"]`,
@@ -23,8 +23,8 @@ func TestMcpSecrets_EnvHeadersArgs(t *testing.T) {
 		if !want[s] {
 			t.Fatalf("unexpected secret %q in %q", s, got)
 		}
-		if len(s) < MinSecretLen {
-			t.Fatalf("secret %q shorter than MinSecretLen", s)
+		if len(s) < minSecretLen {
+			t.Fatalf("secret %q shorter than minSecretLen", s)
 		}
 	}
 }

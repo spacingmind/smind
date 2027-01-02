@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spacingmind/smind/internal/claudecli"
@@ -93,7 +94,7 @@ func nonFlagWords(args []string, n int) []string {
 // before the process exits).
 func run(args []string) int {
 	if len(args) == 0 {
-		printUsage(os.Stderr)
+		printShortUsage(os.Stderr)
 		return 2
 	}
 
@@ -124,6 +125,8 @@ func run(args []string) int {
 		return cmdHost(args[1:])
 	case "identity":
 		return cmdIdentity(args[1:])
+	case "script":
+		return cmdScript(args[1:])
 	case "workspace":
 		return cmdWorkspace(args[1:])
 	case "account":
@@ -154,20 +157,18 @@ func run(args []string) int {
 		return cmdCache(args[1:])
 	case "mcp":
 		return cmdMcp(args[1:])
+	case "tools":
+		return cmdTools(args[1:])
 	case "plugin":
 		return cmdPlugin(args[1:])
 	case "automation":
 		return cmdAutomation(args[1:])
-	case "workflow":
-		return cmdWorkflow(args[1:])
 	case "validation":
 		return cmdValidation(args[1:])
 	case "eval":
 		return cmdEval(args[1:])
 	case "skill":
 		return cmdSkill(args[1:])
-	case "learn":
-		return cmdLearn(args[1:])
 	case "policy":
 		return cmdPolicy(args[1:])
 	case "guardrail":
@@ -176,8 +177,6 @@ func run(args []string) int {
 		return cmdPermission(args[1:])
 	case "browser":
 		return cmdBrowser(args[1:])
-	case "steward":
-		return cmdSteward(args[1:])
 	case "push":
 		return cmdPush(args[1:])
 	case "cooldown":
@@ -192,6 +191,8 @@ func run(args []string) int {
 		return cmdDB(args[1:])
 	case "doctor":
 		return cmdDoctor(args[1:])
+	case "model":
+		return cmdModel(args[1:])
 	case "provider":
 		return cmdProvider(args[1:])
 	case "config":
@@ -207,13 +208,51 @@ func run(args []string) int {
 	case "version", "--version", "-v":
 		return cmdVersion(osStdout)
 	case "-h", "--help", "help":
-		printUsage(os.Stdout)
+		if slices.Contains(args[1:], "--all") {
+			printUsage(os.Stdout)
+		} else {
+			printShortUsage(os.Stdout)
+		}
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "smind: unknown command %q\n\n", args[0])
-		printUsage(os.Stderr)
+		fmt.Fprintf(os.Stderr, "smind: unknown command %q\nRun \"smind help\" to see the commands.\n", args[0])
 		return 2
 	}
+}
+
+// printShortUsage is what `smind help` shows: the commands a new user needs
+// first. Every command here is also in printUsage.
+func printShortUsage(w io.Writer) {
+	fmt.Fprint(w, `sMind is the Spacing Mind daemon and CLI.
+
+Start and stop
+  smind serve                                   start the daemon and web UI
+  smind status                                  which daemon the CLI talks to
+  smind stop                                    shut the daemon down
+
+Workspaces
+  smind workspace create <repoPath> <name> hard register a repository
+  smind workspace ls                            list workspaces
+
+Tasks
+  smind task new <workspaceId> <title>          create a task
+  smind task ls <workspaceId>                   list tasks
+  smind task send <taskId> <provider> <prompt>  start a run and stream it
+  smind task logs <runId> [-f]                  show or follow a run
+  smind task approve <runId>                    allow a waiting permission request
+
+Accounts and models
+  smind account add <provider> <label>          add an API key (read from stdin)
+  smind account ls                              list accounts
+  smind model suggest                           rank models by remaining quota
+
+Settings
+  smind config get                              show settings (change: config set)
+  smind tools                                   optional tool sets, off by default
+  smind doctor                                  check provider session retention
+
+Run "smind help --all" to list every command.
+`)
 }
 
 func printUsage(w io.Writer) {
@@ -226,9 +265,9 @@ Usage:
   smind status                                            which daemon (address, home, config) the CLI talks to
 
   smind config get [path]                                 show the settable keys as stored (server.*, providers.<id>.defaultModel,
-                                                           fleet.enabled, plugins.enabled, learning.enabled, automations.enabled|paused)
-  smind config set <path> <value>                         change one (comments kept; fleet.enabled and learning.enabled
-                                                           need a restart). Refused inside an agent run; get is allowed
+                                                           fleet.enabled, plugins.enabled, automations.enabled|paused)
+  smind config set <path> <value>                         change one (comments kept; fleet.enabled needs a restart).
+                                                           Refused inside an agent run; get is allowed
   smind config unset <path>                               restore its default (also refused inside an agent run)
   smind set-password [--password-stdin]                   set the password remote clients log in with
                                                            (bcrypt hash in config.yaml; needed to listen beyond localhost)
@@ -245,10 +284,12 @@ Usage:
                                                            (daemon stopped; backs up to identity-backups/; humans only)
 
   smind workspace create <repoPath> <name> <policy>       register a workspace
+  smind workspace rename <id> <name>                      rename a workspace
   smind workspace ls                                      list workspaces
   smind workspace setup show|set|clear <workspaceId>      worktree setup/teardown scripts
   smind workspace readiness [workspaceId] [--json]        check whether a repo is ready for agents
                                                            [--setup-file F|-] [--teardown-file F|-]
+  smind script ls|set|rm|start|stop <task> [name]         dev scripts of the task's workspace
   smind workspace ssh <workspaceId> [set <target>|clear]  run a workspace's tasks on a Linux SSH target without a remote daemon
 
   smind account add [--base-url <url>] <provider> <label> < credential
@@ -282,6 +323,7 @@ Usage:
   smind task mode <runId> [--auto-accept on|off] [<mode>]  change a live run's permission mode or auto-accept (humans only)
   smind task attach <runId>                                stream a run (Ctrl+C to detach)
   smind task logs <runId> [-f|--follow] [--tail N]        show (or follow) a run's history
+  smind task approve <runId> [<requestId>] [<optionId>]   allow a run's pending permission request
   smind task stop <runId>                                  stop a running run
   smind task archive <taskId> [--delete-branch] [--force]  archive a task (shows what it puts at risk first)
   smind task follow <followerTaskId> <targetTaskId>      hear about a task's finished runs without sending to it
@@ -314,6 +356,7 @@ Usage:
   smind cache usage [--json] [--paths]                    toolchain cache sizes (Go build and module caches, npm, bun, scratch)
   smind cache trim [--budget <size>] [--yes] [--json]     trim the Go build cache to a budget (default 60G; dry run without --yes)
 
+  smind tools [ls|enable|disable] [<id>...]               optional tool sets (goals, memory, validation, ...); all off by default
   smind plugin install <source>                           install a plugin DISABLED and show what it would run
                                                            (a directory, git+<url>@<40-hex sha>, <archive>#sha256=<hash>, or builtin:<name>)
   smind plugin link <dir>                                 use a directory in place (development; never copied or deleted)
@@ -322,8 +365,6 @@ Usage:
 
   smind automation list|show|create|enable|disable|resume|fire|audit|memory|delete
                                                            signal -> task rules (humans only, local only; run "smind automation" for flags)
-  smind workflow save|list|show|delete|start|runs|run|retry|stop
-                                                           resumable multi-step pipelines (writes are human-only; run "smind workflow" for flags)
   smind validation contract submit|show, list|show        write a validation contract before code; read validator verdicts
                                                            (run "smind validation" for flags; smind never merges)
   smind eval run|scheduled|ls|show|compare                 agent eval sets; run and scheduled are live actions (humans only; run "smind eval" for flags)
@@ -332,8 +373,6 @@ Usage:
   smind skill install [--target ...] [--force] [name...]  install the bundled skills (explicit; no daemon needed)
   smind skill uninstall [--target ...] [name...]          remove only the files smind installed
 
-  smind learn status|ls|show|approve|reject|pin|unpin|disable|enable|archive|restore|delete|undo|reflect|curate|mode|forget
-                                                           manage learned skills and proposals (humans only; run "smind learn" for flags)
 
   smind policy init|show|test|audit                       permission policy engine: write the template, show rules, explain a command, list decisions
                                                            (humans only; the engine is off until steward.policy.enabled; run "smind policy" for flags)
@@ -349,8 +388,6 @@ Usage:
                                                            only as strong as the local principal: a local connection that
                                                            does not identify itself counts as the human)
 
-  smind steward review|list|show|cancel                    ask for a read-only review of a task's head commit; read reviews (humans only; run "smind steward" for flags)
-
   smind push test [<device id prefix>]                    send a test notification to phones registered for push
 
   smind cooldown ls                                       list providers cooling down after a rate limit
@@ -365,6 +402,7 @@ Usage:
   smind doctor [--json]                                   check provider session retention (read-only; never edits a CLI setting)
   smind debug memory [--json]                             the running daemon's memory: Go heap, RSS/footprint, run history cache (local only)
 
+  smind model suggest [--kind quick|default|deep] [--free] [--json]   rank models using cached quota
   smind provider update <id> [--models a,b] [--add-models a,b]   edit an instance in config.yaml: its model list, extra models, disallowed tools
       [--disallow T,U] [--inherit-claude-config=true|false]     (humans only; applied live; keys stay on the Providers settings)
 

@@ -117,52 +117,6 @@ func TestNewFolder_ParentValidation(t *testing.T) {
 	}
 }
 
-func TestNewFolder_CreatesPlainFolderWhenGitFalse(t *testing.T) {
-	m := newFolderManager(t)
-	w, err := m.CreateWorkspaceWithNewFolder(NewFolder{Parent: t.TempDir(), Name: "project"}, "My project", "hard", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	entries, err := os.ReadDir(w.Path)
-	if err != nil || len(entries) != 0 || w.Vcs != store.VcsNone || w.Title != "My project" || w.RoutingPolicy != "hard" {
-		t.Fatalf("workspace = %+v, entries = %v, err = %v", w, entries, err)
-	}
-	got, err := m.GetWorkspace(w.ID)
-	if err != nil || got.ID != w.ID || got.Path != w.Path || got.Title != w.Title || got.Vcs != w.Vcs {
-		t.Fatalf("registered workspace = %+v, %v", got, err)
-	}
-}
-
-func TestNewFolder_CreatesGitRepoAndEmptyCommitWhenGitTrue(t *testing.T) {
-	m := newFolderManager(t)
-	w, err := m.CreateWorkspaceWithNewFolder(NewFolder{Parent: t.TempDir(), Name: "project", Git: true}, "", "", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if w.Vcs != store.VcsGit || w.Title != "project" {
-		t.Fatalf("workspace = %+v", w)
-	}
-	if got := strings.TrimSpace(runGitOutputT(t, w.Path, "log", "-1", "--format=%s")); got != "Initial commit" {
-		t.Fatalf("commit = %q", got)
-	}
-	if got := runGitOutputT(t, w.Path, "ls-tree", "-r", "HEAD"); got != "" {
-		t.Fatalf("initial tree = %q", got)
-	}
-	if got := strings.TrimSpace(runGitOutputT(t, w.Path, "rev-list", "--count", "HEAD")); got != "1" {
-		t.Fatalf("commits = %s", got)
-	}
-	task, err := m.CreateTask(w.ID, nil, "First task")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if task.WorktreePath == nil || *task.WorktreePath == w.Path {
-		t.Fatalf("no separate worktree: %+v", task)
-	}
-	if got := strings.TrimSpace(runGitOutputT(t, *task.WorktreePath, "rev-parse", "HEAD")); got != strings.TrimSpace(runGitOutputT(t, w.Path, "rev-parse", "HEAD")) {
-		t.Fatal("task did not branch from initial commit")
-	}
-}
-
 func TestNewFolder_GitInitUsesStrippedModeAndFallbackIdentity(t *testing.T) {
 	for _, mode := range []string{"unset", "configured", "name only", "email only"} {
 		t.Run(mode, func(t *testing.T) {

@@ -30,7 +30,11 @@ type runIdentity struct {
 // session.identify. Anything else is refused before its handler runs. A test
 // in cmd/smind keeps it in step with the MCP tool sources.
 var RunScopedMethods = []string{
+	"agentPermission.respond", "agentWorkspace.create", "agentWorkspace.rename", "agentWorkspace.remove",
 	"account.usage",
+	"agentSchedule.create", "agentSchedule.delete", "agentSchedule.list", "agentSchedule.logs", "agentSchedule.run", "agentSchedule.update", // own task tree only (#1776)
+	"agentScript.list", "agentScript.start", "agentScript.stop", // the terminals tool set: own task tree only (#1776)
+	"agentTerminal.close", "agentTerminal.create", "agentTerminal.list", "agentTerminal.read", "agentTerminal.send",
 	"chat.create", "chat.list", "chat.queueCancel", "chat.queueList",
 	"goal.get", "goal.list", // read-only goals (#1572)
 	"goal.submitPlan",              // a planner's plan for the goal its task is linked to (#1577); every other goal write is human-only
@@ -42,16 +46,16 @@ var RunScopedMethods = []string{
 	"memory.search", "memory.write", // scoped agent memory (#1293): own task's workspace and scope only
 	"pr.watch", // an agent's own task's PR only (#1385); notification-only
 	"profile.check", "profile.get", "profile.list",
+	"model.suggest",
 	"provider.list",
 	"remote.hosts", "remote.read", "remote.select", "remote.write",
 	"run.health", "run.list", "run.listConfigOptions", "run.logs", "run.setConfigOption",
 	"run.setPermissionMode", "run.start", "run.stop",
 	"session.identify",
-	"steward.digest.get", "steward.verdict.submit",
 	"task.archive", "task.create", "task.diff", "task.follow", "task.get", "task.list", "task.tree", "task.unfollow",
+	"tools.list", // which optional tool sets are on; read-only
 	"usage.summary",
 	"validation.contract.get", "validation.contract.submit", "validation.get", "validation.list", "validation.request", "validation.verdict.submit",
-	"workflow.agentStart", // only a workflow the Human opted in (agentStart: true), in the own task's workspace (#1294)
 	"workspace.list", "workspace.policy.get",
 }
 

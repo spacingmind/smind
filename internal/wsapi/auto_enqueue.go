@@ -14,6 +14,7 @@ import (
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/mergegate"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"github.com/spacingmind/smind/internal/validation"
 )
 
@@ -246,14 +247,18 @@ func (a *API) StartAutoEnqueue(interval time.Duration) {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				e.pass(ctx)
+				if a.Runs.ToolOn(toolsets.AutoEnqueue) {
+					e.pass(ctx)
+				}
 			case <-e.kick:
 				if settle == nil {
 					settle = time.After(autoEnqueueSettle)
 				}
 			case <-settle:
 				settle = nil
-				e.pass(ctx)
+				if a.Runs.ToolOn(toolsets.AutoEnqueue) {
+					e.pass(ctx)
+				}
 			}
 		}
 	})

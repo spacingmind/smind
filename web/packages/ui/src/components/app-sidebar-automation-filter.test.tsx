@@ -42,8 +42,7 @@ async function flush(): Promise<void> {
   });
 }
 
-async function mountSidebar(tasks: Task[]) {
-  const client = new FakeWsClient();
+async function mountSidebar(tasks: Task[], client = new FakeWsClient()) {
   render(
     <SidebarProvider>
       <AppSidebar client={client as never} />

@@ -26,7 +26,7 @@ One meaning per term. The UI label wins; use these words in code, docs, issues a
 ## Roles (seats)
 
 - **Human** — Owns goals, priority, cost, external effects and architecture choices.
-- **Steward** — A read-only seat that briefs Leads and reviews a PR for the Human; advisory, never authoritative.
+- **Steward** — A delegate that briefs Leads and reads their PRs for the Human; advisory, never authoritative. In Steward Mode, the seat that answers in-worktree permission requests.
 - **Lead** — Owns one work item end to end: spec, implementation, tests, review, PR.
 - **Peer** — Does one bounded outcome from a Lead's brief; has no orchestration tools.
 - **Validator** — A fresh-context seat that judges one exact commit against a stored validation contract.

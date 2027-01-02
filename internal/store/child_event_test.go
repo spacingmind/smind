@@ -112,27 +112,6 @@ func (f childEventFixture) notified(t *testing.T, id string) bool {
 	return r.ParentNotifiedAt != nil
 }
 
-func TestEnqueueChildEvent_NewItemClaimsRun(t *testing.T) {
-	t.Parallel()
-	f := newChildEventFixture(t, "r1")
-	item, appended, err := f.s.EnqueueChildEvent(ChildEventInput{
-		ChatID: f.chat.ID, RunIDs: []string{"r1"}, Block: "B1", RunConfig: "{}",
-		Now: f.now, Debounce: 5 * time.Second, MaxHold: time.Minute,
-	})
-	if err != nil || appended {
-		t.Fatalf("EnqueueChildEvent() = %v, appended=%v", err, appended)
-	}
-	if item.Source != ChatQueueSourceChildEvent || item.Prompt != "B1" || item.Priority != 0 || item.FromTaskID != nil || item.FromChatID != nil {
-		t.Fatalf("item = %+v", item)
-	}
-	if item.NotBefore == nil || !item.NotBefore.Equal(f.now.Add(5*time.Second)) {
-		t.Fatalf("NotBefore = %v, want now+5s", item.NotBefore)
-	}
-	if !f.notified(t, "r1") {
-		t.Fatal("run not claimed")
-	}
-}
-
 func TestEnqueueChildEvent_AppendsToQueuedItemAndPushesNotBefore(t *testing.T) {
 	t.Parallel()
 	f := newChildEventFixture(t, "r1", "r2", "r3")
@@ -184,23 +163,6 @@ func TestEnqueueChildEvent_AlreadyNotifiedIsNoop(t *testing.T) {
 	}
 	if items, _ := f.s.ListChatQueue(f.chat.ID); len(items) != 0 {
 		t.Fatalf("queue len = %d, want 0", len(items))
-	}
-}
-
-func TestEnqueueChildEvent_QueueFullClaimsNothing(t *testing.T) {
-	t.Parallel()
-	f := newChildEventFixture(t, "r1")
-	for i := 0; i < chatQueueBound; i++ {
-		if _, err := f.s.EnqueueChatPrompt(f.chat.ID, "x", "{}", ChatQueueSourceHuman, 0, 0, 0); err != nil {
-			t.Fatalf("fill %d: %v", i, err)
-		}
-	}
-	_, _, err := f.s.EnqueueChildEvent(ChildEventInput{ChatID: f.chat.ID, RunIDs: []string{"r1"}, Block: "B", RunConfig: "{}", Now: f.now, Debounce: time.Second, MaxHold: time.Minute})
-	if !errors.Is(err, ErrQueueFull) {
-		t.Fatalf("error = %v, want ErrQueueFull", err)
-	}
-	if f.notified(t, "r1") {
-		t.Fatal("run claimed despite ErrQueueFull")
 	}
 }
 

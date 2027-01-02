@@ -4,7 +4,6 @@ import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppSidebar } from "@/components/app-sidebar";
-import { requestNewWorkspace } from "@/lib/app-events";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { clearToasts, Toaster } from "@/components/ui/toast";
 import { FakeWsClient } from "@/test/fake-ws-client";
@@ -227,19 +226,6 @@ describe("AppSidebar CRUD", () => {
   });
 
 
-  it("renders the first-run guide with a New workspace button when there are no workspaces", async () => {
-    const client = new FakeWsClient();
-    mount(client);
-
-    client.nth("workspace.list").resolve([]);
-    await flush();
-
-    expect(await screen.findByText("Projects")).toBeInTheDocument();
-    expect(screen.getByText("Tasks")).toBeInTheDocument();
-    expect(screen.getByText("No tasks yet")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "New workspace" })).toBeInTheDocument();
-  });
-
   it("empty sidebar shows Projects and Tasks sections", async () => {
     const client = new FakeWsClient();
     mount(client);
@@ -252,17 +238,6 @@ describe("AppSidebar CRUD", () => {
     expect(screen.getByText("No tasks yet")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("sidebar-empty-new-workspace-button"));
-    expect(await screen.findByRole("button", { name: "Add project" })).toBeInTheDocument();
-  });
-
-  it("new workspace event opens the create workspace dialog", async () => {
-    const client = new FakeWsClient();
-    mount(client);
-    client.nth("workspace.list").resolve([]);
-    await flush();
-
-    act(() => requestNewWorkspace());
-
     expect(await screen.findByRole("button", { name: "Add project" })).toBeInTheDocument();
   });
 

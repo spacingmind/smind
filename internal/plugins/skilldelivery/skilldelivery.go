@@ -2,7 +2,7 @@
 // (ADR-0042 section 6): a read-only content-addressed projection that the
 // claude CLI loads through an add-dir, an inline preface for the ACP
 // providers, nothing for Codex. It never writes under ~/.claude/skills, a
-// repository's .claude/skills or .agents/skills (ADR-0026 section 4).
+// repository's .claude/skills or .agents/skills.
 package skilldelivery
 
 import (
@@ -13,8 +13,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/spacingmind/smind/internal/learning/projection"
 	"github.com/spacingmind/smind/internal/plugins"
+	"github.com/spacingmind/smind/internal/plugins/skilldelivery/projection"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )

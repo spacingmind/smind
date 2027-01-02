@@ -85,7 +85,7 @@ func runBrowser(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		fmt.Fprintf(stderr, "smind browser: unknown verb %q\n%s\n", verb, cmdBrowserUsage)
 		return 2
 	}
-	a, err := parseLearnArgs(args, []string{"--workspace"}, []string{"--json"})
+	a, err := parseSubcommandArgs(args, []string{"--workspace"}, []string{"--json"})
 	if err != nil {
 		fmt.Fprintf(stderr, "smind browser %s: %v\n%s\n", verb, err, cmdBrowserUsage)
 		return 2

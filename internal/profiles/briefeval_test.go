@@ -54,7 +54,7 @@ func TestSeatBriefEval_matched_configuration(t *testing.T) {
 	if err := ValidateCandidate(Candidate{Role: seatLead, Version: 1, Text: "short, but drops the rules"}); err == nil {
 		t.Error("a candidate dropping the no-merge rule was accepted")
 	}
-	if err := ValidateCandidate(Candidate{Role: seatSteward, Version: 1, Text: "x"}); err == nil {
+	if err := ValidateCandidate(Candidate{Role: StewardProfileName, Version: 1, Text: "x"}); err == nil {
 		t.Error("a role without declared invariants got a candidate")
 	}
 	long := Candidate{Role: seatLead, Version: 1, Text: leadInstructions + " more"}

@@ -7,7 +7,7 @@ order: 27
 
 # Claude Code
 
-Claude Code (`claude-native`) is sMind's built-in integration for Anthropic's official `claude` CLI. sMind launches `claude` headlessly per turn, streams tool calls and permission prompts into the sMind UI, and supports image attachments, live permission mode switching, mid-turn steering and interruption, and learned-skill projection.
+Claude Code (`claude-native`) is sMind's built-in integration for Anthropic's official `claude` CLI. sMind launches `claude` headlessly per turn, streams tool calls and permission prompts into the sMind UI, and supports image attachments, live permission mode switching, mid-turn steering and interruption, and plugin skill projection.
 
 ## Install
 

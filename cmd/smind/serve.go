@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"io"
 	"log"
 	"net"
@@ -223,6 +224,10 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetProviderQuota(&providerQuotaAdapter{pu: pu, inst: zsrc, routing: uc.Routing, thresholdPct: float64(uc.ExhaustThresholdPct)})
 	srv.API().Runs.SetProviderUsageRecorder(&providerUsageRecorderAdapter{pu: pu, store: db, reg: providers.Default()})
 	srv.API().Runs.SetHeadroomSource(&cachedHeadroomAdapter{reg: providers.Default(), pu: pu, poller: poller, accts: registry, passive: passive})
+	for _, s := range toolsets.All() {
+		toolsets.On(s.ID) // reads each switch once, so a later broken config.yaml keeps it
+	}
+	srv.API().Runs.SetToolSwitch(toolsets.On)
 	srv.API().Runs.SetHeadroomScope(cfg.Orchestration.Headroom.Scope)
 	srv.API().Runs.SetHeadroomStaleAfter(time.Duration(cfg.Orchestration.Headroom.StaleMinutes) * time.Minute)
 	srv.API().Runs.SetHeadroomPreferenceOrder(cfg.Orchestration.Headroom.PreferenceOrder)
@@ -231,6 +236,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetGoalShare(cfg.Orchestration.GoalShareRunSlots, cfg.Orchestration.GoalShareDailyUSD)
 	srv.API().Runs.SetSmindHome(config.Dir())
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
+	srv.API().Runs.SetAgentTools(cfg.Orchestration.AgentTools)
 	srv.API().Runs.SetCompactSettings(runs.CompactSettings{
 		Auto:            cfg.Chat.AutoCompact,
 		KeepTurns:       cfg.Chat.CompactKeepTurns,
@@ -253,6 +259,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetLoopDetector(cfg.Orchestration.LoopRepeats, cfg.Orchestration.LoopWindow)
 	srv.API().Runs.SetMemorySettings(runs.MemorySettings{ReadBudgetTokens: cfg.Orchestration.Memory.ReadBudgetTokens, Approve: cfg.Orchestration.Memory.Approve})
 	if ksvc := srv.API().Knowledge(); ksvc != nil {
+		ksvc.SetSwitch(func() bool { return toolsets.On(toolsets.Knowledge) })
 		emb, err := knowledge.NewEmbedder(knowledge.EmbeddingConfig{
 			Provider:  cfg.Knowledge.Embedding.Provider,
 			Model:     cfg.Knowledge.Embedding.Model,
@@ -413,9 +420,7 @@ func cmdServe(args []string) int {
 
 	// ADR-0044: the automation engine ticks only while automations.enabled is
 	// true in config.yaml (read on every tick); it is off by default.
-	// #1294: workflows continue from their stored state after a restart.
-	workflows, stopWorkflows := wireWorkflows(ctx, db, srv.API(), wm, runner)
-	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner, workflows,
+	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner,
 		automation.NewGitHubSource(db, srv.API().ForgeProvider), automation.NewEventSource(db), automation.NewPRSource(db))
 	srv.API().Runs.ResumeSupervisorsAfterRestart(func(ws store.Workspace) bool {
 		return supervisorRestartEnabled(db, cfg, ws.ID)
@@ -467,11 +472,6 @@ func cmdServe(args []string) int {
 	wakeDet := wireWakeReconcile(srv.API(), runner, time.Now, nil)
 	crash.GoFatal("smind.wakeReconcile", func() { wakeDet.Run(ctx, 30*time.Second) })
 
-	stopLearning := wireLearning(ctx, learningWiring{
-		Cfg: cfg, DB: db, API: srv.API(), WM: wm, Runner: runner, Reg: srv.API().Runs,
-		Home: config.Dir(), Secrets: []string{token},
-	})
-
 	for _, ln := range listeners {
 		crash.GoFatal("smind.serveListener", func() {
 			log.Printf("smind listening on http://%s", ln.Addr())
@@ -520,11 +520,9 @@ func cmdServe(args []string) int {
 	}
 
 	srv.API().CloseConnections() // clients see the stop immediately instead of after run teardown
-	stopLearning()               // before the run registry closes: in-flight jobs end failed, watermarks untouched
 	stopGitState()
 	stopPluginWatch()
 	stopAutomations()
-	stopWorkflows()
 	// SIGTERM, grace, then kill the process group of every plugin: none may outlive the daemon.
 	srv.API().StopPlugins()
 	stopStall()    // no tick may publish after the push runtime closes

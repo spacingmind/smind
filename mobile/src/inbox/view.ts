@@ -3,11 +3,10 @@
 // interpreted. A permission can only be ANSWERED: it never gets Snooze or Resolve.
 
 import { IconName } from '../ui/icons';
-import { axisLabel, axisStatusLabel, ChipTone, isPartialAxes } from '../steward/view';
 import { InboxItem, InboxKind } from './types';
 
 export const INBOX_EMPTY_TITLE = 'Nothing needs you';
-export const INBOX_EMPTY_TEXT = 'Permission requests, pairing requests, host links, steward reviews, validator verdicts and stalled tasks show up here.';
+export const INBOX_EMPTY_TEXT = 'Permission requests, pairing requests, host links, validator verdicts and stalled tasks show up here.';
 
 /** waiting: a permission asks for you; warning: a verdict that needs a decision (never a success tint); neutral: the rest. */
 export type InboxTone = 'waiting' | 'warning' | 'neutral';
@@ -23,21 +22,11 @@ export interface SnoozeOption {
   until: string;
 }
 
-/** One axis chip of a review row: "<label>: <text>" drawn as icon + text. */
-export interface InboxAxisChip {
-  axis: string;
-  label: string;
-  text: string;
-  tone: ChipTone;
-  icon: IconName;
-}
-
 export interface InboxRowView {
   key: string;
   kind: InboxKind;
   taskId: number | null;
   hostId: string | null;
-  reviewId: number | null;
   icon: IconName;
   label: string;
   title: string;
@@ -46,8 +35,6 @@ export interface InboxRowView {
   tone: InboxTone;
   unseen: boolean;
   actions: InboxAction[];
-  axes: InboxAxisChip[];
-  partial: boolean;
 }
 
 export interface InboxSection {
@@ -64,14 +51,13 @@ const KIND_META: Record<InboxKind, { icon: IconName; label: string; section: str
   host_pair: { icon: 'devices', label: 'Pairing', section: 'Host pairing' },
   host_refused: { icon: 'warning', label: 'Refused', section: 'Hosts refused' },
   host_down: { icon: 'link', label: 'Unreachable', section: 'Hosts unreachable' },
-  review: { icon: 'file', label: 'Review', section: 'Steward reviews' },
   verdict: { icon: 'check', label: 'Verdict', section: 'Validator verdicts' },
   stall: { icon: 'warning', label: 'Stalled', section: 'Stalled' },
   run_failed: { icon: 'warning', label: 'Run failed', section: 'Needs you now' },
   goal_decision: { icon: 'info', label: 'Goal decision', section: 'Goal decisions' },
 };
-/** Host rows come right after permissions: a pairing waits on this human, refusals need a look, a down link can wait. Reviews come before verdicts. */
-const KIND_ORDER: InboxKind[] = ['permission', 'question', 'run_failed', 'goal_decision', 'host_pair', 'host_refused', 'host_down', 'review', 'verdict', 'stall'];
+/** Host rows come right after permissions: a pairing waits on this human, refusals need a look, a down link can wait. */
+const KIND_ORDER: InboxKind[] = ['permission', 'question', 'run_failed', 'goal_decision', 'host_pair', 'host_refused', 'host_down', 'verdict', 'stall'];
 const HOST_KINDS: readonly InboxKind[] = ['host_pair', 'host_refused', 'host_down'];
 
 /** "just now", "5m ago", "3h ago", "2d ago" from an RFC 3339 instant; unparseable input is shown as it came. */
@@ -110,19 +96,6 @@ function rowTone(item: Pick<InboxItem, 'kind' | 'attention'>): InboxTone {
   return item.attention === 'high' ? 'warning' : 'neutral';
 }
 
-/** An item axis as the shared helpers read it: the wire's `reason` is the pass's blocked reason, a missing status is read from the verdict. */
-function itemAxis(a: NonNullable<InboxItem['axes']>[number]): { status: string; seatVerdict?: string; blockedReason?: string } {
-  return { status: a.status ?? (a.verdict ? 'done' : 'pending'), seatVerdict: a.verdict, blockedReason: a.reason };
-}
-
-function axisChips(item: InboxItem): InboxAxisChip[] {
-  if (!Array.isArray(item.axes)) return [];
-  return item.axes.map((a) => {
-    const chip = axisStatusLabel(itemAxis(a));
-    return { axis: a.axis, label: axisLabel(a.axis), text: chip.text, tone: chip.tone, icon: chip.icon };
-  });
-}
-
 export function inboxRow(item: InboxItem, now: number): InboxRowView {
   // An unknown kind (a daemon newer than this app) still renders: it never throws.
   const meta = KIND_META[item.kind] ?? { icon: 'info' as IconName, label: String(item.kind), section: String(item.kind) };
@@ -131,7 +104,6 @@ export function inboxRow(item: InboxItem, now: number): InboxRowView {
     kind: item.kind,
     taskId: item.taskId ?? item.links?.taskId ?? null,
     hostId: item.links?.hostId ?? null,
-    reviewId: item.links?.reviewId ?? null,
     // A verdict that needs a decision (fail, blocked, scope violation) must not wear the green check of a pass.
     icon: item.kind === 'verdict' && item.attention === 'high' ? 'warning' : meta.icon,
     label: item.kind === 'verdict' ? (item.attention === 'high' ? 'Needs a decision' : 'Passed') : isCancelWindow(item) ? 'Runs soon' : meta.label,
@@ -141,8 +113,6 @@ export function inboxRow(item: InboxItem, now: number): InboxRowView {
     tone: rowTone(item),
     unseen: item.state === 'new',
     actions: inboxActions({ ...item, links: item.links ?? {} }),
-    axes: axisChips(item),
-    partial: Array.isArray(item.axes) && isPartialAxes(item.axes.map(itemAxis)),
   };
 }
 

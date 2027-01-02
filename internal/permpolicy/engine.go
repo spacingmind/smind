@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/spacingmind/smind/internal/learning/redact"
+	"github.com/spacingmind/smind/internal/redact"
 	"github.com/spacingmind/smind/internal/store"
 	"gopkg.in/yaml.v3"
 )
@@ -31,6 +31,8 @@ const (
 const (
 	OutcomeHumanAllow  = "ask_human_allow"
 	OutcomeHumanDeny   = "ask_human_deny"
+	OutcomeAgentAllow  = "ask_agent_allow"
+	OutcomeAgentDeny   = "ask_agent_deny"
 	OutcomeTimeoutDeny = "ask_timeout_deny"
 )
 
@@ -247,11 +249,11 @@ func (e *Engine) RecordOutcome(req Request, outcome string) {
 	e.RecordOutcomeBy(req, outcome, "")
 }
 
-// RecordOutcomeBy records the human or timeout outcome of an escalated ask,
+// RecordOutcomeBy records the outcome of an escalated ask,
 // attributing it to actor when non-empty (Issue #1299).
 func (e *Engine) RecordOutcomeBy(req Request, outcome, actor string) {
 	switch outcome {
-	case OutcomeHumanAllow, OutcomeHumanDeny, OutcomeTimeoutDeny:
+	case OutcomeHumanAllow, OutcomeHumanDeny, OutcomeAgentAllow, OutcomeAgentDeny, OutcomeTimeoutDeny:
 	default:
 		return
 	}

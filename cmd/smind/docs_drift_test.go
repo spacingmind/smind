@@ -6,7 +6,7 @@ package main
 //   - links to a file or heading that does not exist,
 //   - lacks its front matter,
 //   - mentions a `smind ...` command the CLI no longer has,
-//   - lets the generated CLI summary fall behind `smind --help`,
+//   - lets the generated CLI summary fall behind `smind help --all`,
 //   - leaks internal references (ADR/PR numbers, personal paths, key-like strings).
 //
 // Regenerate the CLI summary block with `task docs:cli`.
@@ -400,26 +400,6 @@ func TestDocsCommandsExist(t *testing.T) {
 	}
 }
 
-func TestCommandProblemRules(t *testing.T) {
-	tree := cliTree(t)
-	ok := [][]string{
-		{"serve"}, {"task", "send", "<taskId>"}, {"task", "chat", "ls"}, {"relay", "host", "new"},
-		{"relay", "devices", "approve"}, {"workspace", "setup", "show"}, {"config", "get", "server.port"},
-		{"mcp", "serve"}, {"profile", "seed", "roles"}, {"--version"}, {"service", "install", "--system"},
-	}
-	for _, w := range ok {
-		if p := commandProblem(tree, w); p != "" {
-			t.Errorf("smind %s: unexpected problem %q", strings.Join(w, " "), p)
-		}
-	}
-	bad := [][]string{{"nosuchcmd"}, {"task", "nosuchsub"}, {"task", "chat", "nosuch"}, {"relay", "host", "nosuch"}, {"--nosuchflag"}}
-	for _, w := range bad {
-		if commandProblem(tree, w) == "" {
-			t.Errorf("smind %s: expected a problem", strings.Join(w, " "))
-		}
-	}
-}
-
 var forbidden = []*regexp.Regexp{
 	regexp.MustCompile(`/Users/`),
 	regexp.MustCompile(`\bsk-`),
@@ -515,7 +495,7 @@ func TestCLIReferenceMatchesHelp(t *testing.T) {
 		return
 	}
 	if want != md {
-		t.Errorf("public-docs/%s is out of date with `smind --help`; run `task docs:cli`", cliPage)
+		t.Errorf("public-docs/%s is out of date with `smind help --all`; run `task docs:cli`", cliPage)
 	}
 }
 

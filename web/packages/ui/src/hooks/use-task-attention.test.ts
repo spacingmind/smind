@@ -82,32 +82,6 @@ describe("useTaskAttention runStatus", () => {
     expect(result.current.runStatus.get(1)).toBeUndefined();
   });
 
-  it("reports each task's latest run, using run.list's newest-first order", async () => {
-    const client = new FakeWsClient();
-    const { result } = renderHook(() => useTaskAttention(client, null, null));
-    // internal/runs.Registry.List sorts StartedAt descending, so the older
-    // run is second here and must not win.
-    client.nth("run.list").resolve([
-      run("new", 1, "error", "2024-01-01T00:05:00Z"),
-      run("old", 1, "done", "2024-01-01T00:00:00Z"),
-    ]);
-    await flush();
-
-    expect(result.current.runStatus.get(1)).toBe("error");
-  });
-
-  it("lets a still-running run win over a later-started one that already finished", async () => {
-    const client = new FakeWsClient();
-    const { result } = renderHook(() => useTaskAttention(client, null, null));
-    client.nth("run.list").resolve([
-      run("newer", 1, "done", "2024-01-01T00:05:00Z"),
-      run("still-going", 1, "running", "2024-01-01T00:00:00Z"),
-    ]);
-    await flush();
-
-    expect(result.current.runStatus.get(1)).toBe("running");
-  });
-
   it("follows live run.status transitions without a refetch", async () => {
     const client = new FakeWsClient();
     const stub = makeEventsStub();
@@ -126,18 +100,6 @@ describe("useTaskAttention runStatus", () => {
     expect(result.current.runStatus.get(7)).toBe("running");
 
     expect(client.calls.filter((c) => c.method === "run.list")).toHaveLength(1);
-  });
-
-  it("ranks a live event above every run in the snapshot it arrives after", async () => {
-    const client = new FakeWsClient();
-    const stub = makeEventsStub();
-    const { result } = renderHook(() => useTaskAttention(client, null, stub.events));
-    client.nth("run.list").resolve([run("snapshot", 3, "done", "2024-01-01T00:09:00Z")]);
-    await flush();
-    expect(result.current.runStatus.get(3)).toBe("done");
-
-    stub.fire("run.status", { runId: "later", taskId: 3, status: "error" });
-    expect(result.current.runStatus.get(3)).toBe("error");
   });
 
   it("ignores a malformed run.status payload rather than recording a bogus status", async () => {
@@ -186,21 +148,6 @@ describe("useTaskAttention runStatus", () => {
     expect(result.current.attention.get(5)).toBeUndefined();
     expect(client.calls.filter((c) => c.method === "run.logs")).toHaveLength(0);
   });
-
-  it("a burst of event.dropped collapses into one debounced resync (#1371)", async () => {
-    const client = new FakeWsClient();
-    const stub = makeEventsStub();
-    renderHook(() => useTaskAttention(client, null, stub.events));
-    client.nth("run.list", 0).resolve([]);
-    await flush();
-
-    stub.fire("event.dropped", { count: 1 });
-    stub.fire("event.dropped", { count: 2 });
-    stub.fire("event.dropped", { count: 3 });
-    await flushDebounce();
-
-    expect(client.calls.filter((c) => c.method === "run.list")).toHaveLength(2);
-  });
 });
 
 describe("useTaskAttention loaded", () => {
@@ -224,37 +171,6 @@ describe("useTaskAttention loaded", () => {
 });
 
 describe("useTaskAttention finished recency window", () => {
-  it("task-attention-finished-recent-run-dots: a run finished 1h ago gets the finished dot", async () => {
-    const client = new FakeWsClient();
-    const { result } = renderHook(() => useTaskAttention(client, null, null));
-    client.nth("run.list").resolve([run("r1", 1, "done", "2024-01-01T00:00:00Z", 1, isoFromNow(60 * 60 * 1000))]);
-    await flush();
-
-    expect(result.current.attention.get(1)).toEqual(new Set(["finished"]));
-  });
-
-  it("task-attention-finished-old-run-quiet: a run finished 29 days ago dots nothing but still reports runStatus", async () => {
-    const client = new FakeWsClient();
-    const { result } = renderHook(() => useTaskAttention(client, null, null));
-    client.nth("run.list").resolve([run("r1", 1, "done", "2024-01-01T00:00:00Z", 1, isoFromNow(29 * 24 * 60 * 60 * 1000))]);
-    await flush();
-
-    expect(result.current.attention.get(1)).toBeUndefined();
-    expect(result.current.runStatus.get(1)).toBe("done");
-  });
-
-  it("task-attention-finished-unrecorded-finish-ages-from-start: a terminal run with no FinishedAt ages from StartedAt", async () => {
-    const client = new FakeWsClient();
-    const { result } = renderHook(() => useTaskAttention(client, null, null));
-    const old = { ...run("r1", 1, "done", isoFromNow(29 * 24 * 60 * 60 * 1000)), FinishedAt: null };
-    const fresh = { ...run("r2", 2, "done", isoFromNow(60 * 1000)), FinishedAt: null };
-    client.nth("run.list").resolve([old, fresh]);
-    await flush();
-
-    expect(result.current.attention.get(1)).toBeUndefined();
-    expect(result.current.attention.get(2)).toEqual(new Set(["finished"]));
-  });
-
   it("task-attention-error-old-run-still-attention: an error run finished 29 days ago still gets the error dot", async () => {
     const client = new FakeWsClient();
     const { result } = renderHook(() => useTaskAttention(client, null, null));

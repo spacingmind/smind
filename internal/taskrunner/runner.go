@@ -671,7 +671,7 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 	if haveSpec && spec.Plugin != "" {
 		// Even when the manifest asked for MCP servers (and consent said so), a
 		// plugin's agent never gets smind's own orchestration server: its env
-		// carries the run identity and the verdict/steward token.
+		// carries the run identity and the verdict token.
 		rows = withoutSmindMcp(rows)
 	}
 	mcpWire, inactive, unresolved, states, err := acpMcpServers(rows, client, r.lookPathFunc())
@@ -807,7 +807,7 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 		}
 	})
 
-	// ADR-0026 section 5: the learned-skill index rides on the FIRST prompt
+	// The plugin skill index rides on the FIRST prompt
 	// of an agent session only: a resumed session already has it in
 	// context, while a first, reset or failed-to-resume session is new.
 	var promptOpts []acp.PromptOption
@@ -1300,7 +1300,7 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	}
 	d, _ := DeliveryFrom(ctx)
 	if dirs := append(append([]string(nil), d.AddDirs...), attachmentAddDirs(ctx, prompt)...); len(dirs) > 0 {
-		// ADR-0026 section 5: the read-only learned-skill projection, plus
+		// The read-only plugin skill projection, plus
 		// the prompt's attachment set (ADR-0038); no option at all without
 		// either keeps the argv unchanged.
 		opts = append(opts, claudecode.WithAddDirs(dirs...))
@@ -1820,7 +1820,7 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 	secrets := r.providerSecretValues(provider)
 	validatorMCP := false
 	codexDelivered := map[string]bool{}
-	if policy := RunContractFrom(ctx).Mcp; policy != nil && (policy.Env["SMIND_VERDICT_TOKEN"] != "" || policy.CodeMode) {
+	if policy := RunContractFrom(ctx).Mcp; policy != nil && (policy.Orchestration || policy.CodeMode) {
 		needValidator := policy.Env["SMIND_VERDICT_TOKEN"] != ""
 		rows, err := r.mcpRowsForDelivery(ctx, workspaceID, false, 0)
 		if err != nil {
@@ -1828,7 +1828,7 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 		}
 		codexServers := map[string]any{}
 		for _, row := range rows {
-			wantRow := (needValidator && row.Name == smindMcpName) || (policy.CodeMode && row.Name == codeMcpName)
+			wantRow := (policy.Orchestration && row.Name == smindMcpName) || (policy.CodeMode && row.Name == codeMcpName)
 			if !wantRow {
 				continue
 			}
@@ -1844,7 +1844,7 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 			secrets = append(secrets, mcpSecrets([]store.McpServer{row})...)
 			codexDelivered[row.Name] = true
 			if row.Name == smindMcpName {
-				validatorMCP = true
+				validatorMCP = needValidator
 			}
 		}
 		if len(codexServers) > 0 {
@@ -1880,8 +1880,8 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 	if len(LaunchEditsFrom(ctx).Env) > 0 {
 		r.sendSessionNote(ctx, events, "plugin env not applied: codex-native runs take no per-run environment")
 	}
-	if m := RunContractFrom(ctx).Mcp; m != nil && !m.BrowserOnly && !validatorMCP {
-		r.sendSessionNote(ctx, events, "orchestration tools cannot be added or removed for codex-native runs (process-wide MCP config): the seat's tool policy is not enforced")
+	if m := RunContractFrom(ctx).Mcp; m != nil && !m.Additive && !validatorMCP {
+		r.sendSessionNote(ctx, events, "MCP servers from the Codex config stay visible in codex-native runs: the seat's tool policy is not enforced")
 	}
 	// A codex-native run takes only thread-config-delivered built-in rows
 	// (validator, smind-code); other workspace rows are reported dropped.

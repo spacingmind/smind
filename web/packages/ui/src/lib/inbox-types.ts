@@ -14,7 +14,6 @@ export const INBOX_KINDS = [
   "run_failed",
   "handoff_blocked",
   "steward_decision",
-  "review",
   "verdict",
   "stall",
   "host_pair",
@@ -45,8 +44,6 @@ export interface InboxItem {
   attention: "high" | "normal";
   /** A run_failed item's next action (the daemon-built failure action); absent for every other kind. */
   action?: FailureAction;
-  /** A review item's passes (two-axis reviews only): the pass's seat verdict when done, and its status. */
-  axes?: { axis: string; verdict?: string; status?: string; reason?: string }[];
   /** A goal_decision item's sub-kind (plan_approval, budget, stalled, draft_approval, regressed, priority, quota, cancel_window), question, fixed options and proposed budget. */
   subKind?: GoalDecisionKind;
   question?: string;
@@ -60,7 +57,6 @@ export interface InboxItem {
     permissionRequestId?: string;
     questionRequestId?: string;
     validationId?: number;
-    reviewId?: number;
     hostId?: string;
     watchId?: number;
     prNumber?: number;
@@ -106,7 +102,6 @@ export const INBOX_GROUPS: { kind: InboxKind; label: string }[] = [
   { kind: "host_down", label: "Hosts unreachable" },
   { kind: "connectivity_down", label: "Offline" },
   { kind: "host_pressure", label: "Computer busy" },
-  { kind: "review", label: "Steward reviews" },
   { kind: "verdict", label: "Validator verdicts" },
   { kind: "stall", label: "Stalled" },
   { kind: "pr", label: "Pull requests" },

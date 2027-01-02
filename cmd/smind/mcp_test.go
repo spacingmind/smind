@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -41,7 +40,7 @@ func newMCPSessionWithAgentArgs(t *testing.T, agentArgs ...string) *mcpTestEnv {
 }
 
 // newMCPSessionWithRunCap is newMCPSessionWithAgentArgs with the daemon's
-// per-task-tree concurrent-run cap raised to maxRunsPerTree (0 = default 4),
+// per-task-tree concurrent-run cap raised to maxRunsPerTree (0 = no limit),
 // for tests that need many genuinely concurrent runs in one tree.
 func newMCPSessionWithRunCap(t *testing.T, maxRunsPerTree int, agentArgs ...string) *mcpTestEnv {
 	t.Helper()
@@ -66,15 +65,6 @@ func newMCPSessionWithRunCap(t *testing.T, maxRunsPerTree int, agentArgs ...stri
 	}
 	t.Cleanup(func() { _ = cs.Close() })
 	return &mcpTestEnv{cs: cs, srvURL: srvURL}
-}
-
-// daemonURL returns the test daemon's URL, parsed.
-func (e *mcpTestEnv) daemonURL() *url.URL {
-	u, err := url.Parse(e.srvURL)
-	if err != nil || u.Port() == "" {
-		return nil
-	}
-	return u
 }
 
 // mcpToolNames returns the names in the server's tools/list response.

@@ -22,7 +22,7 @@ const (
 	SeatLead       SeatKind = "lead"       // an orchestration seat with a parent
 	SeatPeer       SeatKind = "peer"       // a leaf child doing bounded work
 	SeatValidator  SeatKind = "validator"  // the ADR-0045 judge
-	SeatSteward    SeatKind = "steward"    // the ADR-0047 review seat
+	SeatSteward    SeatKind = "steward"    // the Steward profile
 	SeatOther      SeatKind = "other"      // a plain profile with no seat role
 )
 

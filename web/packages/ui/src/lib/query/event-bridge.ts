@@ -3,18 +3,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import { upsertProfileInCache } from "@/hooks/use-profiles";
 import { upsertReport } from "@/lib/account-usage/model";
 import type { AccountUsage, AccountUsageEventPayload, UsageQueryData } from "@/lib/account-usage/types";
-import { LEARNED_SKILLS_SECTION_ID } from "@/lib/learning-section";
-import type {
-  LearnedSkillChangedPayload,
-  LearnedSkillProposedPayload,
-  LearningJobPayload,
-} from "@/lib/learning-types";
-import type { LearnedSkillProbePayload } from "@/lib/probe-types";
 import { queryKeys } from "@/lib/query-keys";
 import { applyLifecycleEvent, LIFECYCLE_TOPICS, type WorkspaceWithTree } from "@/lib/workspace-tree";
 import type { TaskTreeResult } from "@/lib/task-lineage";
 import type { Account, AgentProfile, ForgeStatus, RunStatusEventPayload, Task, TaskGit, TaskGitEventPayload, TaskGitListResult } from "@/lib/types";
-import { toast } from "@/components/ui/toast";
 import { applyResume, applyResync } from "@/lib/query/resume";
 
 /**
@@ -164,19 +156,13 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
       void queryClient.invalidateQueries({ queryKey: queryKeys.inboxAll() });
       return;
     }
-    case "steward.updated": {
-      // ids only; a review is an inbox row too (ADR-0047 §5).
-      void queryClient.invalidateQueries({ queryKey: queryKeys.stewardAll() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.inboxAll() });
-      return;
-    }
     case "config.updated": {
       // {key}: a global config key changed (this or another client). The switch rows re-read config.get, and the
-      // screens the key turns on or off (automations, plugins, learning, fleet) re-read their own state.
+      // screens the key turns on or off (automations, plugins, fleet) re-read their own state.
       void queryClient.invalidateQueries({ queryKey: queryKeys.configGet() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.toolsList() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.automationList() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.pluginList() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.learningStatus() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.fleetHosts() });
       return;
     }
@@ -209,78 +195,6 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
       } else {
         void queryClient.invalidateQueries({ queryKey: queryKeys.profileList() });
       }
-      return;
-    }
-    case "learnedSkill.proposed": {
-      const p = payload as Partial<LearnedSkillProposedPayload> | null;
-      invalidateLearning(queryClient, p?.workspaceId);
-      // Announced, never interrupting: a run's completion is not blocked by it (ADR-0026 AC20).
-      toast({
-        title: `New skill proposal: ${p?.name ?? "untitled"}`,
-        durationMs: 8000,
-        action: {
-          label: "Review",
-          onClick: () =>
-            window.dispatchEvent(
-              new CustomEvent("smind:open-settings", { detail: { sectionId: LEARNED_SKILLS_SECTION_ID } }),
-            ),
-        },
-      });
-      return;
-    }
-    case "learnedSkill.changed": {
-      const p = payload as Partial<LearnedSkillChangedPayload> | null;
-      invalidateLearning(queryClient, p?.workspaceId);
-      if (typeof p?.skillId === "number") {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.learnedSkill(p.skillId) });
-      } else {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.learnedSkillAll() });
-      }
-      if (typeof p?.proposalId === "number") {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.proposal(p.proposalId) });
-      } else {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.proposalAll() });
-      }
-      return;
-    }
-    case "learnedSkill.probe.started":
-    case "learnedSkill.probe.arm":
-    case "learnedSkill.probe.finished":
-    case "learnedSkill.probe.failed": {
-      const p = payload as Partial<LearnedSkillProbePayload> | null;
-      if (typeof p?.proposalId === "number") {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.probe(p.proposalId) });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.probeEstimateOf(p.proposalId) });
-      } else {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.probeAll() });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.probeEstimateAll() });
-      }
-      void queryClient.invalidateQueries({
-        queryKey: typeof p?.workspaceId === "number" ? queryKeys.probesOfWorkspace(p.workspaceId) : queryKeys.probesAll(),
-      });
-      if (topic === "learnedSkill.probe.finished" && p?.status === "done") {
-        // Announced, never interrupting (same style as a new proposal); the verdict is read in the card.
-        toast({
-          title: "Probe finished",
-          durationMs: 8000,
-          action: {
-            label: "Review",
-            onClick: () =>
-              window.dispatchEvent(
-                new CustomEvent("smind:open-settings", { detail: { sectionId: LEARNED_SKILLS_SECTION_ID } }),
-              ),
-          },
-        });
-      }
-      return;
-    }
-    case "learning.job": {
-      const p = payload as Partial<LearningJobPayload> | null;
-      // A finished job changes what the workspace has spent, which the status entry carries.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.learningStatus() });
-      void queryClient.invalidateQueries({
-        queryKey: typeof p?.workspaceId === "number" ? queryKeys.learningJobsOf(p.workspaceId) : queryKeys.learningJobsAll(),
-      });
       return;
     }
     case "run.status": {
@@ -393,18 +307,6 @@ function patchTaskGit(queryClient: QueryClient, taskId: number, git: TaskGit): v
 
 function isProfile(value: unknown): value is AgentProfile {
   return typeof value === "object" && value !== null && typeof (value as AgentProfile).ID === "number";
-}
-
-/** The workspace's skills, proposals and status counts; every workspace's when the payload names none. */
-function invalidateLearning(queryClient: QueryClient, workspaceId: number | undefined): void {
-  void queryClient.invalidateQueries({ queryKey: queryKeys.learningStatus() });
-  if (typeof workspaceId === "number") {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.learnedSkillsOf(workspaceId) });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.proposalsOf(workspaceId) });
-  } else {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.learnedSkillsAll() });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.proposalsAll() });
-  }
 }
 
 function upsertById(list: Account[], account: Account): Account[] {

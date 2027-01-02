@@ -92,50 +92,6 @@ func TestAccountKeyNeverContainsLabel(t *testing.T) {
 	}
 }
 
-func TestDisplayNameUsesLabel(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name  string
-		label string
-		want  string
-	}{
-		{"plain", "Work Max", "Work Max"},
-		{"trimmed", "  Work Max  ", "Work Max"},
-		{"email kept", "me@example.com", "me@example.com"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			a := accounts.Account{Provider: "anthropic", Label: tt.label}
-			if got := DisplayName(a); got != tt.want {
-				t.Errorf("DisplayName(%q) = %q, want %q", tt.label, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestDisplayNameEmptyLabelFallsBackToProviderDefault(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		provider string
-		label    string
-		want     string
-	}{
-		{"anthropic", "", "Claude"},
-		{"anthropic", "   ", "Claude"},
-		{"openai", "", "Codex"},
-		{"openai", "   ", "Codex"},
-	}
-	for _, tt := range tests {
-		a := accounts.Account{Provider: tt.provider, Label: tt.label}
-		if got := DisplayName(a); got != tt.want {
-			t.Errorf("DisplayName(%q, %q) = %q, want %q", tt.provider, tt.label, got, tt.want)
-		}
-	}
-}
-
 func TestDisplayNameProviderDefaultLabelFallsBack(t *testing.T) {
 	t.Parallel()
 

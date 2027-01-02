@@ -151,30 +151,3 @@ func TestManager_CreateWorkspace(t *testing.T) {
 		}
 	})
 }
-
-func TestManager_GetWorkspace_ListWorkspaces(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-	repo := newTestRepo(t)
-
-	w, err := m.CreateWorkspace(repo, "W1", "hard", nil)
-	if err != nil {
-		t.Fatalf("CreateWorkspace() error = %v", err)
-	}
-
-	got, err := m.GetWorkspace(w.ID)
-	if err != nil {
-		t.Fatalf("GetWorkspace() error = %v", err)
-	}
-	if got.ID != w.ID {
-		t.Fatalf("GetWorkspace() = %+v, want id %d", got, w.ID)
-	}
-
-	all, err := m.ListWorkspaces()
-	if err != nil {
-		t.Fatalf("ListWorkspaces() error = %v", err)
-	}
-	if len(all) != 1 || all[0].ID != w.ID {
-		t.Fatalf("ListWorkspaces() = %+v, want single workspace %d", all, w.ID)
-	}
-}

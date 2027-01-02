@@ -79,8 +79,7 @@ desktop app, the command line or a phone.
 - **Stay in control**: [permission modes](public-docs/scripting-and-permissions.md),
   a standing [permission policy](public-docs/permission-policy.md), one
   [inbox](public-docs/inbox.md) for everything that needs you, and
-  fresh-context [validator](public-docs/validator-and-review.md) and
-  [Steward review](public-docs/steward-review.md) checks.
+  fresh-context [validator](public-docs/validator-and-review.md) checks.
 - **Work with git and pull requests**: publish branches, open pull requests,
   follow checks and review threads, stack sub-tasks.
   [Git and pull requests](public-docs/git-and-prs.md)
@@ -114,11 +113,14 @@ desktop app, the command line or a phone.
 | Goose | `goose acp` | the CLI's own login |
 | Cursor | `cursor-agent acp` | the CLI's own login |
 | Antigravity | `agy acp` | the CLI's own login |
+| Oh My Pi | `omp acp` | the CLI's own login |
+| Mistral Vibe | `vibe-acp` | the CLI's own login |
 
 Install each agent's own command first; sMind does not install it for you
 (GLM downloads through `npx`). OpenCode is tested; Grok (native), GitHub
-Copilot, Cline, Goose, Cursor and Antigravity are supported but not yet
-verified against a real login. Built-in recipes also point Claude Code or Codex at a
+Copilot, Cline, Goose, Cursor, Antigravity, Oh My Pi and Mistral Vibe are supported but not yet
+verified against a real login. Pi has no ACP mode, so it is not a built-in; see
+[Pi](public-docs/providers/pi.md). Built-in recipes also point Claude Code or Codex at a
 compatible chat-completions endpoint, including local model servers: you paste a
 key, and a few recipes need a URL or a model id. See
 [Providers](public-docs/providers.md) and

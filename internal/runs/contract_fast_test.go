@@ -24,19 +24,6 @@ func TestDrive_ManagedSeatsGetFastToolsByDefault(t *testing.T) {
 	}
 }
 
-// fastTools=false switches them off; true is the same as the default.
-func TestDrive_FastToolsProfileSwitch(t *testing.T) {
-	t.Parallel()
-	c, _ := policyFor(t, store.AgentProfile{OrchestrationTools: boolPtr(true), FastTools: boolPtr(false)})
-	if c.Mcp == nil || c.Mcp.FastTools || c.Mcp.FastEnv != nil {
-		t.Fatalf("Mcp = %+v, want fast tools off", c.Mcp)
-	}
-	c, _ = policyFor(t, store.AgentProfile{OrchestrationTools: boolPtr(false), FastTools: boolPtr(true)})
-	if c.Mcp == nil || !c.Mcp.FastTools {
-		t.Fatalf("Mcp = %+v, want fast tools on", c.Mcp)
-	}
-}
-
 // An unmanaged profile gets no MCP policy at all, so no fast tools: a
 // policy would switch its run to strict MCP.
 func TestDrive_UnmanagedProfileGetsNoFastTools(t *testing.T) {

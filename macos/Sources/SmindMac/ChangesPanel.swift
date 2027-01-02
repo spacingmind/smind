@@ -52,7 +52,11 @@ struct ChangesPanel: View {
     }
 
     private func list(_ tree: Worktree) -> some View {
-        List(selection: Binding(get: { tree.selected }, set: { tree.selected = $0 })) {
+        // A click shows the diff, and so do the arrow keys. A second click keeps its tab.
+        List(selection: Binding(get: { tree.selected }, set: { path in
+            tree.selected = path
+            if let path { app.previewDiff(path) }
+        })) {
             ForEach(tree.changed) { file in
                 HStack(spacing: 7) {
                     Toggle("Stage \(file.path)", isOn: Binding(get: { file.staged }, set: { stage([file.path], $0) })).labelsHidden()
@@ -78,7 +82,7 @@ struct ChangesPanel: View {
         .contextMenu(forSelectionType: String.self) { paths in
             if let file = tree.changed.first(where: { paths.contains($0.path) }) { FileActions(path: file.path, status: file.status, task: task) }
         } primaryAction: { paths in
-            if let path = paths.first { app.openDiff(path) }
+            if let path = paths.first { app.keepDiff(path) }
         }
     }
 
@@ -155,7 +159,7 @@ struct DiffTab: View {
                 Text(path.isEmpty ? "All changes" : path).lineLimit(1).truncationMode(.head).textSelection(.enabled)
                 Spacer()
                 if !app.review.notes(task.id).isEmpty { SendReviewButton(task: task) }
-                Toggle("Wrap", isOn: $wraps).toggleStyle(.checkbox).disabled(sideBySide)
+                Toggle("Wrap", isOn: $wraps).toggleStyle(.checkbox).disabled(sideBySide).fixedSize()
                 Picker("Layout", selection: $sideBySide) {
                     Text("Unified").tag(false)
                     Text("Side by Side").tag(true)
@@ -229,7 +233,7 @@ private struct FileDiffView: View {
     @State private var hasRead = false
     @State private var showsAll = false
     /// Where a note is being written: the first line picked, and the last.
-    @State private var picked: (hunk: Int, from: Int, to: Int)?
+    @State private var picked: (hunk: FileDiff.Hunk.ID, from: Int, to: Int)?
     @State private var note = ""
 
     /// More lines than this wait for a click: they would take seconds to lay out, and are rarely read.

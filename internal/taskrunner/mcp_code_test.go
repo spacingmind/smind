@@ -88,7 +88,7 @@ func TestCodeMode_ProfileDefaultOff_OptInAttachesServer(t *testing.T) {
 	})
 
 	codeEnv := map[string]string{"SMIND_HOME": "/daemon/home", "SMIND_RUN_ID": "run-code-42"}
-	codeCtx := policyCtx(&McpPolicy{BrowserOnly: true, CodeMode: true, CodeEnv: codeEnv})
+	codeCtx := policyCtx(&McpPolicy{Additive: true, CodeMode: true, CodeEnv: codeEnv})
 
 	// 2. Claude Agent SDK (claude-native): smind-code attached AND
 	// CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 remains pinned!

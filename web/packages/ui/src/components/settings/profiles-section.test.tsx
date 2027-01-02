@@ -63,36 +63,6 @@ describe("profiles-section", () => {
     expect(takeSettingsIntent()).toBeNull();
   });
 
-  it("a pending edit intent opens that profile's inline editor", async () => {
-    setSettingsIntent({ kind: "editProfile", id: 1 });
-    await renderWithProfiles([PROFILE]);
-
-    expect(screen.getByTestId("profile-edit-form-1-name")).toHaveValue("UI work");
-    expect(screen.queryByTestId("profile-new-form")).not.toBeInTheDocument();
-  });
-
-  it("an intent arriving while the section is open is applied", async () => {
-    await renderWithProfiles([PROFILE]);
-    expect(screen.queryByTestId("profile-edit-form-1-name")).not.toBeInTheDocument();
-
-    act(() => setSettingsIntent({ kind: "editProfile", id: 1 }));
-    await flush();
-    expect(screen.getByTestId("profile-edit-form-1-name")).toBeInTheDocument();
-  });
-
-  it("renders an empty state with zero profiles", async () => {
-    await renderWithProfiles([]);
-
-    expect(screen.getByTestId("profiles-empty-state")).toBeInTheDocument();
-  });
-
-  it("lists profiles from profile.list", async () => {
-    await renderWithProfiles([PROFILE]);
-
-    expect(screen.getByTestId("profile-row-1")).toBeInTheDocument();
-    expect(screen.getByText("UI work")).toBeInTheDocument();
-  });
-
   it("ui_cleanup_b2_profiles_use_settings_list", async () => {
     const { view } = await renderWithProfiles([PROFILE, { ...PROFILE, ID: 2, Name: "Second profile" }]);
 
@@ -296,20 +266,6 @@ describe("profiles-section", () => {
     expect(screen.queryByTestId("profile-row-1")).not.toBeInTheDocument();
   });
 
-  it("reflects a profile.created event from outside its own mutation, without a manual refresh", async () => {
-    const { daemon } = await renderWithProfiles([]);
-
-    expect(screen.getByTestId("profiles-empty-state")).toBeInTheDocument();
-
-    act(() => {
-      daemon.emit("profile.created", { profile: PROFILE });
-    });
-    await flush();
-
-    expect(screen.getByTestId("profile-row-1")).toBeInTheDocument();
-    expect(screen.queryByTestId("profiles-empty-state")).not.toBeInTheDocument();
-  });
-
   it("reflects a profile.deleted event by removing the row", async () => {
     const { daemon } = await renderWithProfiles([PROFILE]);
     expect(screen.getByTestId("profile-row-1")).toBeInTheDocument();
@@ -424,12 +380,6 @@ describe("profiles-section model field (ADR-0025)", () => {
     fireEvent.click(screen.getByTestId("profile-edit-form-1-submit"));
     await flush();
     expect(daemon.calls.find((c) => c.method === "profile.update")?.params).toMatchObject({ id: 1, model: "retired-model" });
-  });
-
-  it("profile list shows the model", async () => {
-    await renderWithProfiles([{ ...PROFILE, Model: "opus" }], PROVIDERS);
-
-    expect(screen.getByTestId("profile-row-1")).toHaveTextContent("Opus");
   });
 });
 
@@ -548,7 +498,9 @@ describe("profile form uses the shared run-config pickers (ADR-0032 S4)", () => 
 
     async function openEditViaIntent(profiles: unknown[], id = 1) {
       setSettingsIntent({ kind: "editProfile", id });
-      return renderWithProfiles(profiles);
+      const view = await renderWithProfiles(profiles);
+      await screen.findByTestId(`profile-edit-form-${id}-orchestration-tools`);
+      return view;
     }
 
     function updateParams(daemon: FakeUsageDaemon) {

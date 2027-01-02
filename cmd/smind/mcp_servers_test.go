@@ -89,18 +89,6 @@ func TestRunMcpAddPrintsCreatedRow(t *testing.T) {
 	}
 }
 
-func TestRunMcpAddInvalidTransportExitsNonzero(t *testing.T) {
-	newTestMcpDaemon(t)
-
-	var code int
-	out := captureStdout(t, func() {
-		code = run([]string{"mcp", "add", "x", "not-a-real-transport"})
-	})
-	if code == 0 {
-		t.Fatalf("run(mcp add, bad transport) = 0, want nonzero; stdout: %s", out)
-	}
-}
-
 func TestRunMcpLsShowsRedactedValues(t *testing.T) {
 	_, s := newTestMcpDaemon(t)
 

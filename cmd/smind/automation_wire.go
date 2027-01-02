@@ -12,7 +12,7 @@ import (
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
-	"github.com/spacingmind/smind/internal/workflow"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"github.com/spacingmind/smind/internal/workspace"
 	"github.com/spacingmind/smind/internal/wsapi"
 )
@@ -31,8 +31,6 @@ type automationStarter struct {
 	runner *taskrunner.Runner
 	db     *store.Store
 	limits func() automation.Limits
-	// workflows starts a template's workflow (#1294); nil = not wired.
-	workflows *workflow.Engine
 }
 
 func (s automationStarter) Start(ctx context.Context, req automation.StartRequest) (automation.StartResult, error) {
@@ -72,6 +70,10 @@ func (s automationStarter) Start(ctx context.Context, req automation.StartReques
 			}
 			// missing/cross-provider profile: keep last-run settings (stickyWakeConfig rule)
 		}
+		// An agent's heartbeat never runs wider than the run that created it.
+		if req.Automation.CreatorTaskID != nil {
+			perm = taskrunner.PermissionSettings{Mode: req.Def.Template.Mode}
+		}
 		if provider == "" {
 			return automation.StartResult{TaskID: req.Def.Target.TaskID}, fmt.Errorf("target chat has no inherited profile or prior run settings")
 		}
@@ -87,20 +89,30 @@ func (s automationStarter) Start(ctx context.Context, req automation.StartReques
 		return automation.StartResult{TaskID: req.Def.Target.TaskID, RunID: out.RunID}, nil
 	}
 
-	// Workflow mode (#1294): the rendered prompt is the run's input; the
-	// steps carry their own profiles.
-	if req.Def.Template.WorkflowID > 0 {
-		return s.startWorkflow(ctx, req)
-	}
-
 	// Existing behavior: create task + start run.
-	prof, err := s.db.GetAgentProfile(req.Def.Template.ProfileID)
-	if err != nil {
-		return automation.StartResult{}, fmt.Errorf("profile %d: %w", req.Def.Template.ProfileID, err)
+	var prof store.AgentProfile
+	tpl := req.Def.Template
+	if tpl.ProfileID > 0 || tpl.Provider == "" {
+		var err error
+		if prof, err = s.db.GetAgentProfile(tpl.ProfileID); err != nil {
+			return automation.StartResult{}, fmt.Errorf("profile %d: %w", tpl.ProfileID, err)
+		}
 	}
-	mode := req.Def.Template.Mode
-	if mode == "" {
-		mode = prof.PermissionMode
+	// A template that names its provider is an agent's schedule: the mode is the
+	// creating run's, never the profile's.
+	provider, mode := tpl.Provider, tpl.Mode
+	if provider == "" {
+		provider = prof.Provider
+		if mode == "" {
+			mode = prof.PermissionMode
+		}
+	}
+	// The check task_send applies to an agent, repeated at every launch.
+	if req.Automation.CreatorTaskID != nil && !s.reg.ToolOn(toolsets.FullAuto) {
+		catalog, ok := s.runner.ProviderCatalogFor(taskrunner.Provider(provider))
+		if !ok || taskrunner.ModeAutoApproves(catalog, taskrunner.PermissionSettings{Mode: mode}) {
+			return automation.StartResult{}, fmt.Errorf("mode %q approves tool calls by itself and an agent created this schedule: `smind tools enable full-auto` to allow it", mode)
+		}
 	}
 	lim := automation.Limits{}
 	if s.limits != nil {
@@ -134,37 +146,13 @@ func (s automationStarter) Start(ctx context.Context, req automation.StartReques
 	// when the handler returns, and that must not cancel the agent it started
 	// (the run.start handler starts runs on a background context for the same
 	// reason).
-	runID, err := s.reg.Start(context.WithoutCancel(ctx), s.wm, s.runner, task.ID, chat.ID, taskrunner.Provider(prof.Provider), req.Prompt,
+	runID, err := s.reg.Start(context.WithoutCancel(ctx), s.wm, s.runner, task.ID, chat.ID, taskrunner.Provider(provider), req.Prompt,
 		taskrunner.PermissionSettings{Mode: mode, AutoAccept: false}, taskrunner.ThinkingLevel(prof.ThinkingLevel),
 		runs.WithModel(req.Def.Template.Model), runs.WithOrigin(automation.OriginAutomation), runs.WithProfile(prof.ID))
 	if err != nil {
 		return automation.StartResult{TaskID: task.ID}, fmt.Errorf("start run: %w", err)
 	}
 	return automation.StartResult{TaskID: task.ID, RunID: runID}, nil
-}
-
-func (s automationStarter) startWorkflow(ctx context.Context, req automation.StartRequest) (automation.StartResult, error) {
-	if s.workflows == nil {
-		return automation.StartResult{}, fmt.Errorf("workflows are not running in this daemon")
-	}
-	wf, err := s.db.GetWorkflow(req.Def.Template.WorkflowID)
-	if err != nil {
-		return automation.StartResult{}, fmt.Errorf("workflow %d: %w", req.Def.Template.WorkflowID, err)
-	}
-	if wf.WorkspaceID != req.Automation.WorkspaceID {
-		return automation.StartResult{}, fmt.Errorf("workflow %d is not in the automation's workspace", wf.ID)
-	}
-	r, err := s.workflows.Start(context.WithoutCancel(ctx), wf, req.Prompt, workflow.OriginAutomation, req.AuditID)
-	if r.TaskID > 0 {
-		budget := req.Def.Template.BudgetUSD
-		if berr := s.db.SetTaskBudget(r.TaskID, &budget); berr != nil && err == nil {
-			err = fmt.Errorf("task %d started but its budget was not saved: %w", r.TaskID, berr)
-		}
-	}
-	if err != nil {
-		return automation.StartResult{TaskID: r.TaskID}, fmt.Errorf("start workflow %q: %w", wf.Name, err)
-	}
-	return automation.StartResult{TaskID: r.TaskID}, nil
 }
 
 func (s automationStarter) Status(taskID int64, runID string) (automation.RunStatus, error) {
@@ -201,19 +189,6 @@ func (s automationStarter) Status(taskID int64, runID string) (automation.RunSta
 		// Run not found in history yet; might still be starting
 		return automation.RunStatus{State: "running"}, nil
 	}
-	// A workflow fire (runID empty) is open while its workflow run is.
-	if wr, err := s.db.WorkflowRunByTask(taskID); err == nil {
-		switch wr.Status {
-		case store.WorkflowRunRunning:
-			return automation.RunStatus{State: "running"}, nil
-		case store.WorkflowRunDone:
-			return automation.RunStatus{State: "done", FinalText: "workflow " + wr.Name + " done"}, nil
-		case store.WorkflowRunStopped:
-			return automation.RunStatus{State: "stopped"}, nil
-		default:
-			return automation.RunStatus{State: "error", FinalText: wr.Error}, nil
-		}
-	}
 	// Target-mode queued fire (runID empty): if the target task or chat is
 	// gone, the queued item can never be delivered, so the firing is over.
 	gone, err := targetTaskOrChatGone(s, taskID)
@@ -228,16 +203,6 @@ func (s automationStarter) Status(taskID int64, runID string) (automation.RunSta
 }
 
 func (s automationStarter) Stop(taskID int64, reason string) error {
-	// A workflow fire: end the workflow run too, so the next step does not
-	// start after the automation stopped it (budget, timeout).
-	if s.workflows != nil {
-		if wr, err := s.db.WorkflowRunByTask(taskID); err == nil && wr.Status == store.WorkflowRunRunning {
-			if _, err := s.workflows.Stop(wr.ID, reason); err != nil {
-				return err
-			}
-			return nil
-		}
-	}
 	f, ok := s.reg.TaskRunFacts()[taskID]
 	if !ok {
 		return nil
@@ -385,10 +350,10 @@ func automationTreeLive(db *store.Store, reg *runs.Registry, taskID int64) (bool
 // wireAutomations builds the engine, binds it to the API (automation.fire) and
 // starts its ticker. The ticker idles while automations.enabled is false:
 // nothing polls and nothing fires. The returned func stops it.
-func wireAutomations(ctx context.Context, db *store.Store, api *wsapi.API, wm *workspace.Manager, runner *taskrunner.Runner, workflows *workflow.Engine, sources ...automation.Source) (stop func()) {
+func wireAutomations(ctx context.Context, db *store.Store, api *wsapi.API, wm *workspace.Manager, runner *taskrunner.Runner, sources ...automation.Source) (stop func()) {
 	eng := automation.New(automation.Deps{
 		Store:    db,
-		Starter:  automationStarter{wm: wm, reg: api.Runs, runner: runner, db: db, limits: func() automation.Limits { return automationConfig().Limits }, workflows: workflows},
+		Starter:  automationStarter{wm: wm, reg: api.Runs, runner: runner, db: db, limits: func() automation.Limits { return automationConfig().Limits }},
 		Memory:   automation.Memory{Home: config.Dir()},
 		Sources:  sources,
 		Config:   automationConfig,

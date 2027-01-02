@@ -65,6 +65,8 @@ to GLM users), not a silent swap.
 | `goose` | Goose | `acp` |
 | `cursor` | Cursor | `acp` |
 | `antigravity` | Antigravity | `acp` |
+| `omp` | Oh My Pi | `acp` |
+| `mistral-vibe` | Mistral Vibe | `acp` |
 
 Capability flags on a spec drive the UI and the runner: auto-accept support, live permission-mode switching, image input
 (`yes`/`no`/`unknown`), tool events and reflection. The set of built-in ids is `internal/providers.BuiltinIDs`.
@@ -147,6 +149,22 @@ Claude reasoning effort (#1061): a claude-native `thinkingLevel` may be one of t
 naming the supported ones, an inherited one is dropped with a note, and a model that lists no efforts sends none. The applied
 effort is read back from the CLI's `system/init.effort` frame into the run header; a downgrade records a session note. An
 instance with a custom base URL offers only the safe subset `low|medium|high`.
+
+### Suggest a model
+
+Run `smind model suggest --kind quick` for a short task, `--kind deep` for complex work, or omit
+`--kind` for `default`. Add `--json` for the ranked pairs and skipped models. The read-only MCP tool
+`model_suggest` and RPC `model.suggest` take `kind` and optional `workspaceId`, `limit` and `allowFree`.
+A workspace filters choices by its policy. A matching profile is named when available.
+
+Suggestions use configured and already discovered models, cached quota and provider gates. No provider
+is contacted. Within a fit tier, fresh quota wins over stale quota. Models within five percentage points
+of the most remaining quota in each group favor the earliest reset. Unknown quota can still appear.
+The highest score ranks first. Skipped entries include the reason and reset time when known.
+
+Free endpoints may retain prompts. **Do not send private code.** Opt in with `--free` or `allowFree: true`
+to include OpenCode models ending in `-free` and models explicitly priced at zero in the local price table.
+They rank first for quick work and after paid models for default and deep work.
 
 ## Permission modes
 

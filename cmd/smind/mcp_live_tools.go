@@ -12,21 +12,22 @@ import (
 // session config options without a human in the loop -- within ADR-0019
 // decision 6's limit. Every call carries source "orchestrator", so the
 // daemon (not this process) refuses anything that would widen what the
-// sub-agent may do unattended: auto-approving modes, autoAccept, and any
-// config option outside the thought_level/model categories.
+// sub-agent may do unattended: auto-approving modes and autoAccept (unless the
+// full-auto set is on), and any config option outside the thought_level/model
+// categories.
 
 // registerMCPLiveTools adds task_set_mode, task_options and
 // task_set_option to the catalog.
 func registerMCPLiveTools(srv *mcp.Server, client *wsclient.Client) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_set_mode", Description: "Switch a run's provider-native permission mode (modeId from the provider's own catalog). An orchestrating agent may NOT pick an auto-approving mode (bypass/yolo/dangerously-skip-permissions style modes) -- the daemon rejects it; ask a human to switch to one."}, mcpTaskSetMode(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_options", Description: "List a run's live session config options (configId, name, category, current value, choices). Providers without ACP config options (or runs with no live session) return an empty list with supported: false -- not an error. Only options in the thought_level and model categories can be changed with task_set_option."}, mcpTaskOptions(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_set_option", Description: "Set one live session config option on a run (e.g. the thinking level, or the model). Fail-closed: only options whose category is thought_level or model may be set by an orchestrating agent; mode-category, uncategorized and unknown options are rejected -- permission changes go through task_set_mode (which also refuses auto-approving modes) or a human."}, mcpTaskSetOption(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_set_mode", Description: "Switch a run's provider-native permission mode (modeId from the provider's own catalog). Auto-approving modes (bypass/yolo/dangerously-skip-permissions style) are refused unless the full-auto set is on; ask a human."}, mcpTaskSetMode(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_options", Annotations: readOnlyTool, Description: "List a run's live session config options (configId, name, category, current value, choices). Providers without ACP config options (or runs with no live session) return an empty list with supported: false -- not an error. Only options in the thought_level and model categories can be changed with task_set_option."}, mcpTaskOptions(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_set_option", Description: "Set one live session config option on a run (e.g. the thinking level, or the model). Fail-closed: only options whose category is thought_level or model may be set by an orchestrating agent; mode-category, uncategorized and unknown options are rejected -- permission changes go through task_set_mode or a human."}, mcpTaskSetOption(client))
 }
 
 // taskSetModeInput is task_set_mode's argument shape.
 type taskSetModeInput struct {
 	RunID  string `json:"runId" jsonschema:"run id (from task_send)"`
-	ModeID string `json:"modeId" jsonschema:"provider-native permission mode id to switch to; must not be an auto-approving mode"`
+	ModeID string `json:"modeId" jsonschema:"provider-native permission mode id to switch to"`
 }
 
 // taskSetModeOutput is task_set_mode's structured output: the run's

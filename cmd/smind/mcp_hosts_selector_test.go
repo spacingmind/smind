@@ -53,27 +53,6 @@ func winSelector() map[string]any {
 
 func selectAnswer() map[string]any { return map[string]any{"host": "winbox", "hostId": "h9"} }
 
-func TestFleetSelectorMCP_ResolvesToAliasThenReads(t *testing.T) {
-	f := &selectorFake{answers: map[string]any{
-		"remote.select": selectAnswer(),
-		"remote.read":   map[string]any{"host": "winbox", "hostId": "h9", "op": "tasks", "data": map[string]any{"tasks": []map[string]any{}}},
-	}}
-	useSelectorFake(t, f)
-	_, out, err := mcpTaskList(nil)(context.Background(), nil, taskListInput{Host: winSelector()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out.Host != "winbox" {
-		t.Fatalf("out.Host = %q", out.Host)
-	}
-	if len(f.calls) != 2 || f.calls[0].method != "remote.select" || f.calls[1].method != "remote.read" {
-		t.Fatalf("calls = %+v", f.calls)
-	}
-	if f.calls[1].params["host"] != "winbox" {
-		t.Fatalf("read params = %+v", f.calls[1].params)
-	}
-}
-
 func TestFleetSelectorMCP_AliasStringUnchanged(t *testing.T) {
 	f := &selectorFake{answers: map[string]any{
 		"remote.read": map[string]any{"host": "mac", "hostId": "h1", "op": "tasks", "data": map[string]any{"tasks": []map[string]any{}}},

@@ -64,7 +64,7 @@ func TestMCPTools_TaskSendRejectsAutoApprovingMode(t *testing.T) {
 		"taskId": taskID, "provider": "claude-native", "prompt": "hi",
 		"permissionMode": "bypassPermissions",
 	})
-	if !strings.Contains(msg, "bypassPermissions") || !strings.Contains(msg, "auto-approves") {
+	if !strings.Contains(msg, "bypassPermissions") || !strings.Contains(msg, "auto-approving") || !strings.Contains(msg, "smind tools enable full-auto") {
 		t.Fatalf("bypass rejection = %q, want it to name the mode and the rule", msg)
 	}
 
@@ -119,6 +119,11 @@ func TestMCPTools_TaskSendRejectsAutoApprovingMode(t *testing.T) {
 	taskSendErr(t, env, map[string]any{
 		"taskId": taskID, "prompt": "hi", "profileId": bypassProfile,
 		"permissionMode": "bypass_permissions",
+	})
+
+	// So is autoAccept.
+	taskSendErr(t, env, map[string]any{
+		"taskId": taskID, "prompt": "hi", "profileId": bypassProfile, "autoAccept": true,
 	})
 
 	// profileId plus a contradicting provider is rejected: a
@@ -261,19 +266,6 @@ func runModelsOf(t *testing.T, env *mcpTestEnv) map[string]string {
 	return out
 }
 
-// createModelProfile creates a profile carrying a model.
-func createModelProfile(t *testing.T, env *mcpTestEnv, provider, model string) int64 {
-	t.Helper()
-	client := dialTestClient(t, env.srvURL)
-	var profile struct {
-		ID int64 `json:"ID"`
-	}
-	if err := client.Call(context.Background(), "profile.create", map[string]any{"name": "m", "provider": provider, "model": model}, &profile); err != nil {
-		t.Fatalf("profile.create: %v", err)
-	}
-	return profile.ID
-}
-
 // TestMCPTools_TaskSendModel: task_send's model reaches run.start and is
 // recorded on the run; a malformed model is rejected by the daemon.
 func TestMCPTools_TaskSendModel(t *testing.T) {
@@ -299,34 +291,30 @@ func TestMCPTools_TaskSendModel(t *testing.T) {
 	}
 }
 
-// TestProfile_ModelOverriddenByCall: through task_send, a selected
-// profile's model applies, and an explicit model on the call overrides it.
-func TestProfile_ModelOverriddenByCall(t *testing.T) {
-	env := newMCPSessionArgs(t, "models")
+// An explicit mode next to a profile replaces its whole permission setting: a
+// safe mode starts the run without the profile's auto-approval.
+func TestMCPTools_TaskSendSafeModeOverridesProfile(t *testing.T) {
+	env := newMCPSession(t)
 	client := dialTestClient(t, env.srvURL)
 	taskID := newTestRepoTask(t, client)
-	profile := createModelProfile(t, env, "glm", "fake-model-a")
+	profile := createTestProfile(t, env, "glm", "bypass_permissions", true)
 
-	var viaProfile taskSendOutput
+	var sent taskSendOutput
 	if isErr := callMCPTool(t, env.cs, "task_send", map[string]any{
-		"taskId": taskID, "prompt": "a", "profileId": profile, "whenBusy": "queue",
-	}, &viaProfile); isErr {
-		t.Fatal("task_send via profile returned an error result")
+		"taskId": taskID, "prompt": "hi", "profileId": profile, "permissionMode": "default",
+	}, &sent); isErr {
+		t.Fatal("task_send with a safe mode next to a profile was rejected")
 	}
-	waitForRunStatus(t, client, viaProfile.RunID, "done")
-	var overridden taskSendOutput
-	if isErr := callMCPTool(t, env.cs, "task_send", map[string]any{
-		"taskId": taskID, "prompt": "b", "profileId": profile, "model": "fake-model-b", "whenBusy": "queue",
-	}, &overridden); isErr {
-		t.Fatal("task_send via profile + model returned an error result")
+	var runs []struct {
+		ID             string
+		PermissionMode string
+		AutoAccept     bool
 	}
-	waitForRunStatus(t, client, overridden.RunID, "done")
-	models := runModelsOf(t, env)
-	if models[viaProfile.RunID] != "fake-model-a" {
-		t.Fatalf("profile run model = %q, want fake-model-a", models[viaProfile.RunID])
+	if err := client.Call(context.Background(), "run.list", map[string]any{}, &runs); err != nil {
+		t.Fatalf("run.list: %v", err)
 	}
-	if models[overridden.RunID] != "fake-model-b" {
-		t.Fatalf("overridden run model = %q, want fake-model-b", models[overridden.RunID])
+	if len(runs) != 1 || runs[0].ID != sent.RunID || runs[0].PermissionMode != "default" || runs[0].AutoAccept {
+		t.Fatalf("runs = %+v, want run %s in mode default without autoAccept", runs, sent.RunID)
 	}
 }
 
@@ -342,7 +330,7 @@ func TestMCPTools_TaskSendModelDoesNotUnlockAutoApproving(t *testing.T) {
 		"taskId": taskID, "provider": "claude-native", "prompt": "hi",
 		"model": "claude-opus-5-5", "permissionMode": "bypassPermissions",
 	})
-	if !strings.Contains(msg, "auto-approves") {
+	if !strings.Contains(msg, "auto-approving") {
 		t.Fatalf("rejection = %q, want the auto-approve guard", msg)
 	}
 	taskSendErr(t, env, map[string]any{
@@ -351,42 +339,4 @@ func TestMCPTools_TaskSendModelDoesNotUnlockAutoApproving(t *testing.T) {
 	if n := len(runModelsOf(t, env)); n != 0 {
 		t.Fatalf("%d runs started despite the rejection, want 0", n)
 	}
-}
-
-// TestMCPTools_ProviderListHasModels: provider_list is not on this base, so
-// this asserts the provider.list wire shape the tool will pass through --
-// claude-native's static models with modelsDiscovered unset.
-func TestMCPTools_ProviderListHasModels(t *testing.T) {
-	env := newMCPSession(t)
-	client := dialTestClient(t, env.srvURL)
-	var listed struct {
-		Providers []struct {
-			ID               string `json:"id"`
-			ModelsDiscovered bool   `json:"modelsDiscovered"`
-			Models           []struct {
-				ID    string `json:"id"`
-				Label string `json:"label"`
-			} `json:"models"`
-		} `json:"providers"`
-	}
-	if err := client.Call(context.Background(), "provider.list", nil, &listed); err != nil {
-		t.Fatalf("provider.list: %v", err)
-	}
-	for _, p := range listed.Providers {
-		if p.ID != "claude-native" {
-			continue
-		}
-		if p.ModelsDiscovered {
-			t.Fatal("claude-native modelsDiscovered = true, want false (static catalog)")
-		}
-		ids := map[string]bool{}
-		for _, m := range p.Models {
-			ids[m.ID] = true
-		}
-		if !ids["sonnet"] || !ids["claude-opus-5-5"] {
-			t.Fatalf("claude-native models = %+v, want the static catalog", p.Models)
-		}
-		return
-	}
-	t.Fatal("claude-native missing from provider.list")
 }

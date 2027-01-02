@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spacingmind/smind/internal/learning/redact"
 	"github.com/spacingmind/smind/internal/plugins/host/hosttest"
+	"github.com/spacingmind/smind/internal/redact"
 )
 
 type report struct {

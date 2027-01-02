@@ -117,10 +117,11 @@ type Workspace struct {
 	TeardownScript    string `json:"-"`
 	HasSetupScript    bool
 	HasTeardownScript bool
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	// LearningMode is "off" or "propose" (ADR-0026); "" on write = "off".
-	LearningMode string `json:"learningMode"`
+	// DevScripts follow the same rule as the two scripts above: a person
+	// writes them, and only workspace.get returns the commands.
+	DevScripts []DevScript `json:"-"`
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 	// DefaultBase is the user's default-base-branch override (ADR-0039);
 	// "" = auto-detect.
 	DefaultBase string
@@ -128,8 +129,8 @@ type Workspace struct {
 	// workspace (issue #1137). Zero value normalizes to the private default.
 	Policy WorkspacePolicy `json:"policy"`
 	// CreatedByClient is the client that added the workspace (#1142), as
-	// "local:<clientId>" or "device:<id>"; "" when unknown (an older row, the
-	// CLI or an agent). It only drives a display filter.
+	// "local:<clientId>" or "device:<id>", or "" when unknown. Only an
+	// agent-created workspace has the immutable "run:<runId>" principal.
 	CreatedByClient string `json:"createdByClient,omitempty"`
 }
 
@@ -171,8 +172,7 @@ type Task struct {
 	SetupError  string
 	SetupLog    string
 	Port        *int64
-	// Kind is "task" or "system" (ADR-0026: hidden tasks that own learning
-	// runs); "" on write = "task". List queries return only non-system rows.
+	// Kind is "task" or "system" and defaults to "task".
 	Kind string
 	// BaseRef is the branch the task is based on and its PR targets (a
 	// branch name, not origin/<name>); BaseSha is the commit the task
@@ -551,10 +551,6 @@ type Chat struct {
 	AgentSession *string
 	CreatedAt    time.Time
 	ArchivedAt   *time.Time
-	// LearnWatermark/LearnPending are the learning collector's bookkeeping
-	// (ADR-0026): last reflected run seq and runs since.
-	LearnWatermark int64
-	LearnPending   int64
 }
 
 // RunUsage is one run's usage row (ADR-0020): what the agent itself
@@ -603,120 +599,4 @@ type RunUsageSummary struct {
 	Unreported []string
 	// Providers lists the distinct run_usage.provider ids in the group, sorted.
 	Providers []string
-}
-
-// Learned skill statuses (learned_skills.status). ADR-0026: proposals
-// (create/patch/bundle) all live in learned_skill_proposals; this table
-// holds only approved skills.
-const (
-	SkillActive   = "active"
-	SkillDisabled = "disabled"
-	SkillArchived = "archived"
-)
-
-// LearningModeOff / LearningModePropose are the workspace learning modes
-// (workspaces.learning_mode).
-const (
-	LearningModeOff     = "off"
-	LearningModePropose = "propose"
-)
-
-// LearnedSkill is an approved self-learning skill (ADR-0026). Evidence is a
-// JSON string the store does not interpret.
-type LearnedSkill struct {
-	ID                  int64
-	WorkspaceID         int64
-	Name                string
-	Category            string
-	Description         string
-	Body                string
-	Status              string
-	Pinned              bool
-	Source              string
-	CreatedByRun        string
-	Evidence            string
-	PossibleDuplicateOf string
-	Similarity          float64
-	Version             int
-	OfferedRuns         int
-	LoadedRuns          int
-	Loads               int
-	LoadsViaSkill       int
-	LoadsViaRead        int
-	Patched             int
-	ReusedAfterPatch    int
-	Measured            bool
-	LastOfferedAt       *time.Time
-	LastLoadedAt        *time.Time
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-}
-
-// LearnedSkillVersion is one historical version of a learned skill's
-// description/body.
-type LearnedSkillVersion struct {
-	SkillID     int64
-	Version     int
-	Description string
-	Body        string
-	Actor       string
-	CreatedAt   time.Time
-}
-
-// LearnedLedgerEntry is one append-only row of the skill audit ledger.
-// SkillID is nil for actions not tied to an approved skill (e.g. a rejected
-// proposal). Evidence is a JSON string the store does not interpret.
-type LearnedLedgerEntry struct {
-	ID           int64
-	WorkspaceID  int64
-	SkillID      *int64
-	SkillName    string
-	Action       string
-	Reason       string
-	Evidence     string
-	AbsorbedInto string
-	RunID        string
-	Actor        string
-	CreatedAt    time.Time
-}
-
-// LearnedProposal is a pending create/patch/bundle proposal awaiting human
-// approval. Intents/Evidence are JSON strings the store does not interpret.
-type LearnedProposal struct {
-	ID                  int64
-	WorkspaceID         int64
-	Kind                string // create|patch|bundle
-	Source              string // reflector|curator
-	Name                string
-	TargetSkillID       *int64
-	JobID               *int64
-	Intents             string
-	Evidence            string
-	PossibleDuplicateOf string
-	Similarity          float64
-	Status              string // pending|approved|rejected
-	Note                string
-	CreatedAt           time.Time
-	DecidedAt           *time.Time
-}
-
-// LearningJob is one reflection/curation job over a chat event window.
-// Verdicts is a JSON string the store does not interpret.
-type LearningJob struct {
-	ID                int64
-	WorkspaceID       int64
-	ChatID            *int64
-	Kind              string // reflect|curate
-	TriggerKind       string // cadence|explicit|tail|schedule
-	WindowFromEventID int64
-	WindowToEventID   int64
-	Status            string // queued|running|landed|empty|failed|skipped
-	SkipReason        string
-	Verdicts          string
-	RunID             string
-	CostUSD           *float64
-	Tokens            *int64
-	Error             string
-	CreatedAt         time.Time
-	FinishedAt        *time.Time
 }

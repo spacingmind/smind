@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/spacingmind/smind/internal/store"
-	"github.com/spacingmind/smind/internal/taskrunner"
 )
 
 func setAgentContext(t *testing.T, e *compactEnv, edit func(*store.WorkspaceAgentContext)) {
@@ -49,22 +48,5 @@ func TestFirstRunOnly_SnapshotInjected(t *testing.T) {
 	sys := &run{id: "sys", taskID: e.task.ID, chatID: first.chatID, purpose: "reflect"}
 	if seed := e.reg.workspaceContextSeed(context.Background(), sys); seed != "" {
 		t.Fatalf("system run seeded %q", seed)
-	}
-}
-
-func TestFirstRun_NotesDeliveredAllProviders(t *testing.T) {
-	t.Parallel()
-	e := newCompactEnv(t, 0)
-	setAgentContext(t, e, func(c *store.WorkspaceAgentContext) { c.Snapshot, c.Notes = false, "Run task test before you finish." })
-	for _, provider := range []string{"claude-native", "codex-native", "glm", "kimi", "grok"} {
-		r := &run{id: "first-" + provider, taskID: e.task.ID, chatID: newHandoffChat(t, e).ID}
-		r.provider = taskrunner.Provider(provider)
-		seed := e.reg.workspaceContextSeed(context.Background(), r)
-		if !strings.Contains(seed, "[Workspace notes from the Human]\nRun task test before you finish.\n[End of workspace notes]\n") {
-			t.Errorf("%s: notes missing from the first-run seed: %q", provider, seed)
-		}
-		if strings.Contains(seed, "[Workspace snapshot") {
-			t.Errorf("%s: snapshot is off but the seed has one: %q", provider, seed)
-		}
 	}
 }

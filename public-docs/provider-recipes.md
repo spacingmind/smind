@@ -92,6 +92,31 @@ For GLM, the default way to add a new login is the `zai-glm` recipe. If you
 add it you can also see the plan's usage windows: see
 [Z.AI usage meter](zai-usage-meter.md).
 
+## Pi, through a community ACP adapter
+
+Pi is not a row in the catalog above. Those rows point Claude Code or Codex at
+another vendor's API. Pi's own CLI has no ACP mode, so it is not a built-in
+provider either. See [Pi](providers/pi.md).
+
+A community package can still sit in front of Pi and speak ACP. After `pi` is
+installed and signed in, install one adapter and put its command in
+`providers.custom`. This example uses `@geohar/pi-acp`, which installs `pi-acp`:
+
+```sh
+npm install -g @geohar/pi-acp
+```
+
+```yaml
+providers:
+  custom:
+    - id: pi
+      label: Pi
+      command: pi-acp
+```
+
+`pi` is not a reserved id. sMind has not checked this against a real login. A missing command shows as not installed and is not
+started when the daemon starts.
+
 ## Related
 
 - [Providers](providers.md): accounts, instances, and the `providers.custom`

@@ -46,19 +46,6 @@ func TestMigrate_RunReplyColumns(t *testing.T) {
 	}
 }
 
-// newReplyRun creates a run in a fresh task with the given fields.
-func newReplyRun(t *testing.T, s *Store, id, status string, started time.Time, finished *time.Time, replyChat int64) {
-	t.Helper()
-	task := newTestTaskForRuns(t, s)
-	if _, err := s.CreateRun(Run{
-		ID: id, TaskID: task.ID, Provider: "glm", Prompt: "hi",
-		Status: status, StartedAt: started, FinishedAt: finished,
-		Purpose: "user", ReplyChatID: replyChat,
-	}); err != nil {
-		t.Fatalf("CreateRun(%s) error = %v", id, err)
-	}
-}
-
 func TestStore_RunReplyChatRoundTrip(t *testing.T) {
 	t.Parallel()
 

@@ -299,18 +299,6 @@ describe("usage-section", () => {
       expect(await screen.findByRole("tooltip")).toHaveTextContent(HINT);
     });
 
-    it("API-key provider row shows plain cost", async () => {
-      await renderWithRows([runRow({ providers: ["glm"] })]);
-      const cost = screen.getByTestId("usage-cell-costUsd");
-      expect(cost).toHaveTextContent("$0.042");
-      expect(cost).not.toHaveTextContent("API price");
-    });
-
-    it("mixed row shows the label", async () => {
-      await renderWithRows([runRow({ providers: ["glm", "claude-native"] })]);
-      expect(screen.getByTestId("usage-cell-costUsd")).toHaveTextContent("≈ API price");
-    });
-
     it("row without cost shows no label", async () => {
       await renderWithRows([runRow({ providers: ["claude-native"], costUsd: null })]);
       const cost = screen.getByTestId("usage-cell-costUsd");

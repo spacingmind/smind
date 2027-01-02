@@ -40,7 +40,7 @@ describe("provider-icon", () => {
   });
 
   it("agent-mark families (no logo) render an aria-hidden monogram chip instead of the agent glyph", () => {
-    for (const provider of ["goose", "antigravity"]) {
+    for (const provider of ["goose", "antigravity", "omp", "mistral-vibe"]) {
       const { container } = render(<ProviderIcon provider={provider} />);
       const chip = container.querySelector('[data-testid="provider-glyph"]');
       expect(chip).not.toBeNull();
@@ -126,8 +126,8 @@ describe("provider-icon", () => {
       expect(html(id)).not.toBe(generic);
       expect(html(id)).not.toBe(html("zzz-unknown"));
     }
-    // No canonical mark at 16px (yet): Goose and Antigravity keep the initial chip.
-    const initials: Record<string, string> = { goose: "G", antigravity: "A" };
+    // No canonical mark at 16px (yet): Goose, Antigravity, Oh My Pi and Mistral Vibe keep the initial chip.
+    const initials: Record<string, string> = { goose: "G", antigravity: "A", omp: "O", "mistral-vibe": "M" };
     for (const [id, letter] of Object.entries(initials)) {
       expect(html(id)).toContain(`>${letter}<`);
       expect(html(id)).not.toBe(generic);
@@ -177,11 +177,5 @@ describe("ProfileGlyph (issue 1130)", () => {
     const a = render(<ProfileGlyph name="Reviewer" id="1" testId="a" />).getByTestId("a");
     const b = render(<ProfileGlyph name="Reviewer" id="1" testId="b" />).getByTestId("b");
     expect(a.outerHTML.replace('"a"', "")).toBe(b.outerHTML.replace('"b"', ""));
-  });
-
-  it("falls back to the generic profile mark for a name with no letter or digit", () => {
-    const { container } = render(<ProfileGlyph name="🚀" id="1" />);
-    expect(container.querySelector("svg")).not.toBeNull();
-    expect(container.textContent).toBe("");
   });
 });

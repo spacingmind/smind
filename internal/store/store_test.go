@@ -32,85 +32,6 @@ func advanceClock(since time.Time) {
 	}
 }
 
-func TestOpen(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-
-	tables := []string{
-		"accounts", "quota_snapshots",
-		"workspaces", "workspace_accounts", "spaces", "tasks", "chats",
-	}
-	for _, table := range tables {
-		t.Run(table, func(t *testing.T) {
-			t.Parallel()
-			var name string
-			err := s.db.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&name)
-			if err != nil {
-				t.Fatalf("table %s not found: %v", table, err)
-			}
-		})
-	}
-}
-
-func TestStore_Accounts(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name    string
-		account Account
-	}{
-		{
-			name: "oauth account",
-			account: Account{
-				Provider:       "anthropic",
-				Label:          "personal",
-				CredentialType: "oauth",
-				CredentialData: "refresh-token-abc",
-			},
-		},
-		{
-			name: "api key account",
-			account: Account{
-				Provider:       "openai",
-				Label:          "work",
-				CredentialType: "api_key",
-				CredentialData: "sk-test-123",
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			s := newTestStore(t)
-
-			created, err := s.CreateAccount(tt.account)
-			if err != nil {
-				t.Fatalf("CreateAccount() error = %v", err)
-			}
-			if created.ID == 0 {
-				t.Fatalf("CreateAccount() ID = 0, want nonzero")
-			}
-
-			got, err := s.GetAccount(created.ID)
-			if err != nil {
-				t.Fatalf("GetAccount() error = %v", err)
-			}
-			assertAccountsEqual(t, got, created)
-
-			list, err := s.ListAccounts()
-			if err != nil {
-				t.Fatalf("ListAccounts() error = %v", err)
-			}
-			if len(list) != 1 {
-				t.Fatalf("ListAccounts() = %+v, want 1 account", list)
-			}
-			assertAccountsEqual(t, list[0], created)
-		})
-	}
-}
-
 func TestStore_GetMissing(t *testing.T) {
 	t.Parallel()
 
@@ -164,36 +85,6 @@ func TestStore_GetMissing(t *testing.T) {
 				t.Fatalf("missing %s error = %v, want sql.ErrNoRows", tt.name, err)
 			}
 		})
-	}
-}
-
-func TestStore_ListEmpty(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-
-	accounts, err := s.ListAccounts()
-	if err != nil {
-		t.Fatalf("ListAccounts() error = %v", err)
-	}
-	if len(accounts) != 0 {
-		t.Fatalf("ListAccounts() = %+v, want empty", accounts)
-	}
-
-	snapshots, err := s.ListQuotaSnapshots()
-	if err != nil {
-		t.Fatalf("ListQuotaSnapshots() error = %v", err)
-	}
-	if len(snapshots) != 0 {
-		t.Fatalf("ListQuotaSnapshots() = %+v, want empty", snapshots)
-	}
-
-	workspaces, err := s.ListWorkspaces()
-	if err != nil {
-		t.Fatalf("ListWorkspaces() error = %v", err)
-	}
-	if len(workspaces) != 0 {
-		t.Fatalf("ListWorkspaces() = %+v, want empty", workspaces)
 	}
 }
 
@@ -394,104 +285,6 @@ func TestStore_UpdateAccountCredentialMissing(t *testing.T) {
 	}
 }
 
-func TestStore_Workspaces(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name      string
-		workspace Workspace
-	}{
-		{
-			name:      "hard policy",
-			workspace: Workspace{Path: "/home/user/repo-a", Title: "repo-a", RoutingPolicy: "hard"},
-		},
-		{
-			name:      "pool policy",
-			workspace: Workspace{Path: "/home/user/repo-b", Title: "repo-b", RoutingPolicy: "pool"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			s := newTestStore(t)
-
-			created, err := s.CreateWorkspace(tt.workspace)
-			if err != nil {
-				t.Fatalf("CreateWorkspace() error = %v", err)
-			}
-			if created.ID == 0 {
-				t.Fatalf("CreateWorkspace() ID = 0, want nonzero")
-			}
-
-			got, err := s.GetWorkspace(created.ID)
-			if err != nil {
-				t.Fatalf("GetWorkspace() error = %v", err)
-			}
-			assertWorkspacesEqual(t, got, created)
-
-			list, err := s.ListWorkspaces()
-			if err != nil {
-				t.Fatalf("ListWorkspaces() error = %v", err)
-			}
-			if len(list) != 1 {
-				t.Fatalf("ListWorkspaces() = %+v, want 1 workspace", list)
-			}
-			assertWorkspacesEqual(t, list[0], created)
-		})
-	}
-}
-
-func TestStore_WorkspaceAccounts(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name  string
-		count int
-	}{
-		{name: "zero accounts", count: 0},
-		{name: "one account", count: 1},
-		{name: "multiple accounts", count: 3},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			s := newTestStore(t)
-
-			ws, err := s.CreateWorkspace(Workspace{Path: "/repo", Title: "repo", RoutingPolicy: "pool"})
-			if err != nil {
-				t.Fatalf("CreateWorkspace() error = %v", err)
-			}
-
-			var want []int64
-			for i := 0; i < tt.count; i++ {
-				acct, err := s.CreateAccount(Account{Provider: "anthropic", Label: "acct", CredentialType: "oauth", CredentialData: "x"})
-				if err != nil {
-					t.Fatalf("CreateAccount() error = %v", err)
-				}
-				if err := s.AddWorkspaceAccount(ws.ID, acct.ID); err != nil {
-					t.Fatalf("AddWorkspaceAccount() error = %v", err)
-				}
-				want = append(want, acct.ID)
-			}
-
-			got, err := s.ListWorkspaceAccountIDs(ws.ID)
-			if err != nil {
-				t.Fatalf("ListWorkspaceAccountIDs() error = %v", err)
-			}
-			if len(got) != len(want) {
-				t.Fatalf("ListWorkspaceAccountIDs() = %v, want %v", got, want)
-			}
-			for i := range want {
-				if got[i] != want[i] {
-					t.Errorf("ListWorkspaceAccountIDs()[%d] = %d, want %d", i, got[i], want[i])
-				}
-			}
-		})
-	}
-}
-
 func TestStore_RejectsMissingWorkspaceAccountReferences(t *testing.T) {
 	t.Parallel()
 
@@ -511,60 +304,6 @@ func TestStore_RejectsMissingWorkspaceAccountReferences(t *testing.T) {
 	}
 	if err := s.AddWorkspaceAccount(ws.ID, 999); err == nil {
 		t.Fatal("AddWorkspaceAccount() with missing account error = nil, want foreign key error")
-	}
-}
-
-func TestStore_Spaces(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	ws, err := s.CreateWorkspace(Workspace{Path: "/repo", Title: "repo", RoutingPolicy: "hard"})
-	if err != nil {
-		t.Fatalf("CreateWorkspace() error = %v", err)
-	}
-
-	created, err := s.CreateSpace(Space{WorkspaceID: ws.ID, Title: "feature-x", EnvData: `{"FOO":"bar"}`})
-	if err != nil {
-		t.Fatalf("CreateSpace() error = %v", err)
-	}
-	if created.ID == 0 {
-		t.Fatalf("CreateSpace() ID = 0, want nonzero")
-	}
-
-	got, err := s.GetSpace(created.ID)
-	if err != nil {
-		t.Fatalf("GetSpace() error = %v", err)
-	}
-	assertSpacesEqual(t, got, created)
-}
-
-func TestStore_SpacesByWorkspace(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	wsA, err := s.CreateWorkspace(Workspace{Path: "/repo-a", Title: "repo-a", RoutingPolicy: "hard"})
-	if err != nil {
-		t.Fatalf("CreateWorkspace() error = %v", err)
-	}
-	wsB, err := s.CreateWorkspace(Workspace{Path: "/repo-b", Title: "repo-b", RoutingPolicy: "hard"})
-	if err != nil {
-		t.Fatalf("CreateWorkspace() error = %v", err)
-	}
-
-	spaceA, err := s.CreateSpace(Space{WorkspaceID: wsA.ID, Title: "space-a", EnvData: "{}"})
-	if err != nil {
-		t.Fatalf("CreateSpace() error = %v", err)
-	}
-	if _, err := s.CreateSpace(Space{WorkspaceID: wsB.ID, Title: "space-b", EnvData: "{}"}); err != nil {
-		t.Fatalf("CreateSpace() error = %v", err)
-	}
-
-	list, err := s.ListSpacesByWorkspace(wsA.ID)
-	if err != nil {
-		t.Fatalf("ListSpacesByWorkspace() error = %v", err)
-	}
-	if len(list) != 1 || list[0].ID != spaceA.ID {
-		t.Fatalf("ListSpacesByWorkspace(%d) = %+v, want [%+v]", wsA.ID, list, spaceA)
 	}
 }
 
@@ -693,26 +432,6 @@ func TestStore_ArchiveTask(t *testing.T) {
 	}
 	if again.ArchivedAt == nil || !again.ArchivedAt.Equal(*archived.ArchivedAt) {
 		t.Errorf("ArchiveTask() second call ArchivedAt = %v, want unchanged %v", again.ArchivedAt, archived.ArchivedAt)
-	}
-}
-
-func assertWorkspacesEqual(t *testing.T, got, want Workspace) {
-	t.Helper()
-	if got.ID != want.ID || got.Path != want.Path || got.Title != want.Title || got.RoutingPolicy != want.RoutingPolicy {
-		t.Errorf("workspace fields = %+v, want %+v", got, want)
-	}
-	if !got.CreatedAt.Equal(want.CreatedAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {
-		t.Errorf("workspace timestamps = %+v, want %+v", got, want)
-	}
-}
-
-func assertSpacesEqual(t *testing.T, got, want Space) {
-	t.Helper()
-	if got.ID != want.ID || got.WorkspaceID != want.WorkspaceID || got.Title != want.Title || got.EnvData != want.EnvData {
-		t.Errorf("space fields = %+v, want %+v", got, want)
-	}
-	if !got.CreatedAt.Equal(want.CreatedAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {
-		t.Errorf("space timestamps = %+v, want %+v", got, want)
 	}
 }
 

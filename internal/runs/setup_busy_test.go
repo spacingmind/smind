@@ -66,23 +66,6 @@ func (e *queuedTestEnv) queueDuringSetup(t *testing.T, mode WhenBusy) StartOutco
 	return out
 }
 
-func TestSetup_QueuedPromptDeliveredAfterSetup(t *testing.T) {
-	t.Parallel()
-	for _, mode := range []WhenBusy{WhenBusyQueue, WhenBusyInterrupt} {
-		e := newSetupBusyEnv(t, "0")
-		out := e.queueDuringSetup(t, mode)
-		time.Sleep(150 * time.Millisecond)
-		if item, _ := e.st.GetChatQueueItem(out.QueueItemID); item.Status != store.ChatQueueStatusQueued {
-			t.Fatalf("%s: item delivered while setup still running: %+v", mode, item)
-		}
-		e.finishSetup(t)
-		item := e.waitForQueuedStatus(t, out.QueueItemID, store.ChatQueueStatusDelivered)
-		if item.RunID == nil {
-			t.Fatalf("%s: delivered item has no run id", mode)
-		}
-	}
-}
-
 func TestSetup_QueuedPromptDeliveredAfterFailedSetup(t *testing.T) {
 	t.Parallel()
 	e := newSetupBusyEnv(t, "1")

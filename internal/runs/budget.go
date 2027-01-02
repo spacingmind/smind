@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"slices"
 	"time"
 
 	"github.com/spacingmind/smind/internal/crash"
@@ -169,6 +170,36 @@ func (reg *Registry) CheckTreeBudget(parentTaskID int64, origin string) error {
 		return err
 	}
 	return reg.checkBudget(origin, root)
+}
+
+// SpendEscapes reports whether work an agent on task own places on task target
+// (0 = a new root task) would leave a spend cap a human set: the budget of
+// own's tree, or the goal own works for. own and its ancestors never do.
+func (reg *Registry) SpendEscapes(own, target int64) (bool, error) {
+	ownRoot, root, chain, err := reg.treeRootTask(own)
+	if err != nil {
+		return false, err
+	}
+	if slices.Contains(chain, target) {
+		return false, nil
+	}
+	if root.BudgetUSD != nil {
+		if target == 0 {
+			return true, nil
+		}
+		if targetRoot, err := reg.treeRootOf(target); err != nil || targetRoot != ownRoot {
+			return err == nil, err
+		}
+	}
+	goal, linked, err := reg.st.GoalForTask(own)
+	if err != nil || !linked {
+		return false, err
+	}
+	if target == 0 {
+		return true, nil
+	}
+	targetGoal, ok, err := reg.st.GoalForTask(target)
+	return err == nil && (!ok || targetGoal != goal), err
 }
 
 // RPCCode is the wire code of a budget refusal (wsapi's rpcCoder).

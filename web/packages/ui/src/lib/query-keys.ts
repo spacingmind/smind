@@ -120,14 +120,6 @@ export const queryKeys = {
   automationAudit: (id: number) => ["automation.audit", id] as const,
   automationMemoryAll: () => ["automation.memory"] as const,
   automationMemory: (id: number) => ["automation.memory", id] as const,
-  /** `workflow.*` (#1294): every cached workflow read (a prefix, invalidated after start / retry / stop). */
-  workflowAll: () => ["workflow"] as const,
-  /** `workflow.runs`: the newest runs across workspaces. */
-  workflowRuns: () => ["workflow", "runs"] as const,
-  /** `workflow.run`: one run with every step attempt. */
-  workflowRun: (id: number) => ["workflow", "run", id] as const,
-  /** `workflow.list`: one workspace's saved workflows. */
-  workflowList: (workspaceId: number) => ["workflow", "list", workspaceId] as const,
   /** `pr.watches` (#1385): every cached PR watch read (a prefix, for the `watch.pr` bridge case). */
   prWatchAll: () => ["pr.watch"] as const,
   /** One task's PR watch (`pr.watches {taskId}`): the active one, else the newest finished one. */
@@ -144,16 +136,6 @@ export const queryKeys = {
    * would flash "already answered" over the card before its row leaves the list.
    */
   inboxRequest: (runId: string, requestId: string) => ["inbox.request", runId, requestId] as const,
-  /** One steward review (`steward.get`, ADR-0047 §5): commit-bound, re-read by the `steward.updated` event. */
-  stewardReview: (reviewId: number) => ["steward", "review", reviewId] as const,
-  /**
-   * One evidence frame's bytes (`steward.frame`). Deliberately NOT under the "steward" prefix (the
-   * `inboxRequest` precedent): a frame is immutable per review, and `steward.updated` invalidating
-   * `stewardAll()` would otherwise re-read every multi-megabyte frame on each event.
-   */
-  stewardFrame: (reviewId: number, name: string) => ["steward.frame", reviewId, name] as const,
-  /** Partial key: every cached steward read (a prefix, for the event bridge). */
-  stewardAll: () => ["steward"] as const,
   /** `policy.get` (ADR-0047 §2): the human-edited policy file's status and rules; nothing invalidates it live. */
   policyStatus: () => ["policy", "get"] as const,
   /** `policy.audit` (ADR-0047 §2.3): append-only newest-first rows, read when the policy page opens. */
@@ -206,33 +188,9 @@ export const queryKeys = {
   /** The `useRunProviderTest` mutation for that provider: its pending entries are the row's "Testing…". */
   /** The global config keys (`config.get`, ADR-0062): one answer for every switch row. */
   configGet: () => ["config.get"] as const,
+  /** Optional tool sets (`tools.list`): titles, summaries, keys and the agent tools each set adds. */
+  toolsList: () => ["tools.list"] as const,
   /** One workspace's agent-browser settings view (`browser.settings.get`, human-only and local-only). */
   browserSettings: (workspaceId: number) => ["browser.settings.get", { workspaceId }] as const,
-  // Self-learning skills (ADR-0026): the RPC name plus the params that change its answer. The
-  // `*All` forms are partial keys: `invalidateQueries` matches every entry that starts with them.
-  learningStatus: () => ["learning.status"] as const,
-  learnedSkills: (workspaceId: number, statuses?: readonly string[], includeBody = false) =>
-    ["learning.skills.list", { workspaceId, statuses, includeBody }] as const,
-  learnedSkillsAll: () => ["learning.skills.list"] as const,
-  learnedSkillsOf: (workspaceId: number) => ["learning.skills.list", { workspaceId }] as const,
-  learnedSkill: (id: number) => ["learning.skills.get", { id }] as const,
-  learnedSkillAll: () => ["learning.skills.get"] as const,
-  proposals: (workspaceId: number, status?: string) => ["learning.proposals.list", { workspaceId, status }] as const,
-  proposalsAll: () => ["learning.proposals.list"] as const,
-  proposalsOf: (workspaceId: number) => ["learning.proposals.list", { workspaceId }] as const,
-  proposal: (id: number) => ["learning.proposals.get", { id }] as const,
-  proposalAll: () => ["learning.proposals.get"] as const,
-  proposalPrevalence: (id: number) => ["learning.proposals.prevalence", { id }] as const,
-  probeEstimate: (id: number, quick: boolean) => ["learning.probe.estimate", { id, quick }] as const,
-  probeEstimateOf: (id: number) => ["learning.probe.estimate", { id }] as const,
-  probeEstimateAll: () => ["learning.probe.estimate"] as const,
-  probe: (id: number) => ["learning.probe.get", { id }] as const,
-  probeAll: () => ["learning.probe.get"] as const,
-  probesOf: (workspaceId: number, limit?: number) => ["learning.probe.list", { workspaceId, limit }] as const,
-  probesOfWorkspace: (workspaceId: number) => ["learning.probe.list", { workspaceId }] as const,
-  probesAll: () => ["learning.probe.list"] as const,
-  learningJobs: (workspaceId: number, limit?: number) => ["learning.jobs.list", { workspaceId, limit }] as const,
-  learningJobsAll: () => ["learning.jobs.list"] as const,
-  learningJobsOf: (workspaceId: number) => ["learning.jobs.list", { workspaceId }] as const,
   providerTestMutation: (providerKey: string) => ["provider.test.run", providerKey] as const,
 } as const;

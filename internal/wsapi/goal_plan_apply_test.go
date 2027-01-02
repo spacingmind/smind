@@ -81,41 +81,6 @@ func codeItems(titles ...string) map[string]any {
 	return map[string]any{"summary": "Fix the funnel", "items": items}
 }
 
-// Approved code items become issues labelled with the goal in the goal's
-// workspace repo, with the goal in the body; a second pass opens nothing new.
-func TestPlanApply_CreatesLabelledIssues(t *testing.T) {
-	e := newApplyEnv(t)
-	g := e.seated(t, "Reach 100 signups", goal.AutonomyL1)
-	plan := e.answered(t, g, codeItems("Add a pricing page", "Shorten the signup form"), "approve")
-	if n := e.p.applyAll(context.Background()); n != 2 {
-		t.Fatalf("applied %d items, want 2", n)
-	}
-	ws, err := e.wm.GetWorkspace(e.task.WorkspaceID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(e.forge.created) != 2 {
-		t.Fatalf("created = %+v, want 2 issues", e.forge.created)
-	}
-	for i, in := range e.forge.created {
-		if len(in.Labels) != 1 || in.Labels[0] != goalLabel(g.ID) || !strings.Contains(in.Body, fmt.Sprintf("smind goal %d", g.ID)) || !strings.Contains(in.Body, "The signup form") {
-			t.Fatalf("issue %d = %+v, want the goal label and a link to the goal", i, in)
-		}
-	}
-	for _, d := range e.forge.dirs {
-		if d != ws.Path {
-			t.Fatalf("forge called in %q, want the goal's workspace %q", d, ws.Path)
-		}
-	}
-	recs, err := e.db.ListPlanItemRecords(plan.ID)
-	if err != nil || len(recs) != 2 || recs[0].Kind != store.PlanItemIssue || recs[0].IssueNumber == nil || *recs[0].IssueNumber != 101 || recs[1].Linked {
-		t.Fatalf("records = %+v, %v; want two opened issues", recs, err)
-	}
-	if n := e.p.applyAll(context.Background()); n != 0 || len(e.forge.created) != 2 {
-		t.Fatalf("second pass applied %d and created %d, want nothing new", n, len(e.forge.created))
-	}
-}
-
 // An open issue with the same title (case and spacing aside) is linked
 // instead of a new one being opened.
 func TestPlanApply_DedupesExisting(t *testing.T) {

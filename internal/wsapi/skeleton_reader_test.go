@@ -13,13 +13,14 @@ import (
 
 func TestSkeletonBigPayloadReadsTruncatedNotWrong(t *testing.T) {
 	t.Parallel()
-	c, _, task := newStewardEnv(t)
+	wm, db := newTestWorkspaceManager(t)
+	task := newTestTask(t, wm, "")
 	// Distinct head and tail so a wrong cut shows up.
 	result := strings.Repeat("H", 4096) + strings.Repeat("m", 12000) + strings.Repeat("T", 3904)
 	if len(result) != 20000 {
 		t.Fatalf("fixture is %d bytes", len(result))
 	}
-	if _, err := c.db.CreateRun(store.Run{ID: "big", TaskID: task.ID, Provider: "glm", Status: "done", StartedAt: time.Now()}); err != nil {
+	if _, err := db.CreateRun(store.Run{ID: "big", TaskID: task.ID, Provider: "glm", Status: "done", StartedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := json.Marshal(map[string]any{
@@ -28,14 +29,14 @@ func TestSkeletonBigPayloadReadsTruncatedNotWrong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.db.AppendRunEvent("big", 0, string(data)); err != nil {
+	if _, err := db.AppendRunEvent("big", 0, string(data)); err != nil {
 		t.Fatal(err)
 	}
-	if err := runs.Skeletonize(c.db, "big"); err != nil {
+	if err := runs.Skeletonize(db, "big"); err != nil {
 		t.Fatal(err)
 	}
 
-	events, err := c.db.ListRunEvents("big")
+	events, err := db.ListRunEvents("big")
 	if err != nil || len(events) != 1 {
 		t.Fatalf("events=%v, err=%v", events, err)
 	}
@@ -55,7 +56,7 @@ func TestSkeletonBigPayloadReadsTruncatedNotWrong(t *testing.T) {
 		t.Fatal("Truncated flag not set on a cut payload")
 	}
 
-	raw, err := c.db.ListRunEventsRaw("big")
+	raw, err := db.ListRunEventsRaw("big")
 	if err != nil || len(raw) != 1 {
 		t.Fatalf("raw=%v, err=%v", raw, err)
 	}

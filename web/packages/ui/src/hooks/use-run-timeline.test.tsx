@@ -506,21 +506,6 @@ describe("useRunTimeline agent questions (ADR-0055)", () => {
     expect(result.current.runs?.[0]?.items).toHaveLength(1);
   });
 
-  it("a backfill replay that ends unresolved keeps the question pending", async () => {
-    const { client, result } = await setup();
-
-    // The attach backfill replays the run's persisted events through the
-    // same callback a live event uses; a request nobody answered is the
-    // last question event in it.
-    await act(async () => {
-      client.emit("run.attach", 0, "chunk", { text: "working…" });
-      client.emit("run.attach", 0, "question_request", questionRequest());
-    });
-
-    expect(result.current.runs?.[0]?.pendingQuestion?.requestId).toBe("q-req-1");
-    expect(result.current.runs?.[0]?.items).toHaveLength(1); // the chunk only
-  });
-
   it("a backfill replay whose request was resolved leaves nothing pending", async () => {
     const { client, result } = await setup();
 

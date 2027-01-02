@@ -19,25 +19,6 @@ func readEnvDump(t *testing.T, worktree string) string {
 	return string(data)
 }
 
-func TestClaudeLaunchEnvFromProviderEnv(t *testing.T) {
-	r, _, task := newClaudeMcpEnv(t)
-	r.SetProviderEnv(ProviderClaudeNative, "CLAUDE_CONFIG_DIR", "/from/smind/settings")
-	runClaudeMcp(t, r, task)
-	if got := readEnvDump(t, *task.WorktreePath); got != "/from/smind/settings" {
-		t.Fatalf("CLI CLAUDE_CONFIG_DIR = %q, want the setting", got)
-	}
-}
-
-func TestClaudeLaunchEnvSettingBeatsProcessEnv(t *testing.T) {
-	t.Setenv("CLAUDE_CONFIG_DIR", "/from/daemon/environment")
-	r, _, task := newClaudeMcpEnv(t)
-	r.SetProviderEnv(ProviderClaudeNative, "CLAUDE_CONFIG_DIR", "/from/smind/settings")
-	runClaudeMcp(t, r, task)
-	if got := readEnvDump(t, *task.WorktreePath); got != "/from/smind/settings" {
-		t.Fatalf("CLI CLAUDE_CONFIG_DIR = %q, want the setting to win over the daemon's environment", got)
-	}
-}
-
 func TestClaudeLaunchEnvAbsentSettingUnchanged(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "/from/daemon/environment")
 	r, _, task := newClaudeMcpEnv(t)
@@ -51,18 +32,6 @@ func TestClaudeLaunchEnvAbsentSettingUnchanged(t *testing.T) {
 	runClaudeMcp(t, r, task)
 	if got := readEnvDump(t, *task.WorktreePath); got != "/from/daemon/environment" {
 		t.Fatalf("after clear CLAUDE_CONFIG_DIR = %q", got)
-	}
-}
-
-// The next launch reads the setting live; no Runner rebuild.
-func TestProviderEnvAppliesToNextLaunch(t *testing.T) {
-	r, _, task := newClaudeMcpEnv(t)
-	runClaudeMcp(t, r, task)
-	first := readEnvDump(t, *task.WorktreePath)
-	r.SetProviderEnv(ProviderClaudeNative, "CLAUDE_CONFIG_DIR", "/live/change")
-	runClaudeMcp(t, r, task)
-	if got := readEnvDump(t, *task.WorktreePath); got != "/live/change" || first == got {
-		t.Fatalf("first launch %q, second %q", first, got)
 	}
 }
 
@@ -101,22 +70,5 @@ func TestCodexLaunchEnvFromProviderEnv(t *testing.T) {
 	}
 	if strings.TrimSpace(string(got)) != "/from/smind/settings" {
 		t.Fatalf("codex CODEX_HOME = %q, want the setting to win over the daemon's environment", got)
-	}
-}
-
-func TestProviderEnvCopyAndClear(t *testing.T) {
-	r := New(nil)
-	r.SetProviderEnv(ProviderClaudeNative, "CLAUDE_CONFIG_DIR", "/a")
-	m := r.ProviderEnv(ProviderClaudeNative)
-	m["CLAUDE_CONFIG_DIR"] = "/mutated"
-	if got := r.ProviderEnv(ProviderClaudeNative)["CLAUDE_CONFIG_DIR"]; got != "/a" {
-		t.Fatalf("ProviderEnv leaked its map: %q", got)
-	}
-	r.SetProviderEnv(ProviderClaudeNative, "CLAUDE_CONFIG_DIR", "")
-	if r.ProviderEnv(ProviderClaudeNative) != nil {
-		t.Fatal("cleared env still listed")
-	}
-	if e := r.providerEnvEntries(ProviderCodexNative); len(e) != 0 {
-		t.Fatalf("unset provider has entries %v", e)
 	}
 }

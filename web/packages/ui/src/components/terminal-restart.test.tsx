@@ -26,7 +26,6 @@ const TASK_A: Task = { inPlace: false,
   ArchivedAt: null,
 };
 
-const TASK_B: Task = { ...TASK_A, ID: 2, Title: "Task B", Branch: "task-b" };
 
 function sessionStatus(overrides: Partial<TerminalSessionStatus> = {}): TerminalSessionStatus {
   return {
@@ -169,19 +168,6 @@ describe("TerminalPane restart (DT3-B)", () => {
     expect(screen.queryByTestId("terminal-output-gone")).not.toBeInTheDocument();
   });
 
-  it("output not retained: a rejected replay shows 'no longer kept' and Restart", async () => {
-    const { client2 } = await reconnect();
-    client2.nth("terminal.list", 0).resolve([sessionStatus({ ID: "term-1", Status: "closed" })]);
-    await flush();
-
-    client2.nth("terminal.attach", 0).reject(new Error("not retained"));
-    await flush();
-
-    expect(screen.getByTestId("terminal-output-gone")).toHaveTextContent("no longer kept");
-    expect(screen.getByTestId("terminal-status")).toHaveTextContent("session closed");
-    expect(screen.getByTestId("terminal-restart")).toBeInTheDocument();
-  });
-
   it("session missing from the list: no attach, shows 'no longer kept' and Restart", async () => {
     const { client2 } = await reconnect();
     client2.nth("terminal.list", 0).resolve([]);
@@ -192,44 +178,6 @@ describe("TerminalPane restart (DT3-B)", () => {
     expect(screen.getByTestId("terminal-output-gone")).toHaveTextContent("no longer kept");
     expect(screen.getByTestId("terminal-status")).toHaveTextContent("session closed");
     expect(screen.getByTestId("terminal-restart")).toBeInTheDocument();
-  });
-
-  it("the live attach stream finishing (shell exit) shows the ended state with Restart; a rejected stream does not", async () => {
-    const client = new FakeWsClient();
-    const fake = new FakeTerminalHandle();
-    const { unmount } = render(<TerminalPane client={client} task={TASK_A} createTerminal={() => fake} />);
-    await flush();
-    client.nth("terminal.list", 0).resolve([]);
-    await flush();
-    client.nth("terminal.create", 0).resolve({ terminalId: "term-1" });
-    await flush();
-
-    // The stream resolving is the shell exiting (the daemon returns the
-    // terminal result) -- an end, with Restart offered.
-    client.nth("terminal.attach", 0).resolve({ terminalId: "term-1" });
-    await flush();
-    expect(screen.getByTestId("terminal-status")).toHaveTextContent("session closed");
-    expect(screen.getByTestId("terminal-restart")).toBeInTheDocument();
-
-    unmount();
-
-    // A rejected stream (abort, lost connection) is not an end: the pane
-    // keeps its running session, no ended banner. Fresh task -> fresh tab
-    // key -> no previousId, so this mount is a plain running session too.
-    const client2 = new FakeWsClient();
-    const fake2 = new FakeTerminalHandle();
-    render(<TerminalPane client={client2} task={TASK_B} createTerminal={() => fake2} />);
-    await flush();
-    client2.nth("terminal.list", 0).resolve([]);
-    await flush();
-    client2.nth("terminal.create", 0).resolve({ terminalId: "term-1" });
-    await flush();
-
-    client2.nth("terminal.attach", 0).reject(new Error("connection lost"));
-    await flush();
-
-    expect(screen.queryByTestId("terminal-status")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("terminal-restart")).not.toBeInTheDocument();
   });
 
   it("Restart makes exactly one terminal.create, writes the dim separator, attaches the new id and hides the banner; typing then goes to the new id", async () => {

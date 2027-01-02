@@ -218,18 +218,9 @@ var migrations = []migration{
 		},
 	},
 	{
-		// ADR-0026: self-learning skills. The new tables are additive
-		// (schema.sql's CREATE TABLE IF NOT EXISTS covers them on every
-		// Open); what pre-existing databases need are the new columns on
-		// workspaces/chats/runs/tasks, whose NOT NULL defaults backfill
-		// the pre-existing rows (learning off, nothing pending, every run
-		// a user run, every task a user task).
-		name: "learning_columns",
+		name: "run_purpose_task_kind",
 		apply: func(db *sql.DB) error {
 			for _, c := range []struct{ table, col, ddl string }{
-				{"workspaces", "learning_mode", "TEXT NOT NULL DEFAULT 'off'"},
-				{"chats", "learn_watermark", "INTEGER NOT NULL DEFAULT 0"},
-				{"chats", "learn_pending", "INTEGER NOT NULL DEFAULT 0"},
 				{"runs", "purpose", "TEXT NOT NULL DEFAULT 'user'"},
 				{"tasks", "kind", "TEXT NOT NULL DEFAULT 'task'"},
 			} {
@@ -286,6 +277,13 @@ var migrations = []migration{
 		name: "task_untrusted_source",
 		apply: func(db *sql.DB) error {
 			return addColumnIfMissing(db, "tasks", "untrusted_source", "INTEGER NOT NULL DEFAULT 0")
+		},
+	},
+	{
+		// #1776: named dev scripts, JSON. NULL means none.
+		name: "workspace_dev_scripts",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "workspaces", "dev_scripts", "TEXT")
 		},
 	},
 	{
@@ -461,33 +459,6 @@ var migrations = []migration{
 		},
 	},
 	{
-		// ADR-0026 section 6: learned_skill_offers / learned_skill_loads are
-		// new tables, so schema.sql's CREATE TABLE IF NOT EXISTS already
-		// creates them on every Open; this entry is the explicit marker and
-		// re-creates them should a database somehow lack them.
-		name: "learning_counters",
-		apply: func(db *sql.DB) error {
-			for _, q := range []string{
-				`CREATE TABLE IF NOT EXISTS learned_skill_offers (
-					skill_id INTEGER NOT NULL REFERENCES learned_skills(id),
-					run_id TEXT NOT NULL,
-					created_at TIMESTAMP NOT NULL,
-					PRIMARY KEY (skill_id, run_id))`,
-				`CREATE TABLE IF NOT EXISTS learned_skill_loads (
-					skill_id INTEGER NOT NULL REFERENCES learned_skills(id),
-					run_id TEXT NOT NULL,
-					via TEXT NOT NULL,
-					created_at TIMESTAMP NOT NULL,
-					PRIMARY KEY (skill_id, run_id, via))`,
-			} {
-				if _, err := db.Exec(q); err != nil {
-					return err
-				}
-			}
-			return nil
-		},
-	},
-	{
 		// ADR-0041 F1: provider_cooldowns is a new table (also in
 		// schema.sql); this entry re-creates it should a database lack it.
 		name: "provider_cooldowns",
@@ -534,27 +505,6 @@ var migrations = []migration{
 				updated_at TIMESTAMP NOT NULL,
 				PRIMARY KEY (plugin_id, key))`)
 			return err
-		},
-	},
-	{
-		// ADR-0026 section 6: learning_snapshots is a new table (also in
-		// schema.sql); this entry re-creates it should a database lack it.
-		name: "learning_snapshots",
-		apply: func(db *sql.DB) error {
-			for _, q := range []string{
-				`CREATE TABLE IF NOT EXISTS learning_snapshots (
-					id INTEGER PRIMARY KEY AUTOINCREMENT,
-					workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
-					created_at TIMESTAMP NOT NULL,
-					reason TEXT NOT NULL DEFAULT '',
-					payload TEXT NOT NULL)`,
-				`CREATE INDEX IF NOT EXISTS idx_learning_snapshots_ws ON learning_snapshots(workspace_id, id)`,
-			} {
-				if _, err := db.Exec(q); err != nil {
-					return err
-				}
-			}
-			return nil
 		},
 	},
 	{
@@ -1153,63 +1103,6 @@ var migrations = []migration{
 		},
 	},
 	{
-		// #1294: resumable workflows. A workflow is the Human's definition
-		// (JSON of the graph model); a run snapshots it and walks its steps;
-		// a step row is one attempt (a chat on the run's task).
-		name: "workflows",
-		apply: func(db *sql.DB) error {
-			for _, q := range []string{
-				`CREATE TABLE IF NOT EXISTS workflows (
-					id           INTEGER PRIMARY KEY AUTOINCREMENT,
-					workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-					name         TEXT NOT NULL,
-					definition   TEXT NOT NULL,
-					created_at   TIMESTAMP NOT NULL,
-					updated_at   TIMESTAMP NOT NULL,
-					UNIQUE (workspace_id, name)
-				)`,
-				`CREATE TABLE IF NOT EXISTS workflow_runs (
-					id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-					workflow_id         INTEGER REFERENCES workflows(id) ON DELETE SET NULL,
-					workspace_id        INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-					name                TEXT NOT NULL,
-					definition          TEXT NOT NULL,
-					input               TEXT NOT NULL DEFAULT '',
-					status              TEXT NOT NULL,
-					current_step        INTEGER NOT NULL DEFAULT 0,
-					task_id             INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
-					origin              TEXT NOT NULL DEFAULT '',
-					automation_audit_id INTEGER,
-					error               TEXT NOT NULL DEFAULT '',
-					started_at          TIMESTAMP NOT NULL,
-					ended_at            TIMESTAMP
-				)`,
-				`CREATE INDEX IF NOT EXISTS workflow_runs_status ON workflow_runs (status)`,
-				`CREATE INDEX IF NOT EXISTS workflow_runs_task ON workflow_runs (task_id)`,
-				`CREATE TABLE IF NOT EXISTS workflow_steps (
-					id           INTEGER PRIMARY KEY AUTOINCREMENT,
-					run_id       INTEGER NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
-					step_index   INTEGER NOT NULL,
-					step_id      TEXT NOT NULL,
-					attempt      INTEGER NOT NULL,
-					status       TEXT NOT NULL,
-					chat_id      INTEGER NOT NULL DEFAULT 0,
-					agent_run_id TEXT NOT NULL DEFAULT '',
-					summary      TEXT NOT NULL DEFAULT '',
-					note         TEXT NOT NULL DEFAULT '',
-					started_at   TIMESTAMP NOT NULL,
-					ended_at     TIMESTAMP,
-					UNIQUE (run_id, step_index, attempt)
-				)`,
-			} {
-				if _, err := db.Exec(q); err != nil {
-					return err
-				}
-			}
-			return nil
-		},
-	},
-	{
 		// #1298: per-workspace knowledge index (SQLite FTS5) over chunked
 		// workspace artifacts (docs, handoffs, plans, memory entries) with
 		// optional embeddings and per-workspace freshness state.
@@ -1356,6 +1249,13 @@ var migrations = []migration{
 		name: "agent_profiles_code_mode",
 		apply: func(db *sql.DB) error {
 			return addColumnIfMissing(db, "agent_profiles", "code_mode", "INTEGER")
+		},
+	},
+	{
+		// #1776: the task whose agent created the automation; NULL = a person's.
+		name: "automations.creator_task_id",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "automations", "creator_task_id", "INTEGER REFERENCES tasks(id) ON DELETE SET NULL")
 		},
 	},
 }

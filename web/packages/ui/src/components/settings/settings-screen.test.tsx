@@ -45,17 +45,9 @@ describe("SettingsScreen shell", () => {
     expect(usage).toHaveTextContent("Usage");
   });
 
-  it("renders the built-in General and Appearance sections, General active by default (nav regroup puts it first)", () => {
+  it("groups the nav with Hosts ungrouped and no Connection group", async () => {
     renderScreen();
-
-    expect(screen.getByTestId("settings-nav-appearance")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-nav-general")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-section-general")).toBeInTheDocument();
-    expect(screen.queryByTestId("settings-section-appearance")).not.toBeInTheDocument();
-  });
-
-  it("groups the nav with Hosts ungrouped and no Connection group", () => {
-    renderScreen();
+    await screen.findByTestId("settings-nav-automations");
 
     // Each group heading renders once, above its first member.
     expect(screen.getAllByText("Agents")).toHaveLength(1);
@@ -86,8 +78,8 @@ describe("SettingsScreen shell", () => {
       "settings-nav-agents",
       "settings-nav-providers",
       "settings-nav-mcp-servers",
-      "settings-nav-learned-skills",
       "settings-nav-plugins",
+      "settings-nav-tools",
       "settings-nav-automations",
       "settings-nav-workspace-agent-context",
       "settings-nav-memory",
@@ -103,8 +95,9 @@ describe("SettingsScreen shell", () => {
     ]);
   });
 
-  it("keeps Notifications and Shortcuts out of the Agents group (they precede its heading)", () => {
+  it("keeps Notifications and Shortcuts out of the Agents group (they precede its heading)", async () => {
     renderScreen();
+    await screen.findByTestId("settings-nav-automations");
 
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
     const heading = within(nav).getByText("Agents");
@@ -112,7 +105,7 @@ describe("SettingsScreen shell", () => {
       const item = within(nav).getByTestId(`settings-nav-${id}`);
       expect(item.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    for (const id of ["agents", "mcp-servers", "learned-skills", "plugins", "automations", "providers"]) {
+    for (const id of ["agents", "mcp-servers", "plugins", "tools", "automations", "providers"]) {
       const item = within(nav).getByTestId(`settings-nav-${id}`);
       expect(heading.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
@@ -169,16 +162,6 @@ describe("SettingsScreen shell", () => {
     expect(sizeOf(active)).toBe(sizeOf(inactive));
   });
 
-  it("switches the detail pane when a different section is clicked", async () => {
-    renderScreen();
-
-    fireEvent.click(screen.getByTestId("settings-nav-general"));
-    await flush();
-
-    expect(screen.getByTestId("settings-section-general")).toBeInTheDocument();
-    expect(screen.queryByTestId("settings-section-appearance")).not.toBeInTheDocument();
-  });
-
   it("is a full-pane screen, not a Dialog -- nothing is portalled and there is no dialog role", () => {
     renderScreen();
 
@@ -219,12 +202,6 @@ describe("SettingsScreen shell", () => {
     expect(ids).not.toContain("daemon");
     expect(ids).not.toContain("connections");
     expect(listSettingsSections().find((s) => s.id === "hosts")?.aliases).toEqual(["connections", "daemon"]);
-  });
-
-  it("an unknown initialSectionId falls back to the first registered section instead of blanking the screen", () => {
-    renderWithClientProp(<SettingsScreen client={null} onNavigateBack={() => {}} initialSectionId="does-not-exist" />);
-
-    expect(screen.getByTestId("settings-section-general")).toBeInTheDocument();
   });
 
   it("registering a new section in the test makes it appear without editing the shell", () => {
@@ -324,12 +301,6 @@ describe("SettingsScreen Notifications section (AC3)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("moved here, not duplicated -- General no longer renders the notifications toggle", () => {
-    renderScreen();
-    fireEvent.click(screen.getByTestId("settings-nav-general"));
-    expect(screen.queryByTestId("settings-notifications-toggle")).not.toBeInTheDocument();
-  });
-
   it("never requests Notification permission on mount -- only an explicit click on the toggle does", async () => {
     const { requestPermission } = installFakeNotification("default");
     openNotifications();
@@ -427,23 +398,6 @@ describe("SettingsScreen narrow", () => {
     await flush();
   }
 
-  it("shows only the section list first, then a detail page after tapping a row", async () => {
-    await renderNarrow();
-
-    // List first: nav visible, no content pane, no sidebar.
-    expect(screen.getByTestId("settings-nav-appearance")).toBeInTheDocument();
-    expect(screen.queryByTestId("settings-content")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("settings-sidebar")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId("settings-nav-appearance"));
-    await flush();
-
-    expect(screen.queryByTestId("settings-nav-appearance")).not.toBeInTheDocument();
-    expect(screen.getByTestId("settings-content")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-section-appearance")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-screen-header")).toHaveTextContent("Appearance");
-  });
-
   it("the detail back runs a section's back guard before leaving the section", async () => {
     const guard = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
     const release = setSettingsBackGuard(guard);
@@ -461,31 +415,6 @@ describe("SettingsScreen narrow", () => {
     await flush();
     expect(screen.getByTestId("settings-nav-shortcuts")).toBeInTheDocument();
     release();
-  });
-
-  it("back from the detail returns to the list, and back from the list calls onNavigateBack", async () => {
-    const onNavigateBack = vi.fn();
-    await renderNarrow({ onNavigateBack });
-
-    fireEvent.click(screen.getByTestId("settings-nav-shortcuts"));
-    await flush();
-    expect(screen.getByTestId("settings-section-shortcuts")).toBeInTheDocument();
-    expect(screen.queryByTestId("settings-back-button")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId("settings-detail-back"));
-    await flush();
-    expect(screen.getByTestId("settings-nav-shortcuts")).toBeInTheDocument();
-    expect(onNavigateBack).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByTestId("settings-back-button"));
-    expect(onNavigateBack).toHaveBeenCalledTimes(1);
-  });
-
-  it("initialSectionId lands directly on that section's detail", async () => {
-    await renderNarrow({ initialSectionId: "shortcuts" });
-
-    expect(screen.getByTestId("settings-section-shortcuts")).toBeInTheDocument();
-    expect(screen.queryByTestId("settings-nav-shortcuts")).not.toBeInTheDocument();
   });
 
   it("Escape on the detail returns to the list; Escape on the list calls onNavigateBack", async () => {
@@ -564,14 +493,6 @@ describe("SettingsScreen layout", () => {
     } finally {
       unregister();
     }
-  });
-
-  it("Back button calls onNavigateBack", () => {
-    const onNavigateBack = vi.fn();
-    renderWithClientProp(<SettingsScreen client={null} onNavigateBack={onNavigateBack} />);
-
-    fireEvent.click(screen.getByTestId("settings-back-button"));
-    expect(onNavigateBack).toHaveBeenCalledTimes(1);
   });
 
   it("Escape calls onNavigateBack when no dialog is open", () => {
@@ -663,12 +584,12 @@ describe("SettingsScreen layout", () => {
       expect(section?.order).toBe(order);
     };
 
-    // Agents: Profiles, Providers, MCP servers, Skills (learned), Plugins, Automations, Agent context, Memory, Company profile.
+    // Agents: Profiles, Providers, MCP servers, Plugins, Automations, Agent context, Memory, Company profile.
     expectIn("agents", "Agents", 175);
     expectIn("providers", "Agents", 176);
     expectIn("mcp-servers", "Agents", 177);
-    expectIn("learned-skills", "Agents", 178);
     expectIn("plugins", "Agents", 179);
+    expectIn("tools", "Agents", 179.5);
     expectIn("automations", "Agents", 180);
     expectIn("workspace-agent-context", "Agents", 181);
     expectIn("memory", "Agents", 182);

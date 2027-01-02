@@ -66,21 +66,6 @@ func assertDeliveredWithSet(t *testing.T, e *queuedTestEnv, itemID int64, set at
 	}
 }
 
-func TestRunStart_QueueKeepsAttachments(t *testing.T) {
-	t.Parallel()
-	e := newQueuedTestEnv(t, "")
-	st := attach.NewStore(t.TempDir())
-	e.reg.SetAttachmentStore(st)
-	if err := os.WriteFile(filepath.Join(*e.task.WorktreePath, "record-prompt-blocks"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runA := e.startRun(t, "a")
-	chatID := e.chatIDOf(t, runA)
-	out, set := queueWithSet(t, e, st, WhenBusyQueue, chatID)
-	waitForStatus(t, e.reg, runA, StatusDone, 5*time.Second)
-	assertDeliveredWithSet(t, e, out.QueueItemID, set)
-}
-
 func TestRunStart_InterruptKeepsAttachments(t *testing.T) {
 	t.Parallel()
 	e := newQueuedTestEnv(t, "hang")

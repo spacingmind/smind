@@ -48,7 +48,8 @@ describe("SettingsScreen compact nav", () => {
     mount();
     expect(screen.getByTestId("settings-screen")).toHaveAttribute("data-nav", "rail");
     expect(screen.getByTestId("settings-sidebar")).toHaveClass("w-12");
-    for (const section of listSettingsSections()) {
+    // No daemon here, so no tool set is known to be on and its section is not listed.
+    for (const section of listSettingsSections().filter((s) => !s.toolSet)) {
       const button = screen.getByTestId(`settings-nav-${section.id}`);
       expect(button).toHaveAttribute("aria-label", section.label); // not only the title: screen readers read the label
       expect(button).toHaveAccessibleName(section.label);

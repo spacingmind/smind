@@ -6,10 +6,10 @@ import "@/components/settings/appearance-section";
 import "@/components/settings/general-section";
 import "@/components/settings/github-section";
 import "@/components/settings/hosts-page";
-import "@/components/settings/learned-skills-section";
 import "@/components/settings/mcp-servers-section";
 import "@/components/settings/notifications-section";
 import "@/components/settings/plugins-section";
+import "@/components/settings/tools-section";
 import "@/components/settings/policy-section";
 import "@/components/settings/saved-grants-section";
 import "@/components/settings/browser-section";
@@ -29,6 +29,7 @@ import { DesktopWindowControls } from "@/components/desktop-window-controls";
 import { SettingsSectionTabProvider } from "@/components/settings/settings-tab-state";
 import { SectionTitleInHeaderProvider } from "@/components/settings/settings-title";
 import { listSettingsSections, type SettingsSection } from "@/components/settings/settings-registry";
+import { useToolSetCheck } from "@/hooks/use-tools";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -215,10 +216,13 @@ function SettingsScreenBody({
   appUpdate?: AppUpdateController;
 }) {
   const modal = variant === "modal";
-  const sections = listSettingsSections();
+  const registered = listSettingsSections();
+  const toolSetOn = useToolSetCheck();
   const [activeId, setActiveId] = useState<string | null>(
-    () => findSection(sections, initialSectionId)?.id ?? sections[0]?.id ?? null,
+    () => findSection(registered, initialSectionId)?.id ?? registered[0]?.id ?? null,
   );
+  // A section that is open (deep link, or its set was turned off while showing) stays until the person leaves it.
+  const sections = registered.filter((s) => !s.toolSet || s.id === activeId || toolSetOn(s.toolSet));
   // A deep link to an old section id (an alias) lands on the section that absorbed it, scrolled to that part.
   // Sections above the anchor (such as Connections loading saved daemons asynchronously) may grow shortly after
   // mount, so keep the anchor aligned briefly until the user scrolls.

@@ -10,6 +10,7 @@ import (
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // Headroom block constants (#1430).
@@ -37,6 +38,7 @@ type CachedQuotaWindow struct {
 type CachedQuotaSnapshot struct {
 	AccountLabel  string
 	NoPlanQuota   bool
+	SignedOut     bool
 	HasReport     bool
 	FetchedAt     time.Time
 	Windows       []CachedQuotaWindow
@@ -272,6 +274,13 @@ func (reg *Registry) headroomEntryForProfile(p store.AgentProfile, now time.Time
 		u := until
 		e.CooldownUntil = &u
 	}
+	e.applyCachedQuota(snap, now, staleAfter, exhaustPct)
+	return e
+}
+
+// applyCachedQuota shares the passive cooldown and binding window rules
+// between seat headroom and model suggestions.
+func (e *HeadroomEntry) applyCachedQuota(snap CachedQuotaSnapshot, now time.Time, staleAfter time.Duration, exhaustPct float64) {
 	if !snap.CooldownUntil.IsZero() && snap.CooldownUntil.After(now) {
 		if e.CooldownUntil == nil || snap.CooldownUntil.After(*e.CooldownUntil) {
 			u := snap.CooldownUntil
@@ -279,13 +288,13 @@ func (reg *Registry) headroomEntryForProfile(p store.AgentProfile, now time.Time
 		}
 	}
 
-	if snap.NoPlanQuota || (!snap.HasReport && isRateLimitOnlyModel(p.Provider, p.Model)) {
+	if snap.NoPlanQuota || (!snap.HasReport && isRateLimitOnlyModel(e.Provider, e.Model)) {
 		e.RateLimitOnly = true
-		return e
+		return
 	}
 
 	if !snap.HasReport {
-		return e
+		return
 	}
 
 	if !snap.FetchedAt.IsZero() && now.Sub(snap.FetchedAt) > staleAfter {
@@ -297,7 +306,7 @@ func (reg *Registry) headroomEntryForProfile(p store.AgentProfile, now time.Time
 	var best *CachedQuotaWindow
 	for i := range snap.Windows {
 		w := &snap.Windows[i]
-		if !windowAppliesToModel(*w, p.Model) || w.UsedPct == nil {
+		if !windowAppliesToModel(*w, e.Model) || w.UsedPct == nil {
 			continue
 		}
 		if w.ResetsAt != nil && !w.ResetsAt.After(now) {
@@ -327,7 +336,6 @@ func (reg *Registry) headroomEntryForProfile(p store.AgentProfile, now time.Time
 			e.Exhausted = true
 		}
 	}
-	return e
 }
 
 // activeProviderCooldownAt is activeProviderCooldown with an explicit clock
@@ -524,7 +532,7 @@ func (reg *Registry) AutoPickProfile(workspaceID int64, seat *store.AgentProfile
 	}
 
 	var candidates []store.AgentProfile
-	if seat != nil {
+	if seat != nil && reg.ToolOn(toolsets.SeatRules) {
 		candidates = reg.childProfilesForSeat(*seat)
 	} else {
 		all, err := reg.st.ListAgentProfiles()

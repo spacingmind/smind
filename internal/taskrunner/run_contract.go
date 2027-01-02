@@ -56,9 +56,9 @@ type McpPolicy struct {
 	// (`smind mcp browser`, ADR-0061). Nothing sets it while the browser gate
 	// is dark.
 	Browser *BrowserPolicy
-	// BrowserOnly marks a policy created only to carry the browser grant (the
-	// run had no other MCP policy): it says nothing about orchestration.
-	BrowserOnly bool
+	// Additive marks a policy that only adds servers to a run with no seat
+	// contract: the person's own MCP servers stay visible.
+	Additive bool
 	// FastTools adds the reserved `smind-fast` stdio entry (`smind mcp fast`,
 	// #1296): read-only batched search, outlines and line slices scoped to the
 	// run's worktree. FastEnv is its environment (SMIND_HOME, run identity).

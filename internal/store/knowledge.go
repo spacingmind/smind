@@ -204,6 +204,16 @@ func (s *Store) MarkAllKnowledgeStale(reason string) error {
 	return err
 }
 
+// MarkKnowledgeStale is MarkAllKnowledgeStale for one workspace; a workspace
+// without an index is left alone.
+func (s *Store) MarkKnowledgeStale(workspaceID int64, reason string) error {
+	_, err := s.db.Exec(
+		`UPDATE knowledge_index_state SET last_journal_seq = 0, last_error = ?, updated_at = ? WHERE workspace_id = ?`,
+		reason, time.Now().UTC(), workspaceID,
+	)
+	return err
+}
+
 // AdvanceKnowledgeJournalSeq advances a workspace's last_journal_seq watermark
 // if it already has an index state row (monotonic).
 func (s *Store) AdvanceKnowledgeJournalSeq(workspaceID, seq int64) error {

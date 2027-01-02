@@ -101,41 +101,17 @@ var roleHistory = map[string]map[string][]string{
 	"steward": {
 		"instructions": {
 			"1283b688a5e52a59462b8104cdf6a95cc010b780d1b836301ce266f2300a4ab1",
+			"50d10611380ff14fee9e060cb9b4d870ae1edf7e6d9ce36cea1e38898f495733",
 		},
 		"notes": {
 			"1e2283c114bbe2dd8d098e78b56ba59265dcfc9987c0cc67f393e4f2f8f9d36e",
+			"7c005acb6b76f91503375442b539149f15766ba398ae445be1a4cf318cea42c3",
 		},
 		"skills": {
 			"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 		},
 		"model": {
 			"c13e66682022f86247ee30b2336ba8d28a498e2b2f683b85dd5290315ceb7949",
-		},
-		"permissionMode": {
-			"37a8eec1ce19687d132fe29051dca629d164e2c4958ba141d5f4133a33f0688f",
-		},
-		"orchestrationTools": {
-			"fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
-		},
-		"childPolicy": {
-			"140bedbf9c3f6d56a9846d2ba7088798683f4da0c248231336e6a05679e4fdfe",
-		},
-		"onRateLimit": {
-			"716ecabb45ac6a88a049398fde2d3d5225c6dd3121ae9bbc5af457eb4baf056a",
-		},
-	},
-	"steward-standards": {
-		"instructions": {
-			"3390064369e1511a87bcd9374b0b973b45fff07e8d655195575c8b32bbcf3f67",
-		},
-		"notes": {
-			"435b221516ddca5580e69cc9bace8540d77dce478ede1b8732df2e86ed75e4bd",
-		},
-		"skills": {
-			"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-		},
-		"model": {
-			"26f6cf65acbd60862113d9e31ae957c4adf5fb966ae79f33a6fa8ac45e228e41",
 		},
 		"permissionMode": {
 			"37a8eec1ce19687d132fe29051dca629d164e2c4958ba141d5f4133a33f0688f",

@@ -168,7 +168,8 @@ passes.
 
 The server deliberately has no approval tools. An agent can show you a pending
 permission, but only you approve it, in the web UI or with `smind task approve`.
-For the same reason an agent cannot turn on auto-approval itself.
+For the same reason an agent cannot turn on auto-approval itself, unless you
+allow it with `smind tools enable full-auto` (see [Optional tools](tools.md)).
 
 `smind mcp add`, `ls`, `rm`, `enable` and `disable` manage the MCP servers that
 your agents use. See the [CLI reference](cli-reference.md).
@@ -186,6 +187,15 @@ smind workspace setup show <workspaceId>
 The script runs with `sh -c` and the daemon's `PATH`. While it runs the task
 counts as busy, so a `smind task send` right after `task new` needs
 `--when-busy queue`. The prompt is delivered when setup finishes.
+
+## TypeScript client
+
+To drive the daemon from Node 22+ or Bun without shelling out to the CLI, use
+the workspace package `@smind/client` ([web/packages/client/README.md](https://github.com/spacingmind/smind/blob/develop/web/packages/client/README.md)).
+`connect()` reads `SMIND_HOME` (or `~/.smind`) for the daemon port and token,
+wraps workspaces, tasks, runs (including streaming `runs.events(runId)`),
+model suggestions and providers, and exposes a raw `call(method, params)` for
+every other RPC method.
 
 ## Further reading
 

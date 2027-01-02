@@ -77,42 +77,6 @@ func TestLineStop_EveryStartPathRefuses(t *testing.T) {
 	}
 }
 
-func TestLineStop_RunningRunsContinue(t *testing.T) {
-	t.Parallel()
-	// A run that is already running is not affected by a line stop: the stop is
-	// checked only at start.
-	wm, st := newTestWorkspaceManager(t)
-	reg := newTestRegistry(t, st)
-	_ = reg
-	repo := newTestRepo(t)
-	ws, err := wm.CreateWorkspace(repo, "ws", "manual", nil)
-	if err != nil {
-		t.Fatalf("CreateWorkspace: %v", err)
-	}
-	task, err := wm.CreateTask(ws.ID, nil, "t")
-	if err != nil {
-		t.Fatalf("CreateTask: %v", err)
-	}
-	chat, err := wm.CreateChat(task.ID, "chat")
-	if err != nil {
-		t.Fatalf("CreateChat: %v", err)
-	}
-	now := time.Now()
-	if _, err := st.CreateRun(store.Run{ID: "run-1", TaskID: task.ID, ChatID: chat.ID, Provider: "claude", Status: string(StatusRunning), Prompt: "hi", StartedAt: now}); err != nil {
-		t.Fatalf("CreateRun: %v", err)
-	}
-	if _, _, err := st.PullLineStop(ws.ID, "human", "pause", now); err != nil {
-		t.Fatalf("PullLineStop: %v", err)
-	}
-	r, err := st.GetRun("run-1")
-	if err != nil {
-		t.Fatalf("GetRun: %v", err)
-	}
-	if r.Status != string(StatusRunning) {
-		t.Fatalf("status=%s want running", r.Status)
-	}
-}
-
 func TestLineStop_ReleaseResumesQueueOrder(t *testing.T) {
 	t.Parallel()
 

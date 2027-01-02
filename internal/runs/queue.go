@@ -15,6 +15,7 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/toolsets"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -188,14 +189,12 @@ func (reg *Registry) starterDeps() (*workspace.Manager, *taskrunner.Runner, bool
 // 'orchestrator', 'agent'); an agent source with fromTaskID/fromChatID
 // gets the [message from task #T, chat #C] delivery header. An
 // orchestrator source may not enqueue an auto-approving permission
-// configuration (ADR-0019 decision 6, at enqueue time per ADR-0021 §6).
+// configuration (ADR-0019 decision 6, at enqueue time per ADR-0021 §6) while
+// the full-auto set is off.
 func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, whenBusy WhenBusy, source string, fromTaskID, fromChatID int64, opts ...StartOption) (StartOutcome, error) {
 	model := startModel(opts)
 	if resolveStartOptions(opts).isolation != nil {
 		return StartOutcome{}, errors.New("runs: start: WithIsolation is only supported by Start, not StartWhenBusy")
-	}
-	if resolveStartOptions(opts).probe != nil {
-		return StartOutcome{}, errors.New("runs: start: WithProbe is only supported by Start, not StartWhenBusy")
 	}
 	if whenBusy == "" {
 		whenBusy = WhenBusyReject // the wire default: old clients unchanged
@@ -234,7 +233,20 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// so an inherited auto on a gateway is dropped there, with the note,
 	// against the instance spec at delivery time (AC15).
 	requestedPerm := perm
-	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, model, reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider)
+	// ADR-0019 decision 6 at enqueue time (ADR-0021 §6): every non-human
+	// caller is barred from auto-approving permission configurations (but see
+	// MayAutoApprove); only a human-authored profile may carry one, and a
+	// human source here is the interactive wire caller. A grant-authorized
+	// follow-up (Issue #1203) is exempt because its settings were resolved
+	// from the chat's inherited human-authored profile/last run (admission
+	// blocked caller overrides).
+	refuseAutoApprove := sendGrantID == 0 && !reg.MayAutoApprove(source)
+	// An agent's heartbeat follows the agent's rule, not an automation's (#1776).
+	if refuseAutoApprove && source == store.ChatQueueSourceAutomation && reg.ToolOn(toolsets.FullAuto) &&
+		reg.agentHeartbeat(resolveStartOptions(opts).automationAuditID, chatID) {
+		refuseAutoApprove = false
+	}
+	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, model, reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider, refuseAutoApprove)
 	if err != nil {
 		return StartOutcome{}, err
 	}
@@ -244,17 +256,6 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 				log.Printf("runs: restore chat %d provider after failed start: %v", p.chatID, rerr)
 			}
 		}
-	}
-	// ADR-0019 decision 6 at enqueue time (ADR-0021 §6): every non-human
-	// caller (orchestrator or agent) is barred from auto-approving
-	// permission configurations; only a human-authored profile may carry
-	// one, and a human source here is the interactive wire caller. A
-	// grant-authorized follow-up (Issue #1203) is exempt because its
-	// settings were resolved from the chat's inherited human-authored
-	// profile/last run (admission blocked caller overrides).
-	if sendGrantID == 0 && source != store.ChatQueueSourceHuman && taskrunner.ModeAutoApproves(p.catalog, p.perm) {
-		restoreSwitched()
-		return StartOutcome{}, fmt.Errorf("runs: start: a non-human caller may not pick an auto-approving permission configuration (ADR-0019); ask a human, or use a human-authored profile: pass profileId of a human-authored profile with the mode you need (see profile_list), or choose a mode that is not marked autoApproves in provider_list")
 	}
 	taskID, chatID, provider, prompt, perm, thinkingLevel = p.taskID, p.chatID, p.provider, p.prompt, p.perm, p.thinkingLevel
 	if err := reg.requireActiveSendGrant(sendGrantID, taskID, chatID); err != nil {
@@ -567,8 +568,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		// is not a concurrent run, but delivering it immediately would be;
 		// a busy chat's enqueue below is unaffected because we never reach
 		// here with busyRunID set).
-		if running := reg.runningInTreeLocked(treeRoot); running >= reg.maxConcurrentRunsPerTreeLocked() {
-			treeFull = &TreeBusyError{RootTaskID: treeRoot, Limit: reg.maxConcurrentRunsPerTreeLocked(), Running: running}
+		if treeFull = reg.treeFullLocked(treeRoot); treeFull != nil {
 			return
 		}
 		// #1068 (ADR-0027 R5): the caller-profile cap on running runs in
@@ -891,6 +891,20 @@ func (reg *Registry) deliverOne(chatID int64) {
 		if cfg.SendGrantID != 0 {
 			if err := reg.requireActiveSendGrant(cfg.SendGrantID, chat.TaskID, chatID); err != nil {
 				reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, err.Error())
+				continue
+			}
+		}
+
+		// Full-auto may have been turned off while a heartbeat waited.
+		if reg.agentHeartbeat(cfg.AutomationAuditID, chatID) && !reg.ToolOn(toolsets.FullAuto) {
+			catalog, ok := runner.ProviderCatalogFor(taskrunner.Provider(cfg.Provider))
+			if !ok || taskrunner.ModeAutoApproves(catalog, taskrunner.PermissionSettings{Mode: cfg.PermissionMode, AutoAccept: cfg.AutoAccept}) {
+				reason := "full-auto is off and this mode approves tool calls by itself"
+				reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, reason)
+				// An open firing would block the heartbeat for good.
+				if err := reg.st.FinishAutomationAudit(cfg.AutomationAuditID, "start_failed", reason, time.Now().UTC()); err != nil {
+					log.Printf("runs: finish automation audit %d: %v", cfg.AutomationAuditID, err)
+				}
 				continue
 			}
 		}
@@ -1312,7 +1326,6 @@ type startOptions struct {
 	notify    bool
 	notifySet bool
 	isolation *taskrunner.IsolationOptions
-	probe     *taskrunner.ProbeOptions
 	// inheritedLevel: see WithInheritedLevel.
 	inheritedLevel bool
 
@@ -1504,15 +1517,6 @@ func validateIsolation(provider taskrunner.Provider, opts []StartOption) error {
 	return nil
 }
 
-// WithProbe runs the turn through Runner.RunPromptProbe: one sandboxed
-// learning probe arm (ADR-0037) instead of RunPrompt. It is a system run of
-// purpose store.RunPurposeProbe on claude-native with a sandbox launch, and
-// cannot be combined with WithIsolation; Start refuses anything else before
-// registering or persisting a run. Start only: StartWhenBusy rejects it.
-func WithProbe(po taskrunner.ProbeOptions) StartOption {
-	return func(o *startOptions) { o.probe = &po }
-}
-
 // WithCallerSubtree caps the running runs in callerTask's subtree (strict
 // descendants) at n (#1068, ADR-0027 R5): the wsapi layer passes it for a
 // run-scoped caller whose profile sets maxConcurrentRuns, and the check
@@ -1559,27 +1563,6 @@ func WithSwitchReason(reason string) StartOption {
 	return func(o *startOptions) { o.switchReason = reason }
 }
 
-// validateProbe is Start's pre-registration check of WithProbe.
-func validateProbe(provider taskrunner.Provider, opts []StartOption) error {
-	o := resolveStartOptions(opts)
-	if o.probe == nil {
-		return nil
-	}
-	if o.purpose != store.RunPurposeProbe {
-		return errors.New("runs: start: WithProbe requires WithPurpose(store.RunPurposeProbe)")
-	}
-	if o.isolation != nil {
-		return errors.New("runs: start: WithProbe and WithIsolation are mutually exclusive")
-	}
-	if !providers.IsClaude(string(provider)) {
-		return fmt.Errorf("runs: start: %w (got %q)", taskrunner.ErrIsolationUnsupported, provider)
-	}
-	if !o.probe.Launch.Prepared() {
-		return errors.New("runs: start: WithProbe requires a launch from sandbox.Prepare")
-	}
-	return nil
-}
-
 func resolveStartOptions(opts []StartOption) startOptions {
 	var o startOptions
 	for _, opt := range opts {
@@ -1588,8 +1571,8 @@ func resolveStartOptions(opts []StartOption) startOptions {
 	return o
 }
 
-// WithPurpose marks the run as a system run (ADR-0026: "reflect",
-// "curate"). System runs are hidden from List/ListFiltered unless asked
+// WithPurpose marks the run as a system run.
+// System runs are hidden from List/ListFiltered unless asked
 // for, auto-deny every permission request, and never publish permission
 // notifications. "" is an ordinary user run.
 func WithPurpose(purpose string) StartOption {

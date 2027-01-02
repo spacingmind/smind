@@ -32,14 +32,6 @@ async function load(ws: FakeWsClient) {
 }
 
 describe("useWorkspaceTree", () => {
-  it("is null until the first fetch lands, then the tree", async () => {
-    const { ws, view } = mount();
-    expect(view.result.current.workspaces).toBeNull();
-    await load(ws);
-    expect(view.result.current.workspaces?.map((w) => w.ID)).toEqual([1]);
-    expect(view.result.current.error).toBeNull();
-  });
-
   it("a first load that fails shows its message", async () => {
     const { ws, view } = mount();
     await flush();

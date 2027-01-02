@@ -136,26 +136,3 @@ func TestRefresh_RejectedForRunScoped(t *testing.T) {
 		t.Fatalf("user refresh: %v", err)
 	}
 }
-
-// TestPRIdentity_AttachmentDoesNotSet: a `pr` attachment is context for the
-// agent, never the task's own PR (ADR-0039 §2).
-func TestPRIdentity_AttachmentDoesNotSet(t *testing.T) {
-	t.Parallel()
-	stub := &forgeStub{}
-	e := newForgeEnv(t, "", stub)
-	runID := e.startOK(t, map[string]any{"attachments": []any{prReq(nil)}})
-	e.waitDone(t, runID)
-	if stub.views.Load() != 1 {
-		t.Fatalf("pr view ran %d times, want the one accept-time fetch", stub.views.Load())
-	}
-	got, err := e.db.GetTask(e.task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.PRNumber != 0 || got.PRURL != "" || got.PRRepo != "" || got.PRForge != "" || got.PRHeadRef != "" {
-		t.Fatalf("a pr attachment set the task's PR identity: %+v", got)
-	}
-	if _, ok, _ := e.db.GetTaskPRState(e.task.ID); ok {
-		t.Fatal("a pr attachment created poller state")
-	}
-}

@@ -12,8 +12,8 @@ import (
 
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/crash"
-	"github.com/spacingmind/smind/internal/learning/redact"
 	"github.com/spacingmind/smind/internal/plugins/host"
+	"github.com/spacingmind/smind/internal/redact"
 )
 
 // The plugin-scoped session (ADR-0042 section 4, PB.2). A plugin process
@@ -84,12 +84,12 @@ var PluginCapabilityTable = map[string][]PluginMethod{
 
 // pluginNeverMethods and pluginNeverPrefixes are what a plugin session can
 // never call, whatever the table says: administration of plugins, providers,
-// accounts, relay devices, push, learning, terminals, forge sign-in, every
+// accounts, relay devices, push, terminals, forge sign-in, every
 // write of the user's own data, and anything that answers or alters a
 // permission request (ADR-0019). TestPluginSession_CapabilityTable_EveryMethodExists
 // fails if the table lists one.
 var pluginNeverPrefixes = []string{
-	"plugin.", "provider.", "account.", "relay.", "push.", "learning.", "terminal.",
+	"plugin.", "provider.", "account.", "relay.", "push.", "terminal.",
 	"forge.", "automation.", "settings.", "permission.", "device.", "auth.", "fs.", "file.",
 	"usage.", "scratch.", "cache.", "daemon.", "browser.", "config.",
 }
@@ -100,7 +100,7 @@ var pluginNeverMethods = []string{
 	"session.identify", "session.projects", "daemon.setPassword", "set-password",
 	"mcp.create", "mcp.update", "mcp.delete", "mcp.setEnabled",
 	"profile.create", "profile.update", "profile.delete", "profile.rolePack.apply", "profile.rolePack.check",
-	"workspace.clone", "workspace.clone.cancel", "workspace.create", "workspace.delete", "workspace.get", "workspace.readiness", "workspace.setScripts",
+	"workspace.clone", "workspace.clone.cancel", "workspace.create", "workspace.rename", "workspace.delete", "workspace.get", "workspace.readiness", "workspace.setScripts",
 	"task.prompt", "task.diff", "task.fileDiff", "task.files",
 }
 
@@ -132,7 +132,7 @@ var pluginMethodCap = func() map[string]string {
 // PluginEventTopics is the allowlist of topics a plugin with events.observe
 // may subscribe to. Left out on purpose: chat.queueUpdated (queued prompt
 // text), profile.* (role text), account.*, mcpServer.* (config), provider.*,
-// task.git (diffs), forge.status, learning.* and every plugin-private topic.
+// task.git (diffs), forge.status and every plugin-private topic.
 var PluginEventTopics = []string{
 	TopicTaskStatus, TopicTaskCreated, TopicTaskUpdated, TopicTaskArchived, TopicTaskDeleted, TopicTaskStalled,
 	TopicRunStatus, TopicRunFailover,

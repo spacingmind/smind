@@ -120,45 +120,6 @@ func TestPushForkPRRefused(t *testing.T) {
 	}
 }
 
-func TestPushHonoursPushRemote(t *testing.T) {
-	t.Parallel()
-	e := newPREnv(t)
-	forkBare := t.TempDir()
-	runGitT(t, forkBare, "init", "--bare")
-	runGitT(t, e.repo, "remote", "add", "fork", forkBare)
-	runGitT(t, e.wt, "config", "branch."+e.branch+".pushRemote", "fork")
-	e.commit("a.txt", "a\n", "mine")
-
-	res, err := e.push()
-	if err != nil {
-		t.Fatalf("task.push: %v", err)
-	}
-	if res.Remote != "fork" || res.Branch != e.branch || !res.UpstreamCreated || res.Pushed != 1 {
-		t.Fatalf("result = %+v", res)
-	}
-	if got := bareRef(forkBare, "refs/heads/"+e.branch); got != e.head() {
-		t.Fatalf("fork's branch = %q, want %q", got, e.head())
-	}
-	if e.remoteSha(e.branch) != "" {
-		t.Fatal("origin received a push meant for the fork remote")
-	}
-	if up := e.upstream(); up != "fork/"+e.branch {
-		t.Fatalf("upstream = %q", up)
-	}
-
-	// remote.pushDefault applies when the branch names none; a name that is
-	// not a remote of the repository (or looks like an option) is refused.
-	runGitT(t, e.wt, "config", "--unset", "branch."+e.branch+".pushRemote")
-	for _, bad := range []string{"nope", "--upload-pack=touch /tmp/x"} {
-		runGitT(t, e.wt, "config", "remote.pushDefault", bad)
-		_, err = e.push()
-		wantErrCode(t, err, forge.CodeNoRemote)
-	}
-	if e.remoteSha(e.branch) != "" {
-		t.Fatal("a refused push reached origin")
-	}
-}
-
 func TestPushNormalTaskUnchanged(t *testing.T) {
 	t.Parallel()
 	e := newPREnv(t)

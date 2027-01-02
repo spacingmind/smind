@@ -175,74 +175,15 @@ describe('time and accessibility text', () => {
   });
 });
 
-describe('steward review rows', () => {
-  it('review row model', () => {
-    const item = inboxItem({ key: 'review:21', kind: 'review', links: { taskId: 7, reviewId: 21 }, summary: 'PR #812 at 3fa9c1e', attention: 'high' });
-    const row = inboxRow(item, NOW);
-    expect(row.label).toBe('Review');
-    expect(row.icon).toBe('file');
-    expect(row.reviewId).toBe(21);
-    expect(row.taskId).toBe(7);
-    expect(row.tone).toBe('warning');
-    expect(row.summary).toBe('PR #812 at 3fa9c1e'); // no verdict prefix: the card adds it, not the row
-    for (const a of ['snooze', 'resolve', 'open']) expect(row.actions).toContain(a);
-
-    const v = inboxView([item, verdict], NOW);
-    expect(v.kind).toBe('list');
-    if (v.kind !== 'list') return;
-    expect(v.sections.map((s) => s.title)).toEqual(['Steward reviews', 'Validator verdicts']);
-    expect(v.sections[0].rows.map((r) => r.key)).toEqual(['review:21']);
-    expect(v.sections[1].rows.map((r) => r.key)).toEqual(['verdict:1']);
-
+describe('row kinds', () => {
+  it('an unknown kind keeps its own name and a plain icon', () => {
     const future = inboxRow(inboxItem({ key: 'future:1', kind: 'future_kind' as never, title: 'Later' }), NOW);
     expect(future.label).toBe('future_kind');
     expect(future.icon).toBe('info');
   });
 });
 
-describe('review rows with axes', () => {
-  const review = (over = {}) => inboxItem({ key: 'review:5', kind: 'review', links: { taskId: 7, reviewId: 5 }, ...over });
-
-  it('inbox row carries one chip per axis', () => {
-    const row = inboxRow(
-      review({ axes: [{ axis: 'standards', verdict: 'ACCEPTED' }, { axis: 'spec', status: 'skipped', reason: 'no_spec' }, { axis: 'novel' }] }),
-      NOW,
-    );
-    expect(row.axes).toEqual([
-      { axis: 'standards', label: 'Standards', text: 'Accepted', tone: 'success', icon: 'check' },
-      { axis: 'spec', label: 'Spec', text: 'Skipped · no spec available', tone: 'neutral', icon: 'info' },
-      { axis: 'novel', label: 'novel', text: 'Pending', tone: 'neutral', icon: 'info' },
-    ]);
-    expect(row.partial).toBe(false);
-  });
-
-  it('inbox row of a partial review is partial', () => {
-    const row = inboxRow(review({ axes: [{ axis: 'standards', verdict: 'ACCEPTED' }, { axis: 'spec', status: 'blocked', reason: 'not_run' }] }), NOW);
-    expect(row.partial).toBe(true);
-    expect(row.axes[1]).toMatchObject({ text: 'Not run', tone: 'neutral' });
-    expect(inboxRow(review({ axes: [{ axis: 'spec', status: 'blocked', reason: 'timeout' }] }), NOW).partial).toBe(false);
-  });
-
-  it('inbox row without axes is unchanged', () => {
-    expect(inboxRow(review(), NOW)).toEqual({
-      key: 'review:5',
-      kind: 'review',
-      taskId: 7,
-      hostId: null,
-      reviewId: 5,
-      icon: 'file',
-      label: 'Review',
-      title: 'Fix login',
-      summary: 'Validator passed',
-      time: '30m ago',
-      tone: 'neutral',
-      unseen: true,
-      actions: ['seen', 'snooze', 'resolve', 'open'],
-      axes: [],
-      partial: false,
-    });
-  });
-
+describe('held calls', () => {
   it('a call a standing rule holds can be cancelled from the phone (#1588)', () => {
     const held = inboxItem({ key: 'goal_decision:9', kind: 'goal_decision', subKind: 'cancel_window', taskId: undefined, attention: 'high', links: { goalId: 1, goalDecisionId: 9 } });
     expect(inboxActions(held)).toEqual(['cancel', 'seen', 'snooze', 'resolve']);

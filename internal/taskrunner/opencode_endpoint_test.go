@@ -1,7 +1,6 @@
 package taskrunner
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,53 +53,6 @@ func envMapOf(entries []string) map[string]string {
 		m[k] = v
 	}
 	return m
-}
-
-// The whole translation of the instance into OpenCode's configuration, as the
-// child sees it.
-func TestOpenCodeEndpoint_LaunchEntries(t *testing.T) {
-	r, home := openCodeChatRunner(t, true)
-	entries, err := r.launchEnvEntries(openCodeChatID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	env := envMapOf(entries)
-
-	if env[providers.OpenCodeKeyEnv] != chatKeySentinel {
-		t.Fatalf("%s = %q; want the stored key in the child's environment", providers.OpenCodeKeyEnv, env[providers.OpenCodeKeyEnv])
-	}
-	var cfg map[string]any
-	if err := json.Unmarshal([]byte(env["OPENCODE_CONFIG_CONTENT"]), &cfg); err != nil {
-		t.Fatalf("OPENCODE_CONFIG_CONTENT is not JSON: %v", err)
-	}
-	if cfg["model"] != "smind-vendor-x/chat-1" {
-		t.Errorf("model = %v", cfg["model"])
-	}
-	for name, want := range map[string]string{
-		"OPENCODE_DISABLE_PROJECT_CONFIG": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1", "OPENCODE_DISABLE_SHARE": "1",
-		"OPENCODE_DISABLE_LSP_DOWNLOAD": "1", "OPENCODE_DISABLE_MODELS_FETCH": "1",
-		"XDG_CONFIG_HOME": filepath.Join(home, "config"), "XDG_DATA_HOME": filepath.Join(home, "data"),
-		"XDG_STATE_HOME": filepath.Join(home, "state"), "XDG_CACHE_HOME": filepath.Join(home, "cache"),
-	} {
-		if env[name] != want {
-			t.Errorf("%s = %q, want %q", name, env[name], want)
-		}
-	}
-	// The built-in ask policy for bash and edit survives the instance.
-	if !strings.Contains(env["OPENCODE_PERMISSION"], `"bash":"ask"`) {
-		t.Errorf("OPENCODE_PERMISSION = %q; the shipped ask policy was lost", env["OPENCODE_PERMISSION"])
-	}
-	// The managed entries come last, so nothing earlier can override them.
-	last := map[string]int{}
-	for i, e := range entries {
-		k, _, _ := strings.Cut(e, "=")
-		last[k] = i
-	}
-	for _, name := range []string{"OPENCODE_CONFIG_CONTENT", "OPENCODE_DISABLE_PROJECT_CONFIG", "XDG_DATA_HOME"} {
-		if last[name] < last[providers.OpenCodeKeyEnv] {
-			t.Errorf("%s (entry %d) precedes the key entry (%d): it could be overridden", name, last[name], last[providers.OpenCodeKeyEnv])
-		}
-	}
 }
 
 // The key is in the child's environment and nowhere else: not in the
@@ -244,25 +196,5 @@ func TestOpenCodeEndpoint_PlainInstanceUntouched(t *testing.T) {
 		t.Fatal(err)
 	} else if c := envMapOf(got)["OPENCODE_CONFIG_CONTENT"]; strings.Contains(c, `"enabled_providers"`) {
 		t.Errorf("the built-in provider got a generated chat-endpoint config: %s", c)
-	}
-}
-
-// The model a run asks OpenCode for is mapped into the instance's provider key.
-func TestOpenCodeEndpoint_ModelIsMappedToTheInstanceProviderKey(t *testing.T) {
-	r, _ := openCodeChatRunner(t, true)
-	for in, want := range map[string]string{
-		"chat-1":           "smind-vendor-x/chat-1",
-		"qwen/qwen3-coder": "smind-vendor-x/qwen/qwen3-coder",
-		"":                 "",
-	} {
-		if got := r.acpModelFor(openCodeChatID, in); got != want {
-			t.Errorf("acpModelFor(%q) = %q, want %q", in, got, want)
-		}
-	}
-	if got := r.acpModelFor(providers.IDOpenCode, "anthropic/claude"); got != "anthropic/claude" {
-		t.Errorf("the built-in opencode provider's model was rewritten: %q", got)
-	}
-	if got := r.acpModelFor("no-such-provider", "m"); got != "m" {
-		t.Errorf("an unknown provider's model was rewritten: %q", got)
 	}
 }

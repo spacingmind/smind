@@ -135,7 +135,7 @@ func policyCall(ctx context.Context, sub, method string, params, out any, asJSON
 }
 
 func policyShow(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	a, err := parseLearnArgs(args, nil, []string{"--json"})
+	a, err := parseSubcommandArgs(args, nil, []string{"--json"})
 	if err != nil || len(a.pos) != 0 {
 		if err == nil {
 			err = errors.New("takes no arguments")
@@ -180,7 +180,7 @@ func policyShow(ctx context.Context, args []string, stdout, stderr io.Writer) in
 }
 
 func policyTest(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	a, err := parseLearnArgs(args, []string{"--tool", "--seat", "--task"}, []string{"--json"})
+	a, err := parseSubcommandArgs(args, []string{"--tool", "--seat", "--task"}, []string{"--json"})
 	if err != nil {
 		return policyUsageErr(stderr, "test", err)
 	}
@@ -195,7 +195,7 @@ func policyTest(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		params["seat"] = v
 	}
 	if v := a.vals["--task"]; v != "" {
-		id, err := parseLearnID(v, "--task")
+		id, err := parsePositiveID(v, "--task")
 		if err != nil {
 			return policyUsageErr(stderr, "test", err)
 		}
@@ -265,7 +265,7 @@ func policyTest(ctx context.Context, args []string, stdout, stderr io.Writer) in
 }
 
 func policyAudit(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	a, err := parseLearnArgs(args, []string{"--task", "--decision", "--limit"}, []string{"--json"})
+	a, err := parseSubcommandArgs(args, []string{"--task", "--decision", "--limit"}, []string{"--json"})
 	if err != nil || len(a.pos) != 0 {
 		if err == nil {
 			err = errors.New("takes no arguments")
@@ -274,7 +274,7 @@ func policyAudit(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	}
 	params := map[string]any{}
 	if v := a.vals["--task"]; v != "" {
-		id, err := parseLearnID(v, "--task")
+		id, err := parsePositiveID(v, "--task")
 		if err != nil {
 			return policyUsageErr(stderr, "audit", err)
 		}
@@ -284,7 +284,7 @@ func policyAudit(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		params["decision"] = v
 	}
 	if v := a.vals["--limit"]; v != "" {
-		n, err := parseLearnID(v, "--limit")
+		n, err := parsePositiveID(v, "--limit")
 		if err != nil {
 			return policyUsageErr(stderr, "audit", err)
 		}

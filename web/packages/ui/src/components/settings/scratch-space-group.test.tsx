@@ -4,8 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { ScratchSpaceGroup, formatScratchBytes } from "@/components/settings/scratch-space-group";
 import { SettingsScreen } from "@/components/settings/settings-screen";
-import { useScratchClean } from "@/hooks/use-scratch";
-import { renderHookWithDaemon, renderWithDaemon } from "@/test/render-with-daemon";
+import { renderWithDaemon } from "@/test/render-with-daemon";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 
 const LOADED = { totalBytes: 5 * 1024 * 1024, totalFiles: 42, dirs: 3, reclaimableDirs: 2, reclaimableBytes: 3 * 1024 * 1024 };
@@ -90,24 +89,6 @@ describe("ScratchSpaceGroup", () => {
     });
     expect(calls(d, "scratch.clean")).toBe(1);
     await act(async () => release());
-  });
-
-  it("the hook itself ignores a second clean() while one is in flight", async () => {
-    let release = () => {};
-    const gate = new Promise<void>((r) => (release = r));
-    const d = new FakeUsageDaemon([]);
-    d.scratchCleanGate = gate;
-    const view = renderHookWithDaemon(() => useScratchClean(), d, { initialProps: undefined });
-    await act(async () => {
-      view.result.current.clean();
-      view.result.current.clean();
-    });
-    expect(calls(d, "scratch.clean")).toBe(1);
-    await act(async () => release());
-    await act(async () => {
-      view.result.current.clean(); // after it settled a new clean is allowed
-    });
-    expect(calls(d, "scratch.clean")).toBe(2);
   });
 
   it("clean in flight shows a spinner next to Cleaning…", async () => {

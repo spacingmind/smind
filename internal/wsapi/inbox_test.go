@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/events"
-	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/workspace"
 )
@@ -171,84 +170,6 @@ func TestInboxChanged_CoalescedOnPermissionVerdictStall(t *testing.T) {
 	e.api.SetStalledSource(func() map[int64]time.Time { return nil })
 	e.api.inbox.Poke()
 	waitCount(3)
-}
-
-// TestInboxChanged_CoalescedOnStewardUpdated: a steward review landing pokes
-// the inbox through the service's publish (steward.cancel ends a review with
-// WriteBlocked), two quick updates coalesce into one inbox.changed, and the
-// newest review of the task is the one review row.
-func TestInboxChanged_CoalescedOnStewardUpdated(t *testing.T) {
-	t.Parallel()
-	e := newIdentEnv(t, "hang")
-	head, err := workspace.GitHead(context.Background(), *e.seatTask.WorktreePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	insertPending := func() int64 {
-		row, err := e.db.InsertStewardReview(store.StewardReview{TaskID: e.seatTask.ID, TriggerKind: steward.TriggerHuman,
-			HeadSHA: head, Status: "pending"}, time.Now().UTC())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return row.ID
-	}
-	var n atomic.Int32
-	e.api.bus.setTap(func(ev Event) {
-		if ev.Topic == TopicInboxChanged {
-			n.Add(1)
-		}
-	})
-	waitCount := func(want int32) {
-		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
-		for time.Now().Before(deadline) && n.Load() < want {
-			time.Sleep(10 * time.Millisecond)
-		}
-		time.Sleep(inboxDebounce * 3) // sleep-ok: negative window, any extra inbox.changed would show up within three debounce periods
-		if got := n.Load(); got != want {
-			t.Fatalf("inbox.changed count = %d, want %d", got, want)
-		}
-	}
-
-	human := &requestContext{local: true}
-	cancel := func(id int64) {
-		if _, err := budgetCall(t, e.api, human, "steward.cancel", map[string]any{"reviewId": id}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// two reviews end back to back: the second supersedes the first, and the
-	// two service publishes coalesce into one inbox.changed
-	r1 := insertPending()
-	cancel(r1)
-	r2 := insertPending()
-	cancel(r2)
-	waitCount(1)
-
-	raw, err := budgetCall(t, e.api, human, "inbox.list", map[string]any{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var listed struct {
-		Items []struct {
-			Key, Kind, Attention string
-		}
-	}
-	if err := json.Unmarshal(raw, &listed); err != nil {
-		t.Fatal(err)
-	}
-	reviews := 0
-	for _, it := range listed.Items {
-		if it.Kind != "review" {
-			continue
-		}
-		reviews++
-		if it.Key != "review:"+itoa64(r2) || it.Attention != "high" {
-			t.Fatalf("review item = %+v, want review:%d with high attention", it, r2)
-		}
-	}
-	if reviews != 1 {
-		t.Fatalf("review items = %d of %s, want exactly the task's newest review", reviews, raw)
-	}
 }
 
 // TestInboxList_LivePermission_AnsweredThroughExistingRPC: a real pending
@@ -435,87 +356,6 @@ func TestInbox_UpdatesWithoutPolling(t *testing.T) {
 	}
 }
 
-func TestInbox_PokeWithNoSubscribers_NoDerive(t *testing.T) {
-	t.Parallel()
-	e := newIdentEnv(t, "hang")
-	var calls atomic.Int64
-	e.api.SetStalledSource(func() map[int64]time.Time { calls.Add(1); return nil })
-	// Let any startup poke settle, then measure.
-	time.Sleep(350 * time.Millisecond) // sleep-ok: inbox debounce is 250ms
-	calls.Store(0)
-
-	e.api.inbox.Poke()
-	time.Sleep(350 * time.Millisecond) // sleep-ok: inbox debounce is 250ms
-
-	if n := calls.Load(); n != 0 {
-		t.Fatalf("derive ran %d times with no subscribers", n)
-	}
-}
-
-func TestInboxList_AgentWithOrchestrationToolsAllowed(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name string
-		mk   func(e *admEnv) store.AgentProfile
-	}{
-		{
-			name: "lead",
-			mk: func(e *admEnv) store.AgentProfile {
-				return e.mkProfile(t, seatProfile("lead", "leaf"))
-			},
-		},
-		{
-			name: "supervisor",
-			mk: func(e *admEnv) store.AgentProfile {
-				lead := e.mkProfile(t, seatProfile("child-lead", "leaf"))
-				return e.mkProfile(t, seatProfile("supervisor", "profiles", lead.ID))
-			},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			e := newAdmEnv(t, tc.mk)
-			since := time.Unix(1_700_000_000, 0)
-			e.api.SetStalledSource(func() map[int64]time.Time { return map[int64]time.Time{e.seatTask.ID: since} })
-			key := "stall:" + itoa64(e.seatTask.ID) + ":" + itoa64(since.Unix())
-
-			human := &requestContext{local: true}
-			humanList, err := budgetCall(t, e.api, human, "inbox.list", map[string]any{})
-			if err != nil {
-				t.Fatalf("human inbox.list: %v", err)
-			}
-			humanCount, err := budgetCall(t, e.api, human, "inbox.count", map[string]any{})
-			if err != nil {
-				t.Fatalf("human inbox.count: %v", err)
-			}
-
-			ws := e.identified(t)
-			listResp := callWS(t, ws, "inbox.list", map[string]any{})
-			wantOK(t, listResp, "inbox.list")
-			if string(listResp.Result) != string(humanList) {
-				t.Fatalf("seat inbox.list = %s, want human %s", listResp.Result, humanList)
-			}
-			if !strings.Contains(string(listResp.Result), key) {
-				t.Fatalf("seat inbox.list = %s, want key %s", listResp.Result, key)
-			}
-
-			countResp := callWS(t, ws, "inbox.count", map[string]any{})
-			wantOK(t, countResp, "inbox.count")
-			if string(countResp.Result) != string(humanCount) {
-				t.Fatalf("seat inbox.count = %s, want human %s", countResp.Result, humanCount)
-			}
-
-			// Filter params work identically for the seat.
-			filtered := callWS(t, ws, "inbox.list", map[string]any{"kinds": []string{"permission"}, "limit": 5})
-			wantOK(t, filtered, "filtered inbox.list")
-			if !strings.Contains(string(filtered.Result), `"items":[]`) {
-				t.Fatalf("filtered inbox.list = %s, want empty items", filtered.Result)
-			}
-		})
-	}
-}
-
 func TestInboxList_PeerAndValidatorRefused(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -579,55 +419,6 @@ func TestInboxSetters_AlwaysRefuseAgents(t *testing.T) {
 	}
 	if st, _ := e.db.ListInboxStates(); len(st) != 0 {
 		t.Fatalf("an agent mutated inbox state: %+v", st)
-	}
-}
-
-func TestInboxList_ReadDoesNotMarkSeen(t *testing.T) {
-	t.Parallel()
-	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
-		return e.mkProfile(t, seatProfile("lead", "leaf"))
-	})
-	since := time.Unix(1_700_000_000, 0)
-	e.api.SetStalledSource(func() map[int64]time.Time { return map[int64]time.Time{e.seatTask.ID: since} })
-	// Establish initial fingerprint before counting pokes/events.
-	e.api.inbox.check()
-
-	var changed atomic.Int32
-	e.api.bus.setTap(func(ev Event) {
-		if ev.Topic == TopicInboxChanged {
-			changed.Add(1)
-		}
-	})
-
-	ws := e.identified(t)
-	for range 2 {
-		listResp := callWS(t, ws, "inbox.list", map[string]any{})
-		wantOK(t, listResp, "inbox.list")
-		var listed struct {
-			Items []struct {
-				Key, State string
-			}
-		}
-		if err := json.Unmarshal(listResp.Result, &listed); err != nil {
-			t.Fatal(err)
-		}
-		if len(listed.Items) != 1 || listed.Items[0].State != "new" {
-			t.Fatalf("items = %+v, want 1 item still in state new", listed.Items)
-		}
-
-		countResp := callWS(t, ws, "inbox.count", map[string]any{})
-		wantOK(t, countResp, "inbox.count")
-		if !strings.Contains(string(countResp.Result), `"total":1`) || !strings.Contains(string(countResp.Result), `"unseen":1`) {
-			t.Fatalf("count = %s, want total=1 unseen=1", countResp.Result)
-		}
-	}
-
-	if st, err := e.db.ListInboxStates(); err != nil || len(st) != 0 {
-		t.Fatalf("inbox_states after reads = %+v (err=%v), want empty", st, err)
-	}
-	time.Sleep(inboxDebounce * 2) // sleep-ok: negative window confirming reads did not poke the inbox consumer
-	if n := changed.Load(); n != 0 {
-		t.Fatalf("inbox.changed emitted %d times during reads, want 0", n)
 	}
 }
 

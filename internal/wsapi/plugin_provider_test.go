@@ -2,7 +2,6 @@ package wsapi
 
 import (
 	"encoding/json"
-	"github.com/spacingmind/smind/internal/pluginagent"
 	"log"
 	"log/slog"
 	"os"
@@ -11,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spacingmind/smind/internal/pluginagent"
 
 	"github.com/spacingmind/smind/internal/plugins"
 	"github.com/spacingmind/smind/internal/providers"

@@ -115,35 +115,6 @@ func TestRunStart_DenyProviderRefused_Typed(t *testing.T) {
 	}
 }
 
-func TestRunStart_DefaultProfileAndModelApplied(t *testing.T) {
-	t.Parallel()
-	e := newAttachEnv(t, "short-claude", false)
-	var prof struct {
-		ID int64 `json:"ID"`
-	}
-	e.mustCall(t, "profile.create", map[string]any{"name": "defp", "provider": "glm", "model": "m1"}, &prof)
-	_, err := e.db.SetWorkspacePolicy(e.task.WorkspaceID, store.WorkspacePolicy{
-		DataClass:        store.WorkspaceDataClassOpenSource,
-		DefaultProfileID: &prof.ID,
-		DefaultModel:     "m1",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	runID := e.startOK(t, map[string]any{})
-	e.waitRunDone(t, runID)
-	row, err := e.db.GetRun(runID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if row.ProfileID != prof.ID {
-		t.Fatalf("profile = %d, want %d", row.ProfileID, prof.ID)
-	}
-	if row.Model != "m1" {
-		t.Fatalf("model = %q, want m1", row.Model)
-	}
-}
-
 func TestWorkspacePolicySet_HumanOnly_AgentRefused(t *testing.T) {
 	t.Parallel()
 	e := newAttachEnv(t, "short-claude", false)

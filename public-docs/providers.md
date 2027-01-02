@@ -1,7 +1,7 @@
 ---
 title: Providers
 description: Log in to the coding-agent providers smind runs, and choose each provider's config directory.
-summary: "This page explains the coding-agent providers sMind runs (Claude Code, Codex, Grok, GLM, Kimi, OpenCode, GitHub Copilot, Cline, Goose, Cursor and Antigravity), including login and each provider's config directory. It is for anyone setting up accounts."
+summary: "This page explains the coding-agent providers sMind runs (Claude Code, Codex, Grok, GLM, Kimi, OpenCode, GitHub Copilot, Cline, Goose, Cursor, Antigravity, Oh My Pi and Mistral Vibe), including login and each provider's config directory. It is for anyone setting up accounts."
 order: 3
 ---
 
@@ -9,9 +9,9 @@ order: 3
 
 smind runs the coding-agent providers listed below. Each one is a coding agent
 that smind starts for a task. Claude Code, Codex and Grok (native) run their
-own CLIs directly; six of them are native ACP built-ins: OpenCode, GitHub
-Copilot, Cline, Goose, Cursor and Antigravity. See
-[Native ACP providers](#native-acp-providers).
+own CLIs directly. GLM and Kimi have their own sections below. The native ACP
+built-ins are OpenCode, GitHub Copilot, Cline, Goose, Cursor, Antigravity,
+Oh My Pi and Mistral Vibe. See [Native ACP providers](#native-acp-providers).
 
 | Provider id | Name in the UI | What smind starts | Guide |
 | --- | --- | --- | --- |
@@ -26,6 +26,10 @@ Copilot, Cline, Goose, Cursor and Antigravity. See
 | `goose` | Goose | `goose acp` | [Goose](providers/goose.md) |
 | `cursor` | Cursor | `cursor-agent acp` | [Cursor](providers/cursor.md) |
 | `antigravity` | Antigravity | `agy acp` | [Antigravity](providers/antigravity.md) |
+| `omp` | Oh My Pi | `omp acp` | [Oh My Pi](providers/omp.md) |
+| `mistral-vibe` | Mistral Vibe | `vibe-acp` | [Mistral Vibe](providers/mistral-vibe.md) |
+
+Pi is not in this table. Its CLI has no ACP mode and no official adapter, so smind does not ship a built-in for it. A community adapter can be added under `providers.custom`. See [Pi](providers/pi.md).
 
 For third-party APIs, gateways, local servers (Ollama, LM Studio, LiteLLM) and custom ACP agents, see [Compatible and local endpoints](providers/compatible-endpoints.md).
 
@@ -63,13 +67,15 @@ smind account test cline
 smind account test goose
 smind account test cursor
 smind account test antigravity
+smind account test omp
+smind account test mistral-vibe
 smind account ls
 ```
 
 `account test` prints `ok` and a detail line when the provider can start. For
 `claude-native`, `codex-native`, `grok-native` and `glm` it checks that the
 command is on the daemon's `PATH` (for `grok-native` it also prints its login
-note and "not verified against a real login"), and the six native ACP providers
+note and "not verified against a real login"), and the native ACP providers
 are checked the same way. For `kimi` it checks for a stored, unexpired
 credential. It never starts a run and never calls the network.
 
@@ -123,8 +129,9 @@ smind account add kimi work < kimi-key.txt
 
 ## Native ACP providers
 
-These six providers speak the Agent Client Protocol. smind starts each one
-with its own command and does not install it.
+These providers speak the Agent Client Protocol. smind starts each one
+with its own command and does not install it. A binary that is not on `PATH`
+shows as not installed, and smind does not start it when the daemon starts.
 
 | Provider id | Install | Login | Verified |
 | --- | --- | --- | --- |
@@ -134,6 +141,8 @@ with its own command and does not install it.
 | `goose` | `brew install block-goose-cli` or the binary from block.github.io/goose | `goose configure` to pick a provider and key | not verified against a real login |
 | `cursor` | `curl https://cursor.com/install -fsS \| bash` | paid Cursor account: `cursor-agent login` or `CURSOR_API_KEY` | not verified against a real login |
 | `antigravity` | Install Antigravity CLI (`https://antigravity.google/docs/getting-started?tab=cli`) | run `agy acp --login` (SSH sessions may use a separate token file from the OS keyring) | not verified against a real login |
+| `omp` | `curl -fsSL https://omp.sh/install \| sh` or `brew install can1357/tap/omp` | `omp setup` to pick a provider and sign in | not verified against a real login |
+| `mistral-vibe` | `curl -LsSf https://mistral.ai/vibe/install.sh \| bash` | run `vibe` once and sign in, or set `MISTRAL_API_KEY` | not verified against a real login |
 
 For OpenCode, smind sets `OPENCODE_PERMISSION` so it asks before bash and edit.
 Without that, OpenCode would allow everything without asking. smind also sets
@@ -152,15 +161,16 @@ requests without asking.
 the daemon's `PATH`, run `<command> --version` once, and say what is missing:
 the install command when it is not found, the login it needs when it is found,
 whether the version is too old (Cursor, Antigravity), and "not verified against
-a real login" for the five unverified ones. No model call is made.
+a real login" for each one marked unverified in the table. No model call is made.
 
 Models and modes come from the agent itself, through its ACP config options,
 the first time smind probes the provider. The probe sets `NO_BROWSER=true`, so
 it never opens a browser.
 
-Breaking: the ids `opencode`, `copilot`, `cline`, `goose`, `cursor` and
-`antigravity` are now reserved built-in ids. A `providers.custom` entry that
-used one of them must be renamed.
+Breaking: the ids `opencode`, `copilot`, `cline`, `goose`, `cursor`,
+`antigravity`, `omp` and `mistral-vibe` are reserved built-in ids. A
+`providers.custom` entry that used one of them must be renamed. `pi` is not
+reserved.
 
 ## Provider launch environment
 
@@ -334,7 +344,7 @@ providers:
 - `id` is 1 to 64 characters of `a-z`, `0-9`, `.`, `_` and `-`, starting with a
   letter or digit. It may not be a built-in id (`claude-native`, `codex-native`,
   `grok-native`, `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`,
-  `cursor`, `antigravity`) and must be unique.
+  `cursor`, `antigravity`, `omp`, `mistral-vibe`) and must be unique.
 - `extends` is a built-in provider id or the id of an earlier ACP entry in
   the list. An instance cannot extend another instance.
 - `env` takes typed values, and only the names the provider's harness allows;

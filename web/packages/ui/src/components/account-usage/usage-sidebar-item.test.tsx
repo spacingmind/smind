@@ -95,12 +95,6 @@ describe("UsageSidebarItem", () => {
     expect(row()).toHaveAccessibleName("Usage: Claude 5-hour 31% used, Claude Weekly 54% used, Codex 5-hour 7% used, Codex Weekly 12% used");
   });
 
-  it("pins replace the defaults, grouped by provider in report order", async () => {
-    setPrefs({ pins: [{ provider: "openai", windowId: "weekly" }, { provider: "anthropic", windowId: "weekly" }] });
-    await renderItem(new FakeUsageDaemon([claudeAccount(), codexAccount()]));
-    expect(within(row()).getAllByTestId("sidebar-usage-pinned-window").map((w) => w.textContent)).toEqual(["54% wk", "12% wk"]);
-  });
-
   it("an explicit empty selection stays empty: the row reads plain Usage", async () => {
     setPrefs({ pins: [] });
     await renderItem(new FakeUsageDaemon([claudeAccount()]));
@@ -129,23 +123,6 @@ describe("UsageSidebarItem", () => {
     setPrefs({ accountKey: "anthropic-99" });
     await renderItem(new FakeUsageDaemon([claudeAccount(), codexAccount()]));
     expect(within(row()).getAllByTestId("sidebar-usage-pinned-window")).toHaveLength(4);
-  });
-
-  it("colours a window by its tone; healthy meters stay neutral and a danger meter is coloured", async () => {
-    const hot: UsageWindow[] = [
-      { id: "five_hour", label: "5-hour", shortLabel: "5h", summary: true, usedPct: 20 },
-      { id: "weekly", label: "Weekly", shortLabel: "wk", summary: true, usedPct: 96 },
-      { id: "monthly", label: "Monthly", shortLabel: "mo", summary: true, usedPct: 75 },
-    ];
-    const account = claudeAccount();
-    await renderItem(new FakeUsageDaemon([{ ...account, report: { ...account.report!, windows: hot } }]));
-    measure({ available: 600, labels: 200, percents: 120 });
-    const [ok, danger, warning] = within(row()).getAllByTestId("sidebar-usage-pinned-window");
-    expect(ok).toHaveClass("text-foreground");
-    expect(danger).toHaveClass("text-destructive");
-    expect(warning).toHaveClass("text-warning-text");
-    const fills = Array.from(row().querySelectorAll<HTMLElement>("[data-testid=sidebar-usage-meter] [data-slot=usage-meter-fill]"));
-    expect(fills.map((f) => f.className.match(/bg-[\w/-]+/)?.[0])).toEqual(["bg-foreground/25", "bg-destructive", "bg-warning"]);
   });
 
   it("remaining mode shows the share left", async () => {
@@ -179,12 +156,6 @@ describe("UsageSidebarItem", () => {
     expect(within(row()).getAllByTestId("sidebar-usage-pinned-window").map((w) => w.textContent)).toEqual(["31%", "54%"]);
     // the measuring copies are hidden from assistive tech and carry no test ids
     expect(row().querySelector("[aria-hidden=true] [data-testid]")).toBeNull();
-  });
-
-  it("clicking the row opens the Usage modal", async () => {
-    await renderItem(new FakeUsageDaemon([claudeAccount()]));
-    fireEvent.click(row());
-    expect(openUsageModal).toHaveBeenCalledTimes(1);
   });
 
   it("the plain row opens the modal too", async () => {

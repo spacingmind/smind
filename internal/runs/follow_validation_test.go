@@ -94,27 +94,6 @@ func TestValidationRequest_VerdictNoticeCarriesVerdictAndCommit(t *testing.T) {
 	}
 }
 
-// A == L: the standing parent follow already tells the lead; no second follow.
-func TestValidationRequest_LeadSelfRequest_NoDuplicateFollow(t *testing.T) {
-	e := newNotifyEnv(t)
-	lead := e.child
-	e.childRun(t, lead.ID, StatusDone)
-	leadChat := e.chatOf(t, lead.ID)
-	vt, _, _ := e.startValidator(t, lead, leadChat)
-	fs, err := e.st.ListFollowsOfFollower(lead.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(fs) != 1 || fs[0].Origin != store.FollowOriginParent || fs[0].TargetTaskID != vt.ID {
-		t.Fatalf("follows of the lead = %+v, want only the standing parent follow", fs)
-	}
-	waitUntil(t, "lead heard the verdict", func() bool { return len(e.events(t, leadChat)) == 1 })
-	time.Sleep(100 * time.Millisecond)
-	if n := len(e.events(t, leadChat)); n != 1 {
-		t.Fatalf("notices = %d, want exactly 1", n)
-	}
-}
-
 func TestValidationRequest_ReplayEnqueuesOnce(t *testing.T) {
 	e := newNotifyEnv(t)
 	e.reg.SetNotifyDebounce(time.Hour)

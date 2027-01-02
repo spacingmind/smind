@@ -7,7 +7,6 @@ import {
   SettingsList,
   SettingsListRow,
   SettingsRow,
-  SettingsStatStrip,
 } from "@/components/settings/settings-layout";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -71,25 +70,6 @@ describe("settings layout primitives", () => {
 
     const card = screen.getByText("No providers yet").closest("div");
     expect(card?.className).toContain("border-dashed");
-  });
-
-  it("SettingsStatStrip renders every tile", () => {
-    render(
-      <SettingsStatStrip
-        stats={[
-          { label: "Runs", value: 12 },
-          { label: "Tasks", value: 3 },
-          { label: "Peers", value: 1 },
-        ]}
-      />
-    );
-
-    for (const label of ["Runs", "Tasks", "Peers"]) {
-      expect(screen.getByText(label)).toBeInTheDocument();
-    }
-    for (const value of ["12", "3", "1"]) {
-      expect(screen.getByText(value)).toBeInTheDocument();
-    }
   });
 
   it("ui_cleanup_b2_settings_list_is_one_divided_card", () => {

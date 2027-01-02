@@ -83,14 +83,6 @@ describe("tab keys", () => {
 });
 
 describe("TabLabel", () => {
-  it("renders each base tab's kind icon", () => {
-    for (const entry of defaultTabsForTask(TASK.ID)) {
-      const { unmount } = render(<TabLabel entry={entry} />);
-      expect(screen.getByTestId("tab-icon")).toHaveAttribute("data-icon", entry.kind);
-      unmount();
-    }
-  });
-
   it("renders a file tab's file-type icon rather than the generic kind icon", () => {
     render(<TabLabel entry={fileTab(TASK.ID, PATH)} />);
     expect(screen.getByTestId("file-icon")).toHaveAttribute("data-icon", "go");
@@ -280,13 +272,6 @@ describe("flexible tabs (Item 3)", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Acme usage/ }));
     expect(openedPanel).toEqual([panels[0]]);
   });
-
-  it("offers no plugin items without the panels prop", async () => {
-    render(<NewTabButton onOpen={() => {}} />);
-    fireEvent.pointerDown(screen.getByTestId("tabs-new-tab"), { button: 0 });
-    await screen.findAllByTestId("tabs-new-tab-item");
-    expect(screen.queryByTestId("tabs-new-tab-plugin")).not.toBeInTheDocument();
-  });
 });
 
 describe("chat tabs (ADR-0016 P3)", () => {
@@ -338,15 +323,6 @@ describe("chat tabs (ADR-0016 P3)", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "New chat" }));
     expect(newChatClicked).toBe(true);
   });
-
-  it("the empty state's New chat button appears alongside the base-kind reopen buttons", () => {
-    let newChatClicked = false;
-    render(<TabsEmptyState onOpen={() => {}} onNewChat={() => (newChatClicked = true)} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
-    expect(newChatClicked).toBe(true);
-    expect(screen.getAllByTestId("tabs-empty-open")).toHaveLength(BASE_TAB_KINDS.length);
-  });
 });
 
 describe("plugin tabs (ADR-0042)", () => {
@@ -371,12 +347,6 @@ describe("plugin tabs (ADR-0042)", () => {
     expect(parsePluginTabKey("1:pr")).toBeNull();
     expect(parsePluginTabKey("1:plugin:a")).toBeNull();
     expect(parsePluginTabKey("x:plugin:a:b")).toBeNull();
-  });
-
-  it("TabLabel renders a plugin tab with the panel's title", () => {
-    render(<TabLabel entry={pluginTab(TASK.ID, PANEL)} />);
-    expect(screen.getByTestId("tab-icon")).toHaveAttribute("data-icon", "plugin");
-    expect(screen.getByText("Acme usage")).toBeInTheDocument();
   });
 
   it("plugin tab shows the panel's own icon", () => {

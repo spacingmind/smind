@@ -241,6 +241,7 @@ struct Timeline: Equatable, Sendable {
         case "policy_allow": return "Allowed by policy"
         case "policy_deny": return "Denied by policy"
         case "steward": return chosen?.allows == false ? "Denied by the Steward" : "Allowed by the Steward"
+        case "agent": return chosen?.allows == false ? "Denied by another agent" : "Allowed by another agent"
         case "human":
             guard let chosen else { return "Permission request answered" }
             return chosen.allows ? "You allowed: \(chosen.label)" : "You denied: \(chosen.label)"

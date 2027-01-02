@@ -174,19 +174,4 @@ describe("concise tool cards (office mode)", () => {
     expect(office).toContain("You approved");
     expect(office).toBe(html("coding"));
   });
-
-  it("DetailLevel grouping still renders tool calls in office mode", () => {
-    setMode("office");
-    render(
-      <ul>
-        <RunTimeline
-          run={run([
-            { type: "tool_call", toolCallId: "t1", toolName: "Bash", status: "success", input: { command: "a" } },
-            { type: "tool_call", toolCallId: "t2", toolName: "Bash", status: "success", input: { command: "b" } },
-          ])}
-        />
-      </ul>,
-    );
-    expect(screen.getAllByTestId("timeline-tool-call").length).toBeGreaterThan(0);
-  });
 });

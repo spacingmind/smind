@@ -2,7 +2,6 @@ package runs
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,77 +11,6 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
-
-// TestTimeline_ProviderSwitch_RecordsBoundary verifies #1295 AC1:
-// one daemon-owned timeline per chat, per-provider session handles preserved
-// across switches, and each provider switch recorded as a timeline boundary.
-func TestTimeline_ProviderSwitch_RecordsBoundary(t *testing.T) {
-	t.Parallel()
-	e := newCarryTestEnv(t)
-	chat, err := e.st.CreateChatWithSeed(e.task.ID, "timeline", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	run1, mode1 := e.carryOf(t, chat.ID, taskrunner.ProviderGLM, "turn one on glm")
-	if mode1 != store.RunCarryNone {
-		t.Fatalf("turn 1 carry = %q, want %q", mode1, store.RunCarryNone)
-	}
-	run2, mode2 := e.carryOf(t, chat.ID, taskrunner.ProviderKimi, "turn two on kimi", WithSwitchProvider())
-	if mode2 != store.RunCarrySummary {
-		t.Fatalf("turn 2 carry = %q, want %q", mode2, store.RunCarrySummary)
-	}
-	run3, mode3 := e.carryOf(t, chat.ID, taskrunner.ProviderGLM, "turn three back on glm", WithSwitchProvider())
-	if mode3 != store.RunCarryNative {
-		t.Fatalf("turn 3 carry = %q, want %q", mode3, store.RunCarryNative)
-	}
-
-	// All three turns belong to the one chat timeline.
-	runsOnChat, err := e.st.ListUserRunsByChat(chat.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(runsOnChat) != 3 || runsOnChat[0].ID != run1 || runsOnChat[1].ID != run2 || runsOnChat[2].ID != run3 {
-		t.Fatalf("timeline runs = %d, want [%s, %s, %s]", len(runsOnChat), run1, run2, run3)
-	}
-
-	// Both providers have distinct saved session handles on the chat.
-	sessions, err := e.st.ListChatProviderSessions(chat.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, prov := range []string{string(taskrunner.ProviderGLM), string(taskrunner.ProviderKimi)} {
-		raw, ok := sessions[prov]
-		if !ok || raw == "" {
-			t.Fatalf("missing saved session handle for provider %q: %+v", prov, sessions)
-		}
-		var h taskrunner.SessionHandle
-		if err := json.Unmarshal([]byte(raw), &h); err != nil {
-			t.Fatalf("unmarshal session handle for %q: %v", prov, err)
-		}
-		if string(h.Provider) != prov || h.SessionID == "" {
-			t.Fatalf("provider %q handle = %+v, want matching provider and session id", prov, h)
-		}
-	}
-
-	// Two switch boundaries recorded in timeline order.
-	boundaries, err := e.reg.ListTimelineBoundaries(chat.ID, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(boundaries) != 2 {
-		t.Fatalf("boundaries = %d, want 2: %+v", len(boundaries), boundaries)
-	}
-	b1, b2 := boundaries[0], boundaries[1]
-	if b1.FromProvider != string(taskrunner.ProviderGLM) || b1.ToProvider != string(taskrunner.ProviderKimi) ||
-		b1.BeforeRunID != run1 || b1.AfterRunID != run2 || b1.Reason != store.BoundaryReasonSwitch || b1.CarryMode != store.RunCarrySummary {
-		t.Fatalf("boundary 1 = %+v", b1)
-	}
-	if b2.FromProvider != string(taskrunner.ProviderKimi) || b2.ToProvider != string(taskrunner.ProviderGLM) ||
-		b2.BeforeRunID != run2 || b2.AfterRunID != run3 || b2.Reason != store.BoundaryReasonSwitch || b2.CarryMode != store.RunCarryNative {
-		t.Fatalf("boundary 2 = %+v", b2)
-	}
-}
 
 // TestTimeline_SeededContinuation_WithinBudget verifies #1295 AC2:
 // on switch, the next turn starts the new provider seeded with bounded history

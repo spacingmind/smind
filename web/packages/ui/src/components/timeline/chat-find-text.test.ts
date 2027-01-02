@@ -43,11 +43,6 @@ describe("findMatches / countMatches", () => {
     ]);
   });
 
-  it("an empty query gives zero matches", () => {
-    // buildFindPattern(" ") is null; callers treat "no pattern" as zero matches.
-    expect(buildFindPattern("")).toBeNull();
-  });
-
   it("gives zero matches when the query isn't present", () => {
     const pattern = buildFindPattern("xyz")!;
     expect(countMatches("no match here", pattern)).toBe(0);

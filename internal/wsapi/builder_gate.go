@@ -62,6 +62,8 @@ type builderGate struct {
 	wm  *workspace.Manager
 	db  *store.Store
 	run gateRunner
+	// off, when set, reports that the builder-gate tool set is off.
+	off func() bool
 
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
@@ -133,6 +135,9 @@ func classifyGate(r gateRunResult) string {
 // returns nil, nil when no gate is configured. A FAIL is returned as the
 // stored result plus a model-readable refusal error.
 func (g *builderGate) check(ctx context.Context, taskID int64, commit string) (*store.HandoffGate, error) {
+	if g.off != nil && g.off() {
+		return nil, nil
+	}
 	task, err := g.wm.GetTask(taskID)
 	if err != nil {
 		return nil, fmt.Errorf("task %d: %w", taskID, err)

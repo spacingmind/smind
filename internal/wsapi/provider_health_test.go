@@ -66,7 +66,7 @@ func TestProviderHealth_MissingBinaryNamed(t *testing.T) {
 // note exactly when Unverified, and opencode (which has neither) carrying
 // neither. Not parallel: it replaces $PATH (t.Setenv).
 func TestProviderHealth_LoginMessagePerProvider(t *testing.T) {
-	ids := []string{providers.IDOpenCode, providers.IDCopilot, providers.IDCline, providers.IDGoose, providers.IDCursor, providers.IDAntigravity}
+	ids := []string{providers.IDOpenCode, providers.IDCopilot, providers.IDCline, providers.IDGoose, providers.IDCursor, providers.IDAntigravity, providers.IDOMP, providers.IDMistralVibe}
 	dir := t.TempDir()
 	for _, id := range ids {
 		spec := specOf(t, id)
@@ -94,6 +94,28 @@ func TestProviderHealth_LoginMessagePerProvider(t *testing.T) {
 	for _, id := range []string{providers.IDCopilot, providers.IDCursor} {
 		if d := testProviderSpec(specOf(t, id)).Detail; !strings.Contains(d, "paid") {
 			t.Errorf("%s detail = %q, want it to say the plan is paid", id, d)
+		}
+	}
+}
+
+// TestProviderHealth_OMPAndVibeMissing reports the two new CLIs as not
+// installed when nothing is on PATH, and names the install hint. A present
+// fake is covered by TestProviderHealth_LoginMessagePerProvider. Not parallel:
+// it replaces $PATH.
+func TestProviderHealth_OMPAndVibeMissing(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("SMIND_PATH_SOURCE", "")
+	for _, id := range []string{providers.IDOMP, providers.IDMistralVibe} {
+		spec := specOf(t, id)
+		res := testProviderSpec(spec)
+		if res.OK {
+			t.Errorf("%s: ok = true, want false: detail = %q", id, res.Detail)
+		}
+		if !strings.Contains(res.Detail, `"`+spec.HealthCommand[0]+`" not found on PATH`) {
+			t.Errorf("%s: detail = %q, want it to name %s", id, res.Detail, spec.HealthCommand[0])
+		}
+		if !strings.Contains(res.Detail, spec.Health.Install) {
+			t.Errorf("%s: detail = %q, want the install hint", id, res.Detail)
 		}
 	}
 }

@@ -2,7 +2,6 @@ package runs
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -11,106 +10,8 @@ import (
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
 
-func TestAntigravity_LiveModeSwitch_FullAccessAndDefault(t *testing.T) {
+func TestAntigravity_FullAccessRespectsRemoteGuard(t *testing.T) {
 	t.Parallel()
-	reg, r, runID, n := policyRun(t, taskrunner.PermissionSettings{}, "-", false)
-	r.mu.Lock()
-	r.provider = taskrunner.Provider(providers.IDAntigravity)
-	r.perm.Mode = "full-access"
-	r.mu.Unlock()
-	d := runPermissionDecider{reg: reg, r: r}
-
-	// 1. In full-access: auto-approves immediately and records request + resolved ByAutoAccept.
-	got, err := d.DecideDetailed(context.Background(), "run Bash", bashDetail("ls"), allowDenyOptions)
-	if err != nil || got != "allow-1" {
-		t.Fatalf("Decide(full-access) = (%q, %v), want (allow-1, nil)", got, err)
-	}
-	reqs, resolved := permEvents(r)
-	if len(reqs) != 1 || len(resolved) != 1 || resolved[0].PermissionResolution != taskrunner.PermissionResolvedByAutoAccept {
-		t.Fatalf("full-access audit events = reqs:%d resolved:%+v, want 1 ByAutoAccept", len(reqs), resolved)
-	}
-	if pendingCount(r) != 0 || n.pending.Load() != 0 {
-		t.Fatalf("pending = %d, notifications = %d, want 0", pendingCount(r), n.pending.Load())
-	}
-
-	// 2. Live switch OUT of full-access -> default: next request MUST raise a permission card.
-	r.mu.Lock()
-	r.perm.Mode = "default"
-	r.mu.Unlock()
-
-	type res struct {
-		opt string
-		err error
-	}
-	resCh := make(chan res, 1)
-	go func() {
-		opt, err := d.DecideDetailed(context.Background(), "run Bash", bashDetail("git status"), allowDenyOptions)
-		resCh <- res{opt, err}
-	}()
-
-	deadline := time.Now().Add(3 * time.Second)
-	for pendingCount(r) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if pendingCount(r) != 1 {
-		t.Fatalf("after full-access->default switch, pending = %d, want 1 (permission card raised)", pendingCount(r))
-	}
-	r.mu.Lock()
-	var reqID string
-	for id := range r.pendingPermissions {
-		reqID = id
-	}
-	r.mu.Unlock()
-	if err := reg.RespondPermission(runID, reqID, "deny-1"); err != nil {
-		t.Fatalf("RespondPermission() error = %v", err)
-	}
-	r2 := <-resCh
-	if r2.err != nil || r2.opt != "deny-1" {
-		t.Fatalf("Decide(after switch to default) = (%q, %v), want (deny-1, nil)", r2.opt, r2.err)
-	}
-
-	// 3. Live switch default -> full-access: next request auto-approves immediately again.
-	r.mu.Lock()
-	r.perm.Mode = "full-access"
-	r.mu.Unlock()
-
-	got3, err := d.DecideDetailed(context.Background(), "run Bash", bashDetail("pwd"), allowDenyOptions)
-	if err != nil || got3 != "allow-1" {
-		t.Fatalf("Decide(after switch back to full-access) = (%q, %v), want (allow-1, nil)", got3, err)
-	}
-	_, resolvedAfter := permEvents(r)
-	if len(resolvedAfter) != 3 || resolvedAfter[2].PermissionResolution != taskrunner.PermissionResolvedByAutoAccept {
-		t.Fatalf("resolvedAfter = %+v, want 3rd resolution ByAutoAccept", resolvedAfter)
-	}
-}
-
-func TestAntigravity_FullAccessRespectsSeatFloorAndRemoteGuard(t *testing.T) {
-	t.Parallel()
-
-	t.Run("seat floor denies never-allowed command even in full-access", func(t *testing.T) {
-		t.Parallel()
-		reg, r, _, n := seatRun(t, taskrunner.PermissionSettings{}, "-", false, SeatSpec{Floor: denyAllFloor("the steward seat has no shell")}, true)
-		r.mu.Lock()
-		r.provider = taskrunner.Provider(providers.IDAntigravity)
-		r.perm.Mode = "full-access"
-		r.mu.Unlock()
-		d := runPermissionDecider{reg: reg, r: r}
-
-		got, reason, err := d.DecideDetailedWithReason(context.Background(), "run Bash", bashDetail("rm -rf /"), allowDenyOptions)
-		if err != nil || got != "deny-1" {
-			t.Fatalf("DecideDetailedWithReason(full-access + seat floor) = (%q, %v), want (deny-1, nil)", got, err)
-		}
-		if !strings.HasPrefix(reason, "steward seat floor") {
-			t.Fatalf("reason = %q, want steward seat floor prefix", reason)
-		}
-		_, resolved := permEvents(r)
-		if len(resolved) != 1 || resolved[0].PermissionResolution != taskrunner.PermissionResolvedByPolicyDeny {
-			t.Fatalf("resolved = %+v, want PermissionResolvedByPolicyDeny", resolved)
-		}
-		if pendingCount(r) != 0 || n.pending.Load() != 0 {
-			t.Fatalf("pending = %d, notifications = %d, want 0", pendingCount(r), n.pending.Load())
-		}
-	})
 
 	t.Run("remote-origin run does not auto-approve in full-access", func(t *testing.T) {
 		t.Parallel()

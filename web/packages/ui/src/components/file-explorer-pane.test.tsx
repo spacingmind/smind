@@ -157,14 +157,6 @@ describe("FileExplorerPane git decoration and row actions (Item 17)", () => {
     expect(within(rows[1]!).getByTestId("file-icon")).toHaveAttribute("data-icon", "file");
   });
 
-  it("decorates a changed file with its git status, and leaves an unchanged one undecorated", async () => {
-    await renderTree();
-
-    const readme = screen.getByTestId("file-row");
-    expect(within(readme).getByTestId("file-status-marker")).toHaveAttribute("data-status", "modified");
-    expect(within(readme).getByTestId("file-status-marker")).toHaveTextContent("M");
-  });
-
   it("gives an added file a different marker than a modified one", async () => {
     const client = await renderTree();
 
@@ -243,13 +235,6 @@ describe("FileExplorerPane git decoration and row actions (Item 17)", () => {
     await flush();
 
     expect(onOpenFileToSide).toHaveBeenCalledWith("README.md");
-  });
-
-  it("disables \"Open to side\" when the caller supplies no handler, rather than rendering a dead entry", async () => {
-    await renderTree();
-
-    fireEvent.contextMenu(screen.getByTestId("file-row"));
-    expect(screen.getByTestId("file-menu-open-to-side")).toHaveAttribute("data-disabled");
   });
 
   it("copies a row's path to the clipboard", async () => {

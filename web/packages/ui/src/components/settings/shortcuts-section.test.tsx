@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SettingsScreen } from "@/components/settings/settings-screen";
@@ -22,11 +22,6 @@ describe("Settings Shortcuts section", () => {
 
     fireEvent.click(screen.getByTestId("settings-nav-shortcuts"));
     expect(screen.getByTestId("settings-section-shortcuts")).toBeInTheDocument();
-  });
-
-  it("lists every binding by default", () => {
-    openShortcuts();
-    expect(screen.getAllByTestId("shortcut-row")).toHaveLength(SHORTCUT_BINDINGS.length);
   });
 
   it("typing in the search box narrows the list", () => {
@@ -63,7 +58,7 @@ describe("Settings Shortcuts section", () => {
         <SettingsScreen client={null} onNavigateBack={() => {}} initialSectionId="shortcuts" />
       </KeyboardProvider>
     );
-    render(ui);
+    renderWithClientProp(ui);
     expect(screen.queryByText("Reset all to defaults")).toBeNull();
 
     // `KeyboardProvider` (owned by App) is what reads overrides, and a key
@@ -73,7 +68,7 @@ describe("Settings Shortcuts section", () => {
       JSON.stringify({ "tab-close": "F9" }),
     );
     cleanup();
-    render(ui);
+    renderWithClientProp(ui);
 
     expect(screen.getByText("Reset all to defaults")).toBeInTheDocument();
   });

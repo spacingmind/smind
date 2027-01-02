@@ -4,10 +4,28 @@ import SwiftUI
 
 /// A switch of the daemon's config.yaml, with what it costs to turn it.
 struct ConfigToggle: View {
-    let key: ConfigSwitch.Key
+    let key: String
+    let warning: (Bool) -> String?
+    let tool: ToolSet?
     let title: String
     let help: String
     @Environment(AppModel.self) private var app
+    init(key: ConfigSwitch.Key, title: String, help: String) {
+        self.key = key.rawValue
+        self.title = title
+        self.help = help
+        warning = key.warning
+        tool = nil
+    }
+
+    init(_ tool: ToolSet) {
+        key = tool.key
+        title = tool.title
+        help = tool.summary
+        warning = tool.warning
+        self.tool = tool
+    }
+
     @State private var saved: ConfigSwitch?
     @State private var doing = Doing()
     @State private var asks = false
@@ -18,13 +36,13 @@ struct ConfigToggle: View {
 
     @ViewBuilder var body: some View {
         Group {
-            if let saved {
-                Toggle(isOn: Binding { saved.isOn } set: { isOn in if key.warning(on: isOn) != nil { asks = true } else { turn(isOn) } }) {
+            if let saved = saved ?? tool?.fallback {
+                Toggle(isOn: Binding { saved.isOn } set: { isOn in if warning(isOn) != nil { asks = true } else { turn(isOn) } }) {
                     Text(title)
                     Text(help)
                     if let name = saved.override { Text("\(name) decides this in the daemon's environment.").foregroundStyle(.caution) }
                     if saved.writable == false, saved.override == nil { Text("Only the daemon's own computer can change this.") }
-                    if saved.restart == true { Text(isTurned ? "Saved. It counts after the daemon was restarted." : "Counts after a restart of the daemon.") }
+                    if (tool?.restart ?? saved.restart) == true { Text(isTurned ? "Saved. It counts after the daemon was restarted." : "Counts after a restart of the daemon.") }
                 }
                 .disabled(doing.isBusy || saved.writable != true || saved.override != nil)
             } else {
@@ -44,7 +62,7 @@ struct ConfigToggle: View {
         .confirmationDialog(saved?.isOn == true ? "Turn off “\(title)”?" : "Turn on “\(title)”?", isPresented: $asks) {
             Button(saved?.isOn == true ? "Turn Off" : "Turn On") { turn(saved?.isOn != true) }
         } message: {
-            Text(key.warning(on: saved?.isOn != true) ?? "")
+            Text(warning(saved?.isOn != true) ?? "")
         }
         ErrorText(doing.errors["read"] ?? doing.errors["set"])
     }

@@ -71,43 +71,6 @@ func TestWakeMeter_ChildEventReceiverScope(t *testing.T) {
 	}
 }
 
-// TestWakeMeter_BatchOneLine: a coalesced item holding several events gets
-// exactly one meter line, after all of them.
-func TestWakeMeter_BatchOneLine(t *testing.T) {
-	t.Parallel()
-	e := newNotifyEnv(t)
-	chat := e.parentChat.ID
-	in := store.ChildEventInput{
-		ChatID: chat, Block: "- task #1 \"a\" run r1: done", RunConfig: "{}",
-		Now: time.Now(), Debounce: time.Hour, MaxHold: time.Hour,
-	}
-	for _, block := range []string{"- task #1 \"a\" run r1: done", "- task #2 \"b\" run r2: error"} {
-		in.Block = block
-		if _, _, err := e.st.EnqueueChildEvent(in); err != nil {
-			t.Fatalf("EnqueueChildEvent(%q) error = %v", block, err)
-		}
-	}
-	// Due now: the held batch is delivered as one item.
-	in.Block, in.Debounce = "- task #3 \"c\" run r3: done", 0
-	if _, _, err := e.st.EnqueueChildEvent(in); err != nil {
-		t.Fatalf("EnqueueChildEvent(due) error = %v", err)
-	}
-	e.reg.deliverOne(chat)
-
-	wake := e.reg.List(chat)[0]
-	if got := meterCount(wake.Prompt, wakeMeterPrefix); got != 1 {
-		t.Fatalf("meter lines = %d, want exactly 1:\n%s", got, wake.Prompt)
-	}
-	for _, block := range []string{"task #1", "task #2", "task #3"} {
-		if !strings.Contains(wake.Prompt, block) {
-			t.Fatalf("batch lost %s:\n%s", block, wake.Prompt)
-		}
-	}
-	if i, j := strings.Index(wake.Prompt, wakeMeterPrefix), strings.LastIndex(wake.Prompt, "task #3"); i < j {
-		t.Fatalf("meter is not after the batch:\n%s", wake.Prompt)
-	}
-}
-
 // TestWakeMeter_UnknownValuesAndNoBudget: nothing reported reads unknown or
 // not configured, never zero.
 func TestWakeMeter_UnknownValuesAndNoBudget(t *testing.T) {

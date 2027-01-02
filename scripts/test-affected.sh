@@ -30,7 +30,7 @@ changed)
 	(
 		cd web
 		bun install
-		for pkg in @smind/ui @smind/relay-client @smind/relay-web; do
+		for pkg in @smind/ui @smind/relay-client @smind/relay-web @smind/client; do
 			bun run --filter "$pkg" test --changed "$base" --passWithNoTests
 		done
 	)

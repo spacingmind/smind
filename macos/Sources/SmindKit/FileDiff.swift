@@ -22,7 +22,11 @@ public struct FileDiff: Equatable, Sendable, Identifiable {
     }
 
     public struct Hunk: Equatable, Sendable, Identifiable {
-        public var id: Int
+        /// A type of its own: hunks and lines are both counted from 0, and a lazy list that holds two rows of one id
+        /// drops one of them. The only line of a new file was the one that never showed.
+        public struct ID: Hashable, Sendable { public var index: Int }
+
+        public var id: ID
         /// The part of its header after the line numbers: often the function it is in.
         public var context: String
         public var lines: [Line]
@@ -103,7 +107,7 @@ public struct FileDiff: Equatable, Sendable, Identifiable {
                 endHunk()
                 if file == nil { file = FileDiff(path: "") }
                 (old, oldLeft, new, newLeft) = (header.old, header.oldCount, header.new, header.newCount)
-                hunk = Hunk(id: file?.hunks.count ?? 0, context: header.context, lines: [], range: header.range)
+                hunk = Hunk(id: .init(index: file?.hunks.count ?? 0), context: header.context, lines: [], range: header.range)
             } else if hunk == nil, file != nil {
                 if line.hasPrefix("+++ "), let name = name(line.dropFirst(4)) {
                     file?.path = name

@@ -53,10 +53,16 @@ const STORED: Record<string, AutomationView> = {
     rails: { maxRunsPerHour: 1, dedupeWindowMinutes: 0, pauseAfterFailures: 3, memoryEnabled: false, memoryMaxBytes: 16384 },
     target: { taskId: 5, chatId: 6 },
   }),
-  "a workflow-backed automation": automation({
+  "an agent's schedule without a profile": automation({
     id: 5,
-    template: { profileId: 0, model: "", mode: "default", titleTemplate: "T", promptTemplate: "P", budgetUsd: 1, maxRunMinutes: 20, workflowId: 9 },
+    template: { profileId: 0, provider: "codex-native", model: "", mode: "default", titleTemplate: "T", promptTemplate: "P", budgetUsd: 1, maxRunMinutes: 20 },
     rails: FULL_RAILS,
+  }),
+  "an agent's heartbeat": automation({
+    id: 6,
+    template: { profileId: 0, model: "", mode: "default", titleTemplate: "T", promptTemplate: "P", budgetUsd: 1, maxRunMinutes: 20 },
+    rails: FULL_RAILS,
+    target: { taskId: 5, chatId: 6 },
   }),
 };
 

@@ -515,16 +515,6 @@ func getJSON(t *testing.T, url string, wantStatus int, into any) {
 	_ = json.NewDecoder(resp.Body).Decode(into)
 }
 
-func postLogin(t *testing.T, base, password string) *http.Response {
-	t.Helper()
-	b, _ := json.Marshal(map[string]string{"password": password})
-	resp, err := testHTTP.Post(base+"/api/login", "application/json", bytes.NewReader(b))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return resp
-}
-
 // ADR-0031 D8 (decided 2026-10-15): with a password the daemon token is never
 // served over HTTP, even to loopback, so (1) a default same-host nginx cannot
 // publish it and (2) the CLI, which reads the token file, still works.

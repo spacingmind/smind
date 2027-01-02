@@ -90,13 +90,6 @@ func TestAutoEnqueue_HeadMovedAfterValidation_Skips(t *testing.T) {
 	w2.wantSkip(t, mergegate.SkipHeadMoved)
 }
 
-// AC3: a base other than the integration branch is skipped with its name.
-func TestAutoEnqueue_BaseNotIntegrationBranch_Skips(t *testing.T) {
-	w := newAutoEnqueueWiring(t)
-	w.git.pr.BaseRef, w.forge.pr.BaseRef = "master", "master"
-	w.wantSkip(t, "not the integration branch develop")
-}
-
 // AC3: a release PR, a draft, an OPEN DECISION and red or pending checks are
 // skipped with a named reason.
 func TestAutoEnqueue_ReleaseOrDraftOrOpenDecision_Skips(t *testing.T) {

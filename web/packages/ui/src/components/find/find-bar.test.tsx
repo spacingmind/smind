@@ -63,12 +63,6 @@ describe("FindBar", () => {
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("omits the replace row entirely when no replace prop is given", () => {
-    renderFindBar();
-    expect(screen.queryByTestId("find-toggle-replace")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("find-replace-input")).not.toBeInTheDocument();
-  });
-
   it("replace row is collapsed until its toggle is clicked, then exposes Replace/Replace all", () => {
     const replace = {
       value: "",

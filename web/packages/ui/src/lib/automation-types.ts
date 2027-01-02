@@ -18,6 +18,8 @@ export interface AutomationSignalSpec {
 
 export interface AutomationTemplate {
   profileId: number;
+  /** Set on a schedule an agent wrote: its run's provider. `profileId` and `model` may then be empty. */
+  provider?: string;
   model: string;
   mode: string;
   autoAccept?: boolean;
@@ -27,8 +29,6 @@ export interface AutomationTemplate {
   maxRunMinutes: number;
   baseRef?: string;
   worktree?: "git" | "none";
-  /** Starts this workflow instead of one task; profileId and model are then unused. */
-  workflowId?: number;
 }
 
 export interface AutomationRails {

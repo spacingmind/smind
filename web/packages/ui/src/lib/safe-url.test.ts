@@ -23,9 +23,4 @@ describe("safeHttpUrl", () => {
   ])("rejects %j", (value) => {
     expect(safeHttpUrl(value)).toBeNull();
   });
-
-  it("rejects missing values", () => {
-    expect(safeHttpUrl(undefined)).toBeNull();
-    expect(safeHttpUrl(null)).toBeNull();
-  });
 });

@@ -33,6 +33,7 @@ var daemonVerbs = map[string]string{
 // profiles, grants or policy; only the read-only verbs below pass.
 var configAreas = map[string]bool{
 	"config": true, "profile": true, "permission": true, "policy": true, "set-password": true, "user": true,
+	"tools": true,
 }
 
 var readOnlyVerbs = map[string]bool{
@@ -65,7 +66,7 @@ func (fs *floorSeg) smindCLIRules() (FloorHit, bool) {
 		if len(words) > 1 && readOnlyVerbs[words[1]] {
 			return FloorHit{}, false
 		}
-		if len(words) == 1 && (verb == "policy" || verb == "profile" || verb == "permission" || verb == "config") {
+		if len(words) == 1 && (verb == "policy" || verb == "profile" || verb == "permission" || verb == "config" || verb == "tools") {
 			return FloorHit{}, false // bare area prints help
 		}
 		return floorHit(smindConfigID)

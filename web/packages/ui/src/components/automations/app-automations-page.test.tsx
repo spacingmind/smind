@@ -62,6 +62,7 @@ async function resolveSidebar(socket: FakeSocket): Promise<void> {
   respond(socket, "space.list", []);
   respond(socket, "task.list", [TASK]);
   respond(socket, "run.list", []);
+  respondAll(socket, "tools.list", { sets: [] });
   await flush();
 }
 

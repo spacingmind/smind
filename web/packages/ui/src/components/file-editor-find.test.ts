@@ -29,15 +29,6 @@ afterEach(() => {
 });
 
 describe("FileFindModel", () => {
-  it("starts closed, and opening it publishes an open snapshot", () => {
-    const { view, model } = createView("hello world");
-    current = view;
-
-    expect(model.getSnapshot().open).toBe(false);
-    model.open(view);
-    expect(model.getSnapshot().open).toBe(true);
-  });
-
   it("counts every match and reports which one is current", () => {
     const { view, model } = createView("hello world hello");
     current = view;

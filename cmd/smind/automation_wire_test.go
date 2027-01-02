@@ -15,12 +15,12 @@ import (
 	"github.com/spacingmind/smind/internal/scratch"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
-	"github.com/spacingmind/smind/internal/workflow"
 	"github.com/spacingmind/smind/internal/workspace"
 	"github.com/spacingmind/smind/internal/wsapi"
 )
 
 type starterEnv struct {
+	api     *wsapi.API
 	st      *store.Store
 	reg     *runs.Registry
 	starter automationStarter
@@ -60,7 +60,7 @@ func newStarterEnv(t *testing.T) *starterEnv {
 		t.Fatal(err)
 	}
 	lim := &automation.Limits{MaxBudgetUSD: 10}
-	return &starterEnv{st: st, reg: api.Runs, ws: ws, lim: lim,
+	return &starterEnv{api: api, st: st, reg: api.Runs, ws: ws, lim: lim,
 		starter: automationStarter{wm: wm, reg: api.Runs, runner: runner, db: st, limits: func() automation.Limits { return *lim }}}
 }
 
@@ -186,23 +186,6 @@ func TestAutomationStarter_RefusesUnattendedWithoutOptIn_NoTaskCreated(t *testin
 	}
 }
 
-// Fire now reaches the adapter on an RPC context that is cancelled as soon as
-// the handler returns; the run it started must not die with it (found by the
-// live pilot run: fire-now tasks ended "initialize: context canceled").
-func TestAutomationStarter_RunOutlivesTheCallersContext(t *testing.T) {
-	e := newStarterEnv(t)
-	prof := e.profile(t, store.AgentProfile{PermissionMode: "default"})
-	ctx, cancel := context.WithCancel(context.Background())
-	res, err := e.starter.Start(ctx, e.req(prof, automation.Template{Mode: "default", Model: "fake-model-a", BudgetUSD: 1}))
-	cancel() // the RPC handler returned
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := e.summary(t, res.TaskID); got.Status != runs.StatusDone {
-		t.Fatalf("run status = %q (%s), want done: the caller's context cancelled the agent", got.Status, got.Err)
-	}
-}
-
 func TestAutomationTemplate_WorktreeNone_ArchiveWhenDone(t *testing.T) {
 	e := newStarterEnv(t)
 	sm := scratch.New(t.TempDir())
@@ -254,79 +237,5 @@ func TestAutomationTemplate_WorktreeNone_ArchiveWhenDone(t *testing.T) {
 	}
 	if _, err := os.Stat(sm.Dir(id)); !os.IsNotExist(err) {
 		t.Fatalf("scratch remains: %v", err)
-	}
-}
-
-func TestAutomationTemplate_WorktreeNone_ProfileDefaultAndGitOverride(t *testing.T) {
-	e := newStarterEnv(t)
-	sm := scratch.New(t.TempDir())
-	e.starter.wm.SetScratchManager(sm)
-	orch := true
-	prof := e.profile(t, store.AgentProfile{OrchestrationTools: &orch, ChildPolicy: "profiles"})
-	for _, tc := range []struct{ mode, want string }{{"", "none"}, {"git", "git"}} {
-		req := e.req(prof, automation.Template{Worktree: tc.mode, BudgetUSD: 2, Model: "fake-model-a"})
-		result, err := e.starter.Start(context.Background(), req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = e.summary(t, result.TaskID)
-		task, err := e.st.GetTask(result.TaskID)
-		if err != nil || task.WorktreeMode != tc.want {
-			t.Fatalf("mode=%q task=%+v err=%v", tc.mode, task, err)
-		}
-	}
-}
-
-// TestPipeline_StartedByEventAutomation: an automation whose template names a
-// workflow starts a workflow run (origin automation, the firing's audit id)
-// on one task with the template's budget, its first step runs with the
-// workflow's profile, Status follows the workflow run, and Stop ends it.
-func TestPipeline_StartedByEventAutomation(t *testing.T) {
-	e := newStarterEnv(t)
-	prof := e.profile(t, store.AgentProfile{PermissionMode: "default"})
-	def, err := workflow.Parse("name: triage\nsteps:\n  - id: look\n    profile: lead\n    brief: \"Look at: {{.Input}}\"\n  - id: fix\n    profile: lead\n    brief: \"Fix what {{.Prev.ID}} found\"\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-	wf, _, err := e.st.SaveWorkflow(e.ws.ID, def.Name, def.JSON())
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.starter.workflows = workflow.New(e.st, workflowHost{wm: e.starter.wm, reg: e.reg, runner: e.starter.runner, db: e.st, limits: e.starter.limits})
-
-	req := e.req(prof, automation.Template{WorkflowID: wf.ID, BudgetUSD: 1.5})
-	req.Def.Template.ProfileID = 0
-	req.AuditID = 42
-	res, err := e.starter.Start(context.Background(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.TaskID == 0 || res.RunID != "" {
-		t.Fatalf("result = %+v, want the workflow's task and no single run", res)
-	}
-	wr, err := e.st.WorkflowRunByTask(res.TaskID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if wr.Origin != workflow.OriginAutomation || wr.AutomationAuditID == nil || *wr.AutomationAuditID != 42 || wr.Input != "hello from an automation" {
-		t.Fatalf("workflow run = %+v", wr)
-	}
-	task, err := e.st.GetTask(res.TaskID)
-	if err != nil || task.BudgetUSD == nil || *task.BudgetUSD != 1.5 {
-		t.Fatalf("task budget = %+v, %v", task.BudgetUSD, err)
-	}
-	if got := e.summary(t, res.TaskID); !strings.Contains(got.Prompt, "Look at: hello from an automation") {
-		t.Fatalf("first step prompt = %q", got.Prompt)
-	}
-	if st, err := e.starter.Status(res.TaskID, ""); err != nil || st.State == "" {
-		t.Fatalf("status = %+v, %v", st, err)
-	}
-	if wr, _ = e.st.GetWorkflowRun(wr.ID); wr.Status == store.WorkflowRunRunning {
-		if err := e.starter.Stop(res.TaskID, "budget"); err != nil {
-			t.Fatal(err)
-		}
-		if st, _ := e.starter.Status(res.TaskID, ""); st.State != string(runs.StatusStopped) {
-			t.Fatalf("status after stop = %+v", st)
-		}
 	}
 }

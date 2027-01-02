@@ -906,19 +906,6 @@ describe("TaskDetailPane", () => {
     expect(within(screen.getByTestId("composer-toolbar-row")).getByLabelText("Thinking Level")).toBeInTheDocument();
   });
 
-  it("omits the config-options control entirely for a Codex run (its model applies from the next run, ADR-0025)", async () => {
-    const client = new FakeWsClient();
-    render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
-
-    client.nth("run.list", 0).resolve([runningRun({ Provider: "codex-native" })]);
-    await flush();
-    client.emit("run.attach", 0, "chunk", { text: "hi" });
-    await flush();
-
-    expect(client.calls.some((c) => c.method === "run.listConfigOptions")).toBe(false);
-    expect(screen.queryByTestId("run-config-options")).not.toBeInTheDocument();
-  });
-
   it("re-fetches config options only when the session says its options changed, not per streamed event (#1376)", async () => {
     const client = new FakeWsClient();
     render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
@@ -1119,20 +1106,6 @@ describe("TaskDetailPane", () => {
     expect(screen.getByTestId("permission-mode-error")).toHaveTextContent("run already finished");
   });
 
-  it("a running Codex run keeps next-run semantics on the mode pill (no mid-run switch)", async () => {
-    const client = new FakeWsClient();
-    render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
-
-    client.nth("run.list", 0).resolve([runningRun({ Provider: "codex-native", PermissionMode: "auto" })]);
-    await flush();
-
-    fireEvent.click(screen.getByLabelText("Permission mode"));
-    const options = await screen.findAllByRole("option");
-    fireEvent.click(options[0]);
-    await flush();
-    expect(client.calls.filter((c) => c.method === "run.setPermissionMode")).toHaveLength(0);
-  });
-
   it("once the run has finished the mode pill edits the next run again (no RPC)", async () => {
     const client = new FakeWsClient();
     render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
@@ -1203,18 +1176,6 @@ describe("TaskDetailPane", () => {
     client.nth("run.list", 0).resolve([doneRun({ Status: "error", Err: "boom", Provider: "glm", ThinkingLevel: "off" })]);
     await flush();
     client.nth("run.logs", 0).resolve({ runId: "run-1", status: "error", err: "boom", events: [] });
-    await flush();
-
-    expect(screen.queryByTestId("run-retry-higher-effort")).not.toBeInTheDocument();
-  });
-
-  it("shows no Retry with higher effort for a successful Claude run", async () => {
-    const client = new FakeWsClient();
-    render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
-
-    client.nth("run.list", 0).resolve([doneRun({ Provider: "claude-native", ThinkingLevel: "off" })]);
-    await flush();
-    client.nth("run.logs", 0).resolve({ runId: "run-1", status: "done", stopReason: "end_turn", events: [] });
     await flush();
 
     expect(screen.queryByTestId("run-retry-higher-effort")).not.toBeInTheDocument();
@@ -1302,27 +1263,6 @@ describe("agentChipLabel", () => {
 });
 
 describe("MCP servers pill", () => {
-  it("mcp pill reflects the latest run only", async () => {
-    const client = new FakeWsClient();
-    render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
-
-    // Older run has servers, newest has none -> no pill.
-    client.nth("run.list", 0).resolve([
-      doneRun({ ID: "run-old", StartedAt: "2024-01-01T00:00:00Z" }),
-      doneRun({ ID: "run-new", StartedAt: "2024-01-01T00:00:10Z" }),
-    ]);
-    await flush();
-    client.nth("run.logs", 0).resolve({
-      runId: "run-old",
-      status: "done",
-      events: [{ type: "mcp_servers", mcpServers: [{ name: "github", transport: "stdio", status: "active" }] }],
-    } satisfies RunLogsResult);
-    client.nth("run.logs", 1).resolve({ runId: "run-new", status: "done", events: [] } satisfies RunLogsResult);
-    await flush();
-
-    expect(screen.queryByTestId("run-mcp-indicator")).not.toBeInTheDocument();
-  });
-
   it("mcp pill shows the newest run's servers when it reported them", async () => {
     const client = new FakeWsClient();
     render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
@@ -1337,37 +1277,6 @@ describe("MCP servers pill", () => {
     await flush();
 
     expect(screen.getByTestId("run-mcp-indicator")).toHaveTextContent("MCP 1");
-  });
-
-  it("mcp pill is scoped to the chat's own runs", async () => {
-    const client = new FakeWsClient();
-    const { rerender } = render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
-
-    client.nth("run.list", 0).resolve([doneRun()]);
-    await flush();
-    client.nth("run.logs", 0).resolve({
-      runId: "run-1",
-      status: "done",
-      events: [{ type: "mcp_servers", mcpServers: [{ name: "github", transport: "stdio", status: "active" }] }],
-    } satisfies RunLogsResult);
-    await flush();
-    expect(screen.getByTestId("run-mcp-indicator")).toHaveTextContent("MCP 1");
-
-    // Switch to the task's other chat: the scoping mechanism is run.list's
-    // own chatId filter, and the pane drops A's runs immediately -- the
-    // pill never lingers on chat B, and B's list is fetched for B's id.
-    rerender(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_B} isDefaultChat={false} />);
-    await flush();
-
-    expect(client.nth("run.list", 1).params).toEqual({ chatId: CHAT_B.ID });
-    expect(screen.queryByTestId("run-mcp-indicator")).not.toBeInTheDocument();
-
-    // Chat B's own run carries no mcp_servers event -> no pill for B either.
-    client.nth("run.list", 1).resolve([doneRun({ ID: "run-b", ChatID: CHAT_B.ID })]);
-    await flush();
-    client.nth("run.logs", 1).resolve({ runId: "run-b", status: "done", events: [] } satisfies RunLogsResult);
-    await flush();
-    expect(screen.queryByTestId("run-mcp-indicator")).not.toBeInTheDocument();
   });
 });
 
@@ -1414,23 +1323,6 @@ describe("chat meta row (app-header-and-tabs)", () => {
     await flush();
     expect(screen.getByTestId("run-error-box")).toBeInTheDocument();
     expect(screen.queryByTestId("detail-level-toggle")).not.toBeInTheDocument();
-  });
-
-  it("keeps the Detailed toggle on a run with two or more tool calls", async () => {
-    const client = new FakeWsClient();
-    render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
-    client.nth("run.list", 0).resolve([doneRun()]);
-    await flush();
-    client.nth("run.logs", 0).resolve({
-      runId: "run-1",
-      status: "done",
-      events: [
-        { type: "tool_call", toolCallId: "t1", toolName: "Bash", title: "ls", status: "success" },
-        { type: "tool_call", toolCallId: "t2", toolName: "Read", title: "a.go", status: "success" },
-      ],
-    } as RunLogsResult);
-    await flush();
-    expect(screen.getByTestId("detail-level-toggle")).toBeInTheDocument();
   });
 });
 

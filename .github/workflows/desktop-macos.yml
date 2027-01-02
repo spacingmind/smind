@@ -14,21 +14,12 @@ name: desktop-macos
 # The app bundles the matching darwin `smind` daemon (tauri.macos.conf.json
 # externalBin). When called from release-please.yml it reuses that run's
 # per-arch daemon artifact (`daemon-version` input) instead of compiling Go
-# a second time with different flags; on a PR (or manual run) there is no
+# a second time with different flags; on a manual run there is no
 # such artifact, so it builds the daemon itself with `task desktop:mac:daemon`
 # (stamped with the app version). See (removed 2026-12-09, see git history)
 #
-# Full app builds run after a merge to develop, not on every PR; PRs get the
-# cheaper Rust gate in desktop-check.yml.
+# Besides a release, these builds run only by hand (workflow_dispatch).
 on:
-  push:
-    branches: [develop]
-    paths:
-      - "desktop/**"
-      - "web/packages/ui/**"
-      # desktop/daemon-client compiles this proto (build.rs)
-      - "internal/relay/relaypb/**"
-      - ".github/workflows/desktop-macos.yml"
   workflow_dispatch:
   workflow_call:
     inputs:

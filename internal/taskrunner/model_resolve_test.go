@@ -69,9 +69,6 @@ func TestUnpinnedClaude_LauncherRefusesEmptyModel(t *testing.T) {
 		{"RunPromptIsolated", func(r *Runner, id int64, ev chan Event) error {
 			return r.RunPromptIsolated(t.Context(), id, id, ProviderClaudeNative, "hi", "", IsolationOptions{SystemPrompt: "s"}, ev)
 		}},
-		{"RunPromptProbe", func(r *Runner, id int64, ev chan Event) error {
-			return r.RunPromptProbe(t.Context(), id, id, ProviderClaudeNative, "hi", "", ProbeOptions{}, ev)
-		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

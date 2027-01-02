@@ -71,6 +71,8 @@ var browserReach = map[string]ReachRow{
 	IDGoose:        reachACP,
 	IDCursor:       reachACP,
 	IDAntigravity:  reachACP,
+	IDOMP:          reachACP,
+	IDMistralVibe:  reachACP,
 
 	ReachClassCustomACP: {Reach: ReachConditional, Mechanism: "session/new mcpServers", Why: whyACP, Images: "unknown"},
 	ReachClassPlugin:    {Reach: ReachNo, Mechanism: "none", Why: "a plugin provider never receives sMind's own MCP servers", Images: "unknown"},

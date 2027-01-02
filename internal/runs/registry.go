@@ -160,6 +160,8 @@ type Registry struct {
 	loopCfg atomic.Pointer[loopConfig]
 	// memoryCfg is orchestration.memory (#1293); nil = the defaults.
 	memoryCfg atomic.Pointer[MemorySettings]
+	// toolSwitch answers which optional tool sets are on; nil = all of them.
+	toolSwitch atomic.Pointer[func(string) bool]
 	// maxExchanges caps agent sends between one parent and child task (#1282); 0 = off.
 	maxExchanges atomic.Int64
 	exchanges    exchangeCounter
@@ -175,9 +177,6 @@ type Registry struct {
 	launchHooksSlot launchHooksSlot
 	observers       []Observer
 
-	// deliveryProvider, set by SetDeliveryProvider, prepares each user
-	// run's learned-skill delivery in drive. Guarded by observersMu.
-	deliveryProvider DeliveryProvider
 	// pluginSkills delivers plugin skills (SetPluginSkills; ADR-0042).
 	pluginSkills PluginSkillSource
 
@@ -265,6 +264,7 @@ type Registry struct {
 	// guards the notify* settings below. Never held with mu or deliverMu.
 	notifyMu       sync.Mutex
 	notifyParent   bool
+	agentTools     atomic.Bool
 	compact        compactState // chat compaction settings and summariser seam (#1151)
 	notifyDebounce time.Duration
 	notifyMaxHold  time.Duration
@@ -319,8 +319,8 @@ type Registry struct {
 	wakeMu    sync.Mutex
 	wakeTimer *time.Timer
 
-	// maxConcurrentRunsPerTree overrides defaultMaxConcurrentRunsPerTree
-	// when > 0 (see SetMaxConcurrentRunsPerTree). Guarded by mu.
+	// maxConcurrentRunsPerTree is the per-tree running-run cap, 0 = no limit
+	// (see SetMaxConcurrentRunsPerTree). Guarded by mu.
 	maxConcurrentRunsPerTree int
 	// goalShareRunSlots and goalShareDailyUSD (#1590) are the run slots
 	// and daily spend active goals share; 0 turns that share off. Guarded
@@ -334,9 +334,6 @@ type Registry struct {
 	// runEnvSource supplies a run's extra MCP environment by task (ADR-0045:
 	// the validator seat's verdict entry). Nil = none.
 	runEnvSource func(taskID int64) (map[string]string, bool)
-	// seatSource supplies a daemon-owned seat's spec by task (ADR-0047: the
-	// Steward review seat). Nil = none.
-	seatSource func(taskID int64) (SeatSpec, bool)
 
 	// archiving holds the task ids currently mid-archive (TryBeginArchive
 	// adds, its release func removes). While a task id is in it, every
@@ -344,7 +341,8 @@ type Registry struct {
 	// ErrTaskArchiving: closing the TOCTOU window where the archive guard
 	// sees no active run but a run starts between the check and the
 	// worktree removal. Guarded by mu.
-	archiving map[int64]bool
+	archiving         map[int64]bool
+	changingWorkspace map[int64]bool
 
 	// syncing holds the task ids mid git sync (TryBeginSync): push, update
 	// from base or update PR. Like archiving it refuses every run-start path
@@ -773,8 +771,8 @@ type run struct {
 	// persisted on the run row (store.Run.Model) so history shows the ask.
 	model string
 
-	// purpose is "" for a user run, else the system purpose ("reflect",
-	// "curate"; ADR-0026). Set at Start, immutable, persisted on the row.
+	// purpose is "" for a user run, else the system purpose.
+	// Set at Start, immutable, persisted on the row.
 	purpose string
 
 	// origin is who authored the prompt (human|orchestrator|agent, "" =
@@ -826,11 +824,6 @@ type run struct {
 	attachments attach.Set
 	attachStore *attach.Store
 
-	// offered is what the delivery provider offered this run (ADR-0026);
-	// set once in drive before the turn starts, read by finish. Guarded
-	// by mu.
-	offered OfferedInfo
-
 	// rateSignal is the latest rejected rate-limit signal the backend
 	// reported during the run (nil = none); failureKind/Window/ResetAt are
 	// the classified terminal reason of an error run (ADR-0041 B1). Guarded
@@ -856,10 +849,6 @@ type run struct {
 	// (system runs only; see WithIsolation). Not persisted: nothing
 	// re-drives a rehydrated run.
 	isolation *taskrunner.IsolationOptions
-
-	// probe, when set, drives the turn through RunPromptProbe (a sandboxed
-	// learning probe arm, system runs only; see WithProbe). Not persisted.
-	probe *taskrunner.ProbeOptions
 
 	// toolCallIDs is the set of distinct non-empty ToolCallIDs record saw
 	// on EventTypeToolCall events; its size is RunFinished.ToolCalls.
@@ -1230,10 +1219,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	if err := validateIsolation(provider, opts); err != nil {
 		return "", err
 	}
-	if err := validateProbe(provider, opts); err != nil {
-		return "", err
-	}
-	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, startModel(opts), reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider)
+	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, startModel(opts), reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider, false)
 	if err != nil {
 		return "", err
 	}
@@ -1358,7 +1344,6 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		attachments:        resolveStartOptions(opts).attachments,
 		attachStore:        resolveStartOptions(opts).attachStore,
 		isolation:          resolveStartOptions(opts).isolation,
-		probe:              resolveStartOptions(opts).probe,
 		worktree:           worktree,
 		startedAt:          time.Now(),
 		ctx:                runCtx,
@@ -1393,7 +1378,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	func() {
 		reg.mu.Lock()
 		defer reg.mu.Unlock()
-		if reg.taskArchivingLocked(taskID) {
+		if reg.taskArchivingLocked(taskID) || reg.changingWorkspace[p.task.WorkspaceID] {
 			archiving = true
 			return
 		}
@@ -1416,8 +1401,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 				return
 			}
 		}
-		if running := reg.runningInTreeLocked(treeRoot); running >= reg.maxConcurrentRunsPerTreeLocked() {
-			treeFull = &TreeBusyError{RootTaskID: treeRoot, Limit: reg.maxConcurrentRunsPerTreeLocked(), Running: running}
+		if treeFull = reg.treeFullLocked(treeRoot); treeFull != nil {
 			return
 		}
 		// #1068 (ADR-0027 R5): the caller-profile cap on running runs in
@@ -1682,8 +1666,9 @@ func (reg *Registry) explicitMode(opts []StartOption, mode string) bool {
 // prepareStart is Start's validation half: unknown task, chat resolution
 // and archiving, provider bind/match, the provider catalog, permission
 // settings (with default-mode normalization), and thinking level. Every
-// error is wrapped "runs: start: ..." exactly as before.
-func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, model string, explicitLevel, explicitMode, switchProvider bool) (startParams, error) {
+// error is wrapped "runs: start: ..." exactly as before. refuseAutoApprove
+// says the caller may not pick settings that approve tool calls by themselves.
+func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, model string, explicitLevel, explicitMode, switchProvider, refuseAutoApprove bool) (startParams, error) {
 	var switched *store.Chat
 	restore := func() {
 		if switched != nil {
@@ -1735,23 +1720,14 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 	if err := reg.checkPluginProviderAvailable(runner, checkProv); err != nil {
 		return fail(err)
 	}
-	if chat.Provider == nil {
-		if chat, err = wm.BindChatProvider(chat.ID, string(provider)); err != nil {
-			return fail(fmt.Errorf("runs: start: bind chat %d provider: %w", chat.ID, err))
-		}
+	boundElsewhere := func() error {
+		return fmt.Errorf("runs: start: chat %d is bound to provider %q, got %q: start a new chat for this provider (CLI: smind task chat new %d, then --chat <id>)", chat.ID, *chat.Provider, provider, taskID)
 	}
-	// Re-checked against chat as BindChatProvider actually left it, not
-	// just the pre-bind read above: store.BindChatProvider is a
-	// write-if-still-NULL, so two concurrent first prompts to the same
-	// unbound chat with different providers both reach this point seeing
-	// Provider == nil, but only one of them actually wins the bind -- the
-	// other's write silently no-ops and must still be rejected here rather
-	// than proceeding as if it had bound its own value.
 	var prevRun *store.Run
 	hadProviderSession := false
-	if *chat.Provider != string(provider) {
+	if chat.Provider != nil && *chat.Provider != string(provider) {
 		if !switchProvider {
-			return fail(fmt.Errorf("runs: start: chat %d is bound to provider %q, got %q: start a new chat for this provider (CLI: smind task chat new %d, then --chat <id>)", chat.ID, *chat.Provider, provider, taskID))
+			return fail(boundElsewhere())
 		}
 		if g := reg.gateFor(string(provider), time.Now()); g != nil && g.Hard() {
 			switch g.Reason {
@@ -1815,6 +1791,9 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 	if perm.Mode == "" {
 		perm.Mode = catalog.DefaultMode
 	}
+	if refuseAutoApprove && taskrunner.ModeAutoApproves(catalog, perm) {
+		return fail(fmt.Errorf("runs: start: a non-human caller may not pick an auto-approving permission configuration (permissionMode %q, autoAccept %t; ADR-0019); ask a human, or use a human-authored profile: pass profileId of a human-authored profile with the mode you need (see profile_list), or choose a mode that is not marked autoApproves in provider_list; a human can allow it for agents with `smind tools enable full-auto`", perm.Mode, perm.AutoAccept))
+	}
 
 	if !thinkingLevel.IsValid() {
 		return fail(fmt.Errorf("runs: start: invalid thinking level %q", thinkingLevel))
@@ -1828,6 +1807,19 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 	if explicitLevel {
 		if _, _, err := taskrunner.ResolveLevel(catalog, runner.RunnerKind(provider), model, thinkingLevel, true); err != nil {
 			return fail(fmt.Errorf("runs: start: %w", err))
+		}
+	}
+
+	// The bind is permanent, so it comes after every check above: a refused mode
+	// or a mistyped provider must not stay on the chat. It is a
+	// write-if-still-NULL: of two concurrent first prompts with different
+	// providers one wins, and the other is refused here.
+	if chat.Provider == nil {
+		if chat, err = wm.BindChatProvider(chat.ID, string(provider)); err != nil {
+			return fail(fmt.Errorf("runs: start: bind chat %d provider: %w", chat.ID, err))
+		}
+		if *chat.Provider != string(provider) {
+			return fail(boundElsewhere())
 		}
 	}
 
@@ -1932,9 +1924,7 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 
 	decider := runPermissionDecider{reg: reg, r: r}
 	var err error
-	if r.probe != nil {
-		err = runner.RunPromptProbe(ctx, r.taskID, r.chatID, r.provider, r.prompt, r.model, *r.probe, events)
-	} else if r.isolation != nil {
+	if r.isolation != nil {
 		err = runner.RunPromptIsolated(ctx, r.taskID, r.chatID, r.provider, r.prompt, r.model, *r.isolation, events)
 	} else {
 		prompt := r.prompt
@@ -2264,16 +2254,6 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		return optionID, "", nil
 	}
 
-	// A daemon-owned seat's floor (ADR-0047) judges every request before
-	// AutoAccept and the policy engine: it is always on, never parks a
-	// request and never notifies, and allow=false resolves to a deny.
-	if optionID, denyReason, handled := d.applySeatFloor(requestID, summary, detail, options); handled {
-		if optionID == "" {
-			return "", "", fmt.Errorf("runs: seat floor: no reject option offered for request %q: %+v", requestID, options)
-		}
-		return optionID, denyReason, nil
-	}
-
 	// A goal run's money and legal MCP calls (#1583) are refused before
 	// AutoAccept, the policy engine or a human could allow them; every other
 	// MCP call above read is logged for the goal and goes on as before.
@@ -2372,7 +2352,11 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 
 	ch := make(chan permissionAnswer, 1)
 	d.r.mu.Lock()
-	d.r.pendingPermissions[requestID] = &pendingPermission{ch: ch, options: options, carriesReason: carriesReason, grant: grant, askedAt: time.Now()}
+	d.r.pendingPermissions[requestID] = &pendingPermission{
+		ch: ch, options: options, carriesReason: carriesReason, grant: grant, askedAt: time.Now(),
+		summary: summary, detail: detail,
+		humanOnly: d.browser || d.r.origin == store.ChatQueueSourceRemote || floorHit != nil || askedByRule,
+	}
 	d.r.mu.Unlock()
 
 	if n := d.reg.getNotifier(); n != nil {
@@ -2419,22 +2403,28 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 				PermissionResolution: taskrunner.PermissionResolvedByHuman,
 				PermissionActor:      answer.actor,
 			}
+			if answer.agent {
+				resolved.PermissionResolution = taskrunner.PermissionResolvedByAgent
+			}
 			if answer.saveGrant && grant != nil {
 				if id := d.saveGrant(requestID, grant, answer.actor, answer.runnerOptIn); id != 0 {
 					resolved.PermissionRuleID = fmt.Sprintf("grant-saved:%d", id)
 				}
 			}
 			d.reg.record(d.r, resolved)
-			d.notifyResolved(requestID, optionID, "human")
-			if policyOn {
-				outcome := permpolicy.OutcomeHumanDeny
+			d.notifyResolved(requestID, optionID, string(resolved.PermissionResolution))
+			if policyOn || answer.agent {
+				outcome, allow := permpolicy.OutcomeHumanDeny, permpolicy.OutcomeHumanAllow
+				if answer.agent {
+					outcome, allow = permpolicy.OutcomeAgentDeny, permpolicy.OutcomeAgentAllow
+				}
 				if o, ok := optionByID(options, optionID); ok && strings.HasPrefix(o.Kind, "allow") {
-					outcome = permpolicy.OutcomeHumanAllow
+					outcome = allow
 				}
 				d.recordPolicyOutcomeBy(d.policyRequest(requestID, summary, detail), outcome, answer.actor)
 			}
 			if permSpan != nil {
-				permSpan.End(trace.StatusOK, nil, trace.StringAttr("permission.resolution", "human"))
+				permSpan.End(trace.StatusOK, nil, trace.StringAttr("permission.resolution", string(resolved.PermissionResolution)))
 			}
 			return optionID, answer.reason, nil
 
@@ -2637,6 +2627,10 @@ func (reg *Registry) RespondPermissionWithReason(runID, requestID, optionID, rea
 // (e.g. "user:alice" when optional users and roles are enabled; Issue #1299).
 // An empty actor behaves identically to RespondPermissionWithReason.
 func (reg *Registry) RespondPermissionAs(runID, requestID, optionID, reason, actor string) (delivered bool, err error) {
+	return reg.respondPermission(runID, requestID, optionID, reason, actor, "")
+}
+
+func (reg *Registry) respondPermission(runID, requestID, optionID, reason, actor, agentKind string) (delivered bool, err error) {
 	if reason != "" {
 		if reason, err = SanitizeDenyReason(reason); err != nil {
 			return false, err
@@ -2653,13 +2647,20 @@ func (reg *Registry) RespondPermissionAs(runID, requestID, optionID, reason, act
 		r.mu.Unlock()
 		return false, fmt.Errorf("runs: permission request %q: %w", requestID, ErrNotFound)
 	}
+	if agentKind != "" {
+		optionID, err = pp.agentOption(agentKind)
+		if err != nil {
+			r.mu.Unlock()
+			return false, err
+		}
+	}
 	if reason != "" {
 		if o, found := optionByID(pp.options, optionID); !found || !strings.HasPrefix(o.Kind, "reject") {
 			r.mu.Unlock()
 			return false, fmt.Errorf("%w: only a deny option can carry a reason", ErrDenyReason)
 		}
 	}
-	answer := permissionAnswer{optionID: optionID, actor: actor}
+	answer := permissionAnswer{optionID: optionID, actor: actor, agent: agentKind != ""}
 	if pp.carriesReason {
 		answer.reason = reason
 	}
@@ -2674,8 +2675,9 @@ func (reg *Registry) RespondPermissionAs(runID, requestID, optionID, reason, act
 	}
 }
 
-// permissionAnswer is what a human's answer sends to the blocked Decide call.
+// permissionAnswer carries one response to the blocked Decide call.
 type permissionAnswer struct {
+	agent    bool
 	optionID string
 	reason   string
 	// saveGrant is a human's "allow always in this project" (RespondPermissionScoped,
@@ -2689,6 +2691,9 @@ type permissionAnswer struct {
 // arrives on, the options it offered, and whether the provider can pass a
 // human's deny reason to the model.
 type pendingPermission struct {
+	summary       string
+	detail        *taskrunner.PermissionDetail
+	humanOnly     bool
 	askedAt       time.Time
 	escalated     bool
 	ch            chan permissionAnswer
@@ -2830,7 +2835,6 @@ func (reg *Registry) finish(r *run, err error) {
 	}
 	usage := r.usage
 	toolCalls := len(r.toolCallIDs)
-	offered := r.offered
 	cause := agentErrorCause(r.history)
 	rateSignal := r.rateSignal
 	permCause := r.permCause
@@ -2878,7 +2882,7 @@ func (reg *Registry) finish(r *run, err error) {
 		if permissionCause := permissionFailureCause(stopReason, permCause, err); permissionCause != "" {
 			errMsg = joinErrorCause(permissionCause, errMsg)
 		}
-		if r.isolation != nil || r.probe != nil {
+		if r.isolation != nil {
 			errMsg = clipErrMsg(errMsg)
 		}
 	default:
@@ -2969,7 +2973,7 @@ func (reg *Registry) finish(r *run, err error) {
 		}
 		// ADR-0041 F1: a rate limit with a known, future reset puts the
 		// provider on cooldown. An unknown reset sets none (never guess a
-		// time); system runs (probe/reflect/curate) and model-scoped windows
+		// time); system runs and model-scoped windows
 		// never do.
 		now := time.Now()
 		if failure.IsPlanLimit(fail.Kind) && fail.ResetAt != nil && fail.ResetAt.After(now) && r.purpose == "" && windowBlocksProvider(fail.Window) {
@@ -3025,7 +3029,6 @@ func (reg *Registry) finish(r *run, err error) {
 	reg.notifyObservers(RunFinished{
 		RunID: r.id, TaskID: r.taskID, ChatID: r.chatID, Provider: string(r.provider),
 		Purpose: observerPurpose(r.purpose), Status: string(status), StopReason: stopReason, Model: r.model, Origin: r.origin, FailureKind: fail.Kind, FailureAction: failureActionOf(fail.Kind, string(r.provider), r.model, fail.Window, fail.ResetAt, nil, 0), ToolCalls: toolCalls,
-		OfferedSkillIDs: offered.SkillIDs, OfferedMeasured: offered.Measured,
 	})
 	reg.stage("published")
 
@@ -3372,7 +3375,14 @@ func (reg *Registry) CloseAll() {
 			r.mu.Lock()
 			isRunning := r.status == StatusRunning
 			r.mu.Unlock()
-			if isRunning {
+			if !isRunning {
+				continue
+			}
+			select {
+			case <-r.closedCh:
+				// Rebuilt from a row that still said running: nothing drives
+				// it, so stopping it changes nothing and this would never end.
+			default:
 				running = append(running, r)
 			}
 		}

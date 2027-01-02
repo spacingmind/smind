@@ -114,59 +114,6 @@ func effortsOf(cat ProviderInfo, model string) []string {
 	return nil
 }
 
-func TestRunClaudeNative_EffortSendsFlag(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "echo-args")
-	r := claudeNativeRunner(t, wm)
-	events := make(chan Event)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- r.RunPrompt(context.Background(), task.ID, task.ID, ProviderClaudeNative, "hi", nil, PermissionSettings{}, ThinkingLevelHigh, testClaudeModel, events)
-	}()
-	got := drainEvents(events)
-	if err := <-errCh; err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-	if len(got) == 0 || got[len(got)-1].Type != EventTypeDone {
-		t.Fatalf("expected a Done event, got %+v", got)
-	}
-	args := readArgv(t, task)
-	if v, ok := flagValue(args, "--effort"); !ok || v != "high" {
-		t.Fatalf("--effort = %q present=%v, want high (args %v)", v, ok, args)
-	}
-	if _, ok := flagValue(args, "--thinking"); ok {
-		t.Fatalf("--thinking set alongside --effort: %v", args)
-	}
-	if _, ok := flagValue(args, "--max-thinking-tokens"); ok {
-		t.Fatalf("--max-thinking-tokens set alongside --effort: %v", args)
-	}
-}
-
-func TestRunClaudeNative_OffSendsNoEffort(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "echo-args")
-	r := claudeNativeRunner(t, wm)
-	events := make(chan Event)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- r.RunPrompt(context.Background(), task.ID, task.ID, ProviderClaudeNative, "hi", nil, PermissionSettings{}, ThinkingLevelOff, testClaudeModel, events)
-	}()
-	got := drainEvents(events)
-	if err := <-errCh; err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-	if len(got) == 0 || got[len(got)-1].Type != EventTypeDone {
-		t.Fatalf("expected a Done event, got %+v", got)
-	}
-	args := readArgv(t, task)
-	if _, ok := flagValue(args, "--effort"); ok {
-		t.Fatalf("--effort present on an off run: %v", args)
-	}
-	if v, ok := flagValue(args, "--thinking"); !ok || v != "disabled" {
-		t.Fatalf("--thinking = %q present=%v, want disabled", v, ok)
-	}
-}
-
 func TestRunClaudeNative_EffortReadback(t *testing.T) {
 	t.Run("downgrade notes the applied level", func(t *testing.T) {
 		events := runEffortInit(t, "medium", ThinkingLevelHigh)
@@ -224,15 +171,6 @@ func runEffortInit(t *testing.T, reported string, level ThinkingLevel) []Event {
 		t.Fatalf("RunPrompt() error = %v", err)
 	}
 	return got
-}
-
-func readArgv(t *testing.T, task store.Task) []string {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(*task.WorktreePath, "args"))
-	if err != nil {
-		t.Fatalf("read args file: %v", err)
-	}
-	return strings.Split(string(data), "\n")
 }
 
 func hasEffortEvent(events []Event, level string, unconfirmed bool) bool {

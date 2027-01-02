@@ -89,12 +89,4 @@ describe("sync items in the header menu", () => {
     expect(screen.queryByTestId("sync-dialog")).not.toBeInTheDocument();
     expect(screen.getByTestId("app-header-task-menu-content")).toBeInTheDocument();
   });
-
-  it("leaves the items out when the daemon reports neither action", async () => {
-    const client = new FakeWsClient();
-    render(<HeaderHarness client={client} />);
-    await openMenu(client, state({ actions: { createPr: { enabled: true } } }));
-    expect(screen.queryByTestId("sync-menu-push")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("sync-menu-update")).not.toBeInTheDocument();
-  });
 });

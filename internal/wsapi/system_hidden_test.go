@@ -51,7 +51,7 @@ func newSysFixture(t *testing.T) *sysFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sys, ch, err := wm.CreateSystemTask(w.ID, "learning", repo)
+	sys, ch, err := wm.CreateSystemTask(w.ID, "system", repo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestSystemTask_NoNotifierEvents(t *testing.T) {
 		TopicChatCreated, TopicChatUpdated, TopicChatArchived, TopicChatQueueUpdated)
 
 	// Creating a system task fires nothing.
-	if _, _, err := f.wm.CreateSystemTask(f.ws.ID, "learning 2", f.ws.Path); err != nil {
+	if _, _, err := f.wm.CreateSystemTask(f.ws.ID, "system 2", f.ws.Path); err != nil {
 		t.Fatal(err)
 	}
 	if got := queued(sub); len(got) != 0 {
@@ -174,47 +174,7 @@ func TestSystemTask_NoNotifierEvents(t *testing.T) {
 	}
 }
 
-func TestSystemRun_NotNotifiedOrListed(t *testing.T) {
-	t.Parallel()
-	f := newSysFixture(t)
-	sub := f.subscribe(TopicRunStatus, TopicPermissionPending, TopicPermissionResolved)
-
-	sysRun := f.startRun(t, f.sys.ID, f.sysCh.ID, runs.WithPurpose("reflect"))
-	userRun := f.startRun(t, f.user.ID, 0)
-	f.waitFinished(t, sysRun)
-	f.waitFinished(t, userRun)
-
-	for _, e := range queued(sub) {
-		p, ok := e.Payload.(runStatusPayload)
-		if !ok {
-			t.Fatalf("unexpected event %+v", e)
-		}
-		if p.RunID == sysRun {
-			t.Fatalf("system run published run.status: %+v", p)
-		}
-	}
-	var seenUser bool
-	for _, e := range queued(sub) {
-		if e.Payload.(runStatusPayload).RunID == userRun {
-			seenUser = true
-		}
-	}
-	if !seenUser {
-		t.Fatal("user run published no run.status (positive control)")
-	}
-
-	var list []runs.RunSummary
-	callResult(t, f, "run.list", map[string]any{}, &list)
-	if len(list) != 1 || list[0].ID != userRun {
-		t.Fatalf("run.list = %+v, want only the user run", list)
-	}
-	callResult(t, f, "run.list", map[string]any{"taskId": f.sys.ID}, &list)
-	if len(list) != 0 {
-		t.Fatalf("run.list(system task) = %+v", list)
-	}
-}
-
-func TestUsage_LearningBucketSplit(t *testing.T) {
+func TestUsage_ExcludesSystemRuns(t *testing.T) {
 	t.Parallel()
 	f := newSysFixture(t)
 	sysRun := f.startRun(t, f.sys.ID, f.sysCh.ID, runs.WithPurpose("reflect"))
@@ -242,39 +202,9 @@ func TestUsage_LearningBucketSplit(t *testing.T) {
 		t.Fatalf("usage.summary by task = %+v, want only the user task", summary)
 	}
 
-	var learning learningUsageResult
-	callResult(t, f, "usage.learning", map[string]any{}, &learning)
-	if learning.Runs != 1 || learning.InputTokens != 1000 || learning.OutputTokens != 200 || learning.CostUSD != 0.5 {
-		t.Fatalf("usage.learning = %+v", learning)
-	}
-
 	var tree treeResult
 	callResult(t, f, "task.tree", map[string]any{"workspaceId": f.ws.ID}, &tree)
 	if len(tree.Nodes) != 1 || tree.Nodes[0].Usage.Own.Runs != 1 || *tree.Nodes[0].Usage.Own.InputTokens != 10 {
 		t.Fatalf("task.tree usage = %+v", tree.Nodes)
-	}
-}
-
-func TestUsage_ProbeBucketSeparate(t *testing.T) {
-	t.Parallel()
-	f := newSysFixture(t)
-	reflectRun := f.startRun(t, f.sys.ID, f.sysCh.ID, runs.WithPurpose("reflect"))
-	f.waitFinished(t, reflectRun)
-	probeRun := f.startRun(t, f.sys.ID, f.sysCh.ID, runs.WithPurpose("probe"))
-	f.waitFinished(t, probeRun)
-	for id, cost := range map[string]float64{reflectRun: 0.5, probeRun: 0.3} {
-		if err := f.db.UpsertRunUsage(store.RunUsage{RunID: id, TaskID: f.sys.ID, Provider: "glm", Source: "t",
-			InputTokens: ptr(int64(100)), OutputTokens: ptr(int64(10)), CostUSD: ptr(cost)}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var learning, probe learningUsageResult
-	callResult(t, f, "usage.learning", map[string]any{}, &learning)
-	callResult(t, f, "usage.probe", map[string]any{}, &probe)
-	if learning.Runs != 1 || learning.CostUSD != 0.5 {
-		t.Errorf("usage.learning = %+v, want only the reflect run (0.5)", learning)
-	}
-	if probe.Runs != 1 || probe.CostUSD != 0.3 {
-		t.Errorf("usage.probe = %+v, want only the probe run (0.3)", probe)
 	}
 }

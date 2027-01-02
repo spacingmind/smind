@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 func TestMCPRunList_LimitFields(t *testing.T) {
@@ -95,7 +97,38 @@ func TestMCPCatalog_InstructionsCarryHostOnce(t *testing.T) {
 	// fields per item) and its instructions line, about 1100 bytes, raised
 	// with #1577 (the Human approved the issue on 2026-12-16); the rest is
 	// margin.
-	if total > 63100 {
-		t.Fatalf("tools/list+instructions = %d bytes, want <= 63100", total)
+	// 63100 -> 64400: for read-only tools_list and model_suggest, their
+	// instructions, and task_new's run fields. This
+	// is the size with every optional tool set on; the default is far smaller
+	// (next check).
+	// 64400 -> 80000 (#1776): the opt-in schedule, permission answer, workspace,
+	// terminal and dev script tools. Nobody gets all sets by default, so this
+	// only catches a runaway description.
+	if total > 80000 {
+		t.Fatalf("tools/list+instructions = %d bytes, want <= 80000", total)
+	}
+	// What an agent gets by default: no optional tool set.
+	off := func(string) bool { return false }
+	small := len(mcpInstructionsFor(off))
+	for _, tool := range res.Tools {
+		if toolsets.ToolVisible(tool.Name, off) {
+			// Annotations tell the client when to ask; the model does not read them.
+			t := *tool
+			t.Annotations = nil
+			one, _ := json.Marshal(t)
+			small += len(one) + 1
+		}
+	}
+	if small > 49500 {
+		t.Fatalf("default tools/list+instructions = %d bytes, want <= 49500", small)
+	}
+}
+
+// A reply read before the store has joined its pieces still comes back whole.
+func TestShapeTaskLogEvents_FinalReplyInPieces(t *testing.T) {
+	events := []mcpRunEvent{{Type: "text", Text: "P"}, {Type: "text", Text: "ONG"}, {Type: "done"}}
+	got := shapeTaskLogEvents(events, taskLogsInput{FinalOnly: true})
+	if len(got) != 1 || got[0].Text != "PONG" {
+		t.Fatalf("final reply = %+v, want PONG", got)
 	}
 }

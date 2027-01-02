@@ -14,10 +14,10 @@ import (
 func TestBuiltinsAreRegistered(t *testing.T) {
 	t.Parallel()
 	got := strings.Join(New().IDs(), ",")
-	if got != "antigravity,claude-native,cline,codex-native,copilot,cursor,glm,goose,grok-native,kimi,opencode" {
+	if got != "antigravity,claude-native,cline,codex-native,copilot,cursor,glm,goose,grok-native,kimi,mistral-vibe,omp,opencode" {
 		t.Fatalf("built-in ids = %s", got)
 	}
-	wantOrder := strings.Join([]string{IDClaudeNative, IDGLM, IDKimi, IDCodexNative, IDGrokNative, IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor, IDAntigravity}, ",")
+	wantOrder := strings.Join([]string{IDClaudeNative, IDGLM, IDKimi, IDCodexNative, IDGrokNative, IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor, IDAntigravity, IDOMP, IDMistralVibe}, ",")
 	if got := strings.Join(BuiltinIDs(), ","); got != wantOrder {
 		t.Fatalf("BuiltinIDs order = %s, want %s", got, wantOrder)
 	}
@@ -46,8 +46,8 @@ func TestSetCustom_ACPAndInstance(t *testing.T) {
 	if c.Runner != RunnerClaude || c.Extends != IDClaudeNative || !c.IsInstance() || c.Base() != IDClaudeNative {
 		t.Fatalf("instance = %+v", c)
 	}
-	// The instance runs the base's code but keeps its own reflector and account out of it.
-	if c.Reflect || c.AccountProvider != "" || c.Delivery != DeliveryProjection || !c.ToolEvents {
+	// The instance runs the base's code but does not inherit its account.
+	if c.AccountProvider != "" || c.Delivery != DeliveryProjection {
 		t.Fatalf("instance capabilities = %+v", c)
 	}
 	if c.Env["CLAUDE_CONFIG_DIR"] != "/d" {
@@ -190,13 +190,15 @@ func TestACPProvider_AllFive_RowsRegister(t *testing.T) {
 	t.Parallel()
 	r := New()
 	wantCommand := map[string][]string{
-		IDOpenCode: {"opencode", "acp"},
-		IDCopilot:  {"copilot", "--acp"},
-		IDCline:    {"cline", "--acp"},
-		IDGoose:    {"goose", "acp"},
-		IDCursor:   {"cursor-agent", "acp"},
+		IDOpenCode:    {"opencode", "acp"},
+		IDCopilot:     {"copilot", "--acp"},
+		IDCline:       {"cline", "--acp"},
+		IDGoose:       {"goose", "acp"},
+		IDCursor:      {"cursor-agent", "acp"},
+		IDOMP:         {"omp", "acp"},
+		IDMistralVibe: {"vibe-acp"},
 	}
-	for _, id := range []string{IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor} {
+	for _, id := range []string{IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor, IDOMP, IDMistralVibe} {
 		s, ok := r.Get(id)
 		if !ok {
 			t.Fatalf("%s: not registered", id)
@@ -223,7 +225,7 @@ func TestACPProvider_AllFive_RowsRegister(t *testing.T) {
 	if s, _ := r.Get(IDCursor); s.Health.MinVersion != "2026.01.01" {
 		t.Errorf("cursor: Health.MinVersion = %q, want 2026.01.01", s.Health.MinVersion)
 	}
-	for _, id := range []string{IDCopilot, IDCline, IDGoose, IDCursor} {
+	for _, id := range []string{IDCopilot, IDCline, IDGoose, IDCursor, IDOMP, IDMistralVibe} {
 		if s, _ := r.Get(id); !s.Health.Unverified {
 			t.Errorf("%s: Health.Unverified must be true", id)
 		}
@@ -240,7 +242,7 @@ func TestACPProvider_OpenCode_SpecRegistersWithoutSwitchEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	lab, _ := r.Get("opencode-lab")
-	if lab.Runner != RunnerACP || !lab.ToolEvents || lab.Delivery != DeliveryPreface {
+	if lab.Runner != RunnerACP || lab.Delivery != DeliveryPreface {
 		t.Fatalf("registered spec = %+v", lab)
 	}
 	b, _ := r.Get(IDOpenCode)
@@ -329,7 +331,7 @@ func TestAntigravityBuiltinSpec(t *testing.T) {
 	if !reflect.DeepEqual(s.HealthCommand, []string{"agy"}) {
 		t.Errorf("HealthCommand = %v, want [agy]", s.HealthCommand)
 	}
-	if !s.SupportsAutoAccept || !s.LiveModeSwitch || s.Images != "unknown" || !s.ToolEvents || s.Delivery != DeliveryPreface {
+	if !s.SupportsAutoAccept || !s.LiveModeSwitch || s.Images != "unknown" || s.Delivery != DeliveryPreface {
 		t.Errorf("antigravity flags = %+v", s)
 	}
 	if s.Health.VersionArg != "--version" || s.Health.MinVersion != "1.5.1" || !s.Health.Unverified {

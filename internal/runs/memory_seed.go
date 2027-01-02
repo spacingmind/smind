@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // MemorySettings is orchestration.memory (#1293) as the registry uses it.
@@ -57,6 +58,9 @@ func (reg *Registry) MemoryWriteNeedsApproval(kind string) bool {
 // the task's active entries, then its workspace's, most recent first, as
 // many as fit the read budget. "" when there are none or the read is off.
 func (reg *Registry) memorySeed(r *run, task store.Task) string {
+	if !reg.ToolOn(toolsets.Memory) {
+		return ""
+	}
 	budget := reg.MemorySettings().ReadBudgetTokens * memoryBytesPerToken
 	if budget <= 0 {
 		return ""

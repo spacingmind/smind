@@ -12,7 +12,7 @@ import (
 	"github.com/spacingmind/smind/internal/fleet/hello"
 	"github.com/spacingmind/smind/internal/fleet/registry"
 	"github.com/spacingmind/smind/internal/fleet/wire"
-	"github.com/spacingmind/smind/internal/learning/redact"
+	"github.com/spacingmind/smind/internal/redact"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"

@@ -1,0 +1,31 @@
+export { connect } from "./client.ts";
+export type { ConnectOptions } from "./config.ts";
+export { CallAbortedError, ConnectionClosedError, RpcError } from "./errors.ts";
+export type {
+  CallOptions,
+  EffortInfo,
+  ModeInfo,
+  ModelInfo,
+  ModelSuggestion,
+  ModelSuggestions,
+  ModelSuggestParams,
+  ProviderEntry,
+  ProviderGate,
+  ProviderListParams,
+  ProviderListResult,
+  RunEvent,
+  RunQueuedResult,
+  RunStartedResult,
+  RunStartParams,
+  RunStartResult,
+  RunSteeredResult,
+  RunWaitResult,
+  SkippedModel,
+  SmindClient,
+  Task,
+  TaskArchiveParams,
+  TaskCreateParams,
+  TaskListParams,
+  Workspace,
+  WorkspacePolicy,
+} from "./types.ts";

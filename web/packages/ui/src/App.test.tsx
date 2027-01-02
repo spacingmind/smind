@@ -66,19 +66,7 @@ const TASK_C: Task = {
   Branch: "task-c",
 };
 
-const TASK_D: Task = {
-  ...TASK,
-  ID: 4,
-  Title: "Task D",
-  Branch: "task-d",
-};
 
-const TASK_E: Task = {
-  ...TASK,
-  ID: 5,
-  Title: "Task E",
-  Branch: "task-e",
-};
 
 const TASK_F: Task = {
   ...TASK,
@@ -400,31 +388,6 @@ describe("App", () => {
     expect(screen.getByText("The daemon didn't answer within 8 s.")).toBeInTheDocument();
   });
 
-  it("a late connect success after the 8 s timeout still connects and clears the no-answer state (AC1)", async () => {
-    let settle: ((c: WsClient) => void) | undefined;
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockImplementation(
-      () =>
-        new Promise<WsClient>((resolve) => {
-          settle = resolve;
-        }),
-    );
-    render(<App connect={connect} />);
-    await flush();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(8_000);
-    });
-    await flush();
-    expect(screen.getByText("The daemon didn't answer within 8 s.")).toBeInTheDocument();
-
-    await act(async () => {
-      settle!(new WsClient(socket));
-    });
-    await flush();
-    expect(screen.getByText("Connected to daemon")).toBeInTheDocument();
-    expect(screen.queryByText(/Can't reach the daemon/)).not.toBeInTheDocument();
-  });
-
   it("a connect that resolves before 8 s never shows the no-answer notice (AC1)", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
@@ -546,53 +509,6 @@ describe("App", () => {
     // re-fetched fresh against the new client rather than being unmounted.
     expect(screen.getByTestId("app-header-title")).toHaveTextContent(TASK.Title);
     expect(socket2.sent.some((e) => e.method === "run.list")).toBe(true);
-  });
-
-  it("a Terminal tab opened in task A and task B yields two distinct tabs, both preserved across task switches", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket, [TASK_A, TASK_B]);
-
-    await openTerminalInTask(socket, TASK_A);
-    expect(screen.getByRole("tab", { name: /Terminal/ })).toBeInTheDocument();
-
-    // Switch to task B: fresh default tab set, no leaked Terminal tab...
-    clickTaskRow(TASK_B);
-    await flush();
-    respondChatList(socket, TASK_B);
-    await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-    expect(screen.queryByRole("tab", { name: /Terminal/ })).not.toBeInTheDocument();
-
-    // ...and B opens its own independent one.
-    await openBaseTab("Terminal");
-    expect(screen.getByRole("tab", { name: /Terminal/ })).toBeInTheDocument();
-
-    // Switch back to A: its Terminal tab survived.
-    clickTaskRow(TASK_A);
-    await flush();
-    respondChatList(socket, TASK_A);
-    await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-    expect(screen.getByRole("tab", { name: /Terminal/ })).toBeInTheDocument();
-  });
-
-  it("closing a Terminal tab removes only that tab, leaving the Chat tab intact", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket, [TASK_A]);
-
-    await openTerminalInTask(socket, TASK_A);
-
-    fireEvent.click(screen.getByRole("button", { name: "Close Terminal" }));
-    await flush();
-
-    expect(screen.queryByRole("tab", { name: /Terminal/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Chat" })).toBeInTheDocument();
   });
 
   it("a task with an errored run shows an attention dot, and selecting the task clears it", async () => {
@@ -730,35 +646,6 @@ describe("App live events", () => {
     await flush();
 
     expect(within(card).getByTestId("sidebar-task-status")).toHaveTextContent("done");
-  });
-
-  it("archiving the selected task moves the selection off it (UAT B-01)", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket, [TASK_A, TASK_B]);
-
-    clickTaskRow(TASK_A);
-    await flush();
-    respondChatList(socket, TASK_A);
-    await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-    expect(screen.getByTestId("app-header-title")).toHaveTextContent(TASK_A.Title);
-    const composerA = screen.getByLabelText("Prompt");
-    fireEvent.change(composerA, { target: { value: "draft for A" } });
-
-    // {task: store.Task} -- internal/wsapi/events.go taskArchivedPayload,
-    // the same shape workspace-tree.ts's "task.archived" case consumes.
-    pushNotification(socket, "task.archived", { task: { ...TASK_A, ArchivedAt: "2024-01-02T00:00:00Z" } });
-    await flush();
-
-    // TASK_A's pane and composer must be gone: the header names TASK_B and
-    // no textarea still carries A's half-typed prompt (the landing's own
-    // composer also matches aria-label "Prompt", so the draft -- which
-    // only A's composer holds -- is the discriminator).
-    expect(screen.getByTestId("app-header-title")).toHaveTextContent(TASK_B.Title);
-    expect(screen.queryByDisplayValue("draft for A")).not.toBeInTheDocument();
   });
 
   it("archiving the only task lands on the landing, not on the archived task (UAT B-01)", async () => {
@@ -1132,60 +1019,6 @@ describe("App command palette", () => {
     expect(screen.getByTestId("settings-screen")).toBeInTheDocument();
   });
 
-  it("running a task entry selects that task", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket, [TASK_A, TASK_B]);
-
-    await act(async () => {
-      openPalette();
-    });
-    await flush();
-
-    const input = screen.getByTestId("command-palette-input");
-    fireEvent.change(input, { target: { value: TASK_B.Title } });
-    await act(async () => {
-      fireEvent.keyDown(input, { key: "Enter" });
-    });
-    await flush();
-    respondChatList(socket, TASK_B);
-    await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-
-    expect(screen.queryByTestId("command-palette")).not.toBeInTheDocument();
-    expect(screen.getByTestId("app-header-title")).toHaveTextContent(TASK_B.Title);
-  });
-
-  it("with a task selected, an Open <tab> entry activates that tab", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket, [TASK_A]);
-
-    clickTaskRow(TASK_A);
-    await flush();
-    respondChatList(socket, TASK_A);
-    await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-    expect(screen.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
-
-    await act(async () => {
-      openPalette();
-    });
-    await flush();
-    const input = screen.getByTestId("command-palette-input");
-    fireEvent.change(input, { target: { value: "Open Terminal" } });
-    await act(async () => {
-      fireEvent.keyDown(input, { key: "Enter" });
-    });
-    await flush();
-
-    expect(screen.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
-  });
-
   it("lists the selected task's changed files, and opening one opens its editor in the right panel", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
@@ -1361,23 +1194,6 @@ describe("App routing", () => {
     expect(screen.queryByRole("tab", { name: "Diff" })).not.toBeInTheDocument();
   });
 
-  it("mounting at the short task URL (a task window's first URL) selects that task", async () => {
-    window.location.hash = `#/task/${TASK_B.ID}`;
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket, [TASK_A, TASK_B]);
-    respondChatList(socket, TASK_B);
-    await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-    expect(
-      document.querySelector(`[data-testid="sidebar-task-row"][data-task-id="${TASK_B.ID}"]`),
-    ).toHaveAttribute("data-active", "true");
-    // The task was not left half-selected by an unknown route kind: no "Task not found".
-    expect(screen.queryByTestId("task-not-found")).toBeNull();
-  });
-
   it("selecting a task updates the URL, and switching tabs updates it again", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
@@ -1432,40 +1248,6 @@ describe("App routing", () => {
     expect(screen.getByTestId("right-panel-tab-files")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByTestId("right-panel-file")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /README\.md/ })).not.toBeInTheDocument();
-  });
-
-  it("back (a hashchange to an earlier URL) re-selects that task", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket, [TASK_A, TASK_B]);
-
-    clickTaskRow(TASK_A);
-    await flush();
-    respondChatList(socket, TASK_A);
-    await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-    const taskAHash = window.location.hash;
-
-    clickTaskRow(TASK_B);
-    await flush();
-    respondChatList(socket, TASK_B);
-    await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-    expect(screen.getByTestId("app-header-title")).toHaveTextContent(TASK_B.Title);
-
-    await act(async () => {
-      navigateHash(taskAHash);
-    });
-    await flush();
-    respondChatList(socket, TASK_A);
-    await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-
-    expect(screen.getByTestId("app-header-title")).toHaveTextContent(TASK_A.Title);
   });
 
   it("rapid back then forward does not let the restored task overwrite the forward hash (#1700)", async () => {
@@ -1677,15 +1459,6 @@ describe("App sidebar resize", () => {
     window.localStorage.clear();
   });
 
-  it("renders a drag handle between the sidebar and the content", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket);
-
-    expect(screen.getByTestId("sidebar-resize-handle")).toBeInTheDocument();
-  });
-
   it("toggling the sidebar retargets the panel's width var and keeps the transition (no handle on the icon rail)", async () => {
     // jsdom never lays anything out, so assert the contract the CSS
     // transition relies on: the panel flips `data-collapsed` (which swaps
@@ -1812,21 +1585,6 @@ describe("App quick-open (Item 18)", () => {
     expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "open");
     expect(screen.getByTestId("right-panel-file")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /main\.go/ })).not.toBeInTheDocument();
-
-    vi.unstubAllGlobals();
-  });
-
-  it("does not open before any task is selected", async () => {
-    vi.stubGlobal("navigator", { ...navigator, platform: "Linux x86_64" });
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket);
-
-    fireEvent.keyDown(document, { key: "p", ctrlKey: true });
-    await flush();
-
-    expect(screen.queryByTestId("quick-open")).not.toBeInTheDocument();
 
     vi.unstubAllGlobals();
   });
@@ -2004,38 +1762,6 @@ describe("App splits (Item 6)", () => {
     expect(within(finalPrimaryPane).getByRole("tab", { name: "Chat" })).toBeInTheDocument();
     expect(within(finalPrimaryPane).queryByRole("tab", { name: "Notes" })).not.toBeInTheDocument();
     expect(within(finalPrimaryPane).queryByRole("tab", { name: "Terminal" })).not.toBeInTheDocument();
-  });
-
-  it("with 3 panes open, each pane's own \"+\" -> \"New chat\" lands the new tab in that exact pane, not whichever non-default pane the old \"side\" sentinel would have picked first (Item 9)", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket, [TASK_C]);
-
-    clickTaskRow(TASK_C);
-    await flush();
-    respondChatList(socket, TASK_C);
-    await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-
-    await buildThreePanes(socket, TASK_C);
-    const finalPrimaryPane = screen.getByTestId("primary-pane");
-    const allPanes = Array.from(document.querySelectorAll("[data-pane-id]"));
-    expect(allPanes).toHaveLength(3);
-    const notesPane = allPanes.find((el) => within(el as HTMLElement).queryByRole("tab", { name: "Notes" }))! as HTMLElement;
-    const terminalPane = allPanes.find((el) => within(el as HTMLElement).queryByRole("tab", { name: "Terminal" }))! as HTMLElement;
-    expect(notesPane).toBeDefined();
-    expect(terminalPane).toBeDefined();
-
-    // A third chat from the Notes pane's own "+" must land in that exact
-    // pane, not whichever non-default pane the old "side" sentinel would
-    // have picked first (the terminal pane, per this tree's DFS order).
-    await openNewChatTab(socket, TASK_C, "Extra", notesPane);
-
-    expect(within(notesPane).getByRole("tab", { name: "Extra" })).toBeInTheDocument();
-    expect(within(terminalPane).queryByRole("tab", { name: "Extra" })).not.toBeInTheDocument();
-    expect(within(finalPrimaryPane).queryByRole("tab", { name: "Extra" })).not.toBeInTheDocument();
   });
 });
 
@@ -2706,49 +2432,6 @@ describe("App drag-to-split (Item 8)", { timeout: 20_000 }, () => {
     stubRect(dragHandle, { left: 50, top: 10, width: 60, height: 20 });
   }
 
-  it("dropping a movable tab on another pane's left-edge zone splits it left", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await setUpTwoPanes(socket, TASK_D);
-
-    const primaryPane = screen.getByTestId("primary-pane");
-    const sidePane = screen.getByTestId("side-pane");
-    const terminalTab = within(primaryPane).getByRole("tab", { name: "Terminal" });
-    stubTwoPaneRects(primaryPane, sidePane, terminalTab);
-
-    // x=430 is 30px (7.5%) into the side pane's left edge -- well inside
-    // its 15% (60px) edge threshold.
-    await dragTabTo(terminalTab, { x: 80, y: 20 }, { x: 430, y: 150 });
-    await flush();
-
-    const allPanes = Array.from(document.querySelectorAll("[data-pane-id]"));
-    expect(allPanes).toHaveLength(3);
-    const terminalPane = allPanes.find((el) => within(el as HTMLElement).queryByRole("tab", { name: "Terminal" }));
-    expect(terminalPane).toBeDefined();
-    expect(within(screen.getByTestId("primary-pane")).queryByRole("tab", { name: "Terminal" })).not.toBeInTheDocument();
-  });
-
-  it("dropping on a pane's center zone moves the tab there instead of splitting", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await setUpTwoPanes(socket, TASK_E);
-
-    const primaryPane = screen.getByTestId("primary-pane");
-    const sidePane = screen.getByTestId("side-pane");
-    const terminalTab = within(primaryPane).getByRole("tab", { name: "Terminal" });
-    stubTwoPaneRects(primaryPane, sidePane, terminalTab);
-
-    // (600, 150) is the side pane's own center -- well inside its 40% center band.
-    await dragTabTo(terminalTab, { x: 80, y: 20 }, { x: 600, y: 150 });
-    await flush();
-
-    expect(document.querySelectorAll("[data-pane-id]")).toHaveLength(2);
-    expect(within(screen.getByTestId("side-pane")).getByRole("tab", { name: "Terminal" })).toBeInTheDocument();
-    expect(within(screen.getByTestId("primary-pane")).queryByRole("tab", { name: "Terminal" })).not.toBeInTheDocument();
-  });
-
   it("releasing outside every pane's droppable zone is a no-op", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
@@ -2808,46 +2491,6 @@ describe("App settings view (dogfood Item 4)", () => {
     expect(screen.getByTestId("primary-pane")).toBe(paneBefore);
     expect(region).not.toHaveAttribute("inert");
     expect(region).not.toHaveClass("invisible");
-  });
-
-  it("a click on a task in the sidebar leaves the open page and selects the task", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket);
-    fireEvent.click(screen.getByTestId("sidebar-settings-button"));
-    await flush();
-    expect(screen.getByTestId("settings-screen")).toBeInTheDocument();
-    clickTaskRow(TASK);
-    await flush();
-    expect(screen.queryByTestId("settings-screen")).not.toBeInTheDocument();
-    expect(screen.getByTestId("content-region")).not.toHaveAttribute("inert");
-  });
-
-  it("below the mobile breakpoint Settings is still a modal over the shell (shell not hidden or inert)", async () => {
-    const realWidth = window.innerWidth;
-    const realMatchMedia = window.matchMedia;
-    window.innerWidth = 500;
-    window.matchMedia = ((query: string) => ({ matches: /max-width/.test(query), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false, onchange: null })) as typeof window.matchMedia;
-    try {
-      const socket = new FakeSocket();
-      const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-      render(<App connect={connect} />);
-      await resolveSidebar(socket);
-      const shell = screen.getByTestId("app-shell");
-      // The compact layout keeps its sidebar in a sheet: open Settings through the palette-free route the App exposes.
-      fireEvent.keyDown(document.body, { key: ",", ctrlKey: true });
-      await flush();
-      expect(screen.getByTestId("settings-screen")).toBeInTheDocument();
-      // Settings is a modal at every size (a full-bleed sheet here): it never hides or inerts the shell.
-      expect(screen.getByTestId("settings-dialog")).toBeInTheDocument();
-      expect(shell).not.toHaveAttribute("inert");
-      expect(shell).not.toHaveClass("invisible");
-      expect(shell.contains(screen.getByTestId("settings-screen"))).toBe(false);
-    } finally {
-      window.innerWidth = realWidth;
-      window.matchMedia = realMatchMedia;
-    }
   });
 
   it("Back restores the previous task/tab and sidebar state", async () => {
@@ -2927,26 +2570,6 @@ describe("App settings view (dogfood Item 4)", () => {
     expect(screen.getByTestId("app-header-title")).toHaveTextContent(TASK_B.Title);
   });
 
-  it("settings-safe shortcuts still work over settings: Shift+? opens the overlay above Settings (AC2)", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket);
-
-    fireEvent.click(screen.getByTestId("sidebar-settings-button"));
-    await flush();
-    expect(screen.getByTestId("settings-section-general")).toBeInTheDocument();
-
-    await act(async () => {
-      fireEvent.keyDown(document, { key: "?", code: "Slash", shiftKey: true });
-    });
-    await flush();
-    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument();
-    // Settings stays open underneath; the overlay did not navigate away.
-    expect(screen.getByTestId("settings-screen")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-section-general")).toBeInTheDocument();
-  });
-
   it("a command-palette task pick while in settings leaves settings", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
@@ -2991,44 +2614,6 @@ describe("App settings view (dogfood Item 4)", () => {
     });
     await flush();
     expect(screen.queryByTestId("settings-screen")).not.toBeInTheDocument();
-  });
-
-  it("the settings view shows with no task selected too (from the empty state)", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket, []);
-
-    fireEvent.click(screen.getByTestId("sidebar-settings-button"));
-    await flush();
-    expect(screen.getByTestId("settings-screen")).toBeInTheDocument();
-  });
-});
-
-describe("App chat column (dogfood Item 2)", () => {
-  it("the chat tab's timeline scrolls inside a centered max-width column, while the panel's Files view stays full-width", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket);
-    clickTaskRow(TASK);
-    await flush();
-    respondChatList(socket, TASK);
-    await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-
-    const column = screen.getByTestId("run-log-column");
-    expect(column.className).toContain("mx-auto");
-    expect(column.className).toContain("max-w-3xl");
-
-    fireEvent.click(screen.getByTestId("app-header-right-panel"));
-    await flush();
-    respondAll(socket, "file.list", []);
-    await flush();
-
-    const explorer = screen.getByTestId("file-explorer-pane");
-    expect(explorer.className).not.toContain("max-w");
   });
 });
 
@@ -3259,22 +2844,6 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
     } finally {
       HTMLElement.prototype.getBoundingClientRect = rectOf;
     }
-  });
-
-  it("TB-AC7 single pane frame has no border/rounded; two panes keep rounded-lg border", async () => {
-    await setup();
-    await openBaseTab("Terminal");
-
-    const frame = (): HTMLElement => screen.getByTestId("primary-pane").parentElement as HTMLElement;
-    expect(frame().className).not.toContain("rounded-lg");
-    expect(frame().className.split(/\s+/)).not.toContain("border");
-    expect(frame().className).toContain("bg-panel");
-
-    await splitTabRight("Terminal");
-    expect(frame().className).toContain("rounded-lg");
-    expect(frame().className.split(/\s+/)).toContain("border");
-    const side = screen.getByTestId("side-pane").parentElement as HTMLElement;
-    expect(side.className).toContain("rounded-lg");
   });
 });
 

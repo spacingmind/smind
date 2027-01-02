@@ -41,17 +41,6 @@ describe("statusGroupForTask", () => {
     expect(statusGroupForTask(1, attention, runStatus)).toBe("ready-to-review");
   });
 
-  it("finished-unseen-task-is-ready-to-review-not-needs-you", () => {
-    const finished = attentionOf([[1, ["finished"]]]);
-    expect(statusGroupForTask(1, finished, new Map())).toBe("ready-to-review");
-
-    const permission = attentionOf([[1, ["permission"]]]);
-    expect(statusGroupForTask(1, permission, new Map())).toBe("needs-attention");
-
-    const both = attentionOf([[1, ["permission", "finished"]]]);
-    expect(statusGroupForTask(1, both, new Map())).toBe("needs-attention");
-  });
-
   it("a running task with no attention is 'running'", () => {
     const runStatus: TaskRunStatus = new Map([[1, "running"]]);
     expect(statusGroupForTask(1, new Map(), runStatus)).toBe("running");

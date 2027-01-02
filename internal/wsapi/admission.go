@@ -47,8 +47,8 @@ import (
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/runs"
-	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // subtreeHopLimit bounds the parent_task_id walk in isInSubtree (same bound
@@ -76,8 +76,17 @@ func managed(p store.AgentProfile) bool {
 // callerSeat loads the profile the caller's run was launched with. ok is
 // false (and no rule applies) for a caller whose run has no profile, whose
 // profile no longer exists, or whose profile is not managed. A store error
-// fails closed.
+// fails closed. While the seat-rules tool set is off nobody is a managed seat.
 func (a *seatAdmission) callerSeat(rc *requestContext) (p store.AgentProfile, ok bool, err error) {
+	if !a.reg.ToolOn(toolsets.SeatRules) {
+		return store.AgentProfile{}, false, nil
+	}
+	return a.managedProfile(rc)
+}
+
+// managedProfile is callerSeat without the seat-rules switch: the caller's
+// managed profile, whether or not its rules apply now.
+func (a *seatAdmission) managedProfile(rc *requestContext) (p store.AgentProfile, ok bool, err error) {
 	st, err := a.reg.State(rc.ident.runID)
 	if err != nil {
 		return store.AgentProfile{}, false, forbidden("your run has ended")
@@ -102,9 +111,9 @@ func (a *seatAdmission) callerSeat(rc *requestContext) (p store.AgentProfile, ok
 // managed profile with an empty policy (not reachable through the profile
 // registry, which normalises it to "none") is treated as "none".
 func mayLaunch(seat, target store.AgentProfile) bool {
-	// Only the daemon starts the steward seat (ADR-0047 §1): a Lead can
-	// never launch it, whatever its childPolicy allows.
-	if target.Name == steward.SeatProfileName {
+	// Only the daemon runs the Steward profile's model: a Lead can never
+	// launch it, whatever its childPolicy allows.
+	if target.Name == profiles.StewardProfileName {
 		return false
 	}
 	switch seat.ChildPolicy {
@@ -195,8 +204,11 @@ func (a *seatAdmission) archivedTask(task int64) bool {
 // run.logs of an archived task's runs, and the persisted history behind
 // them) inside the caller's own task subtree, for every run-scoped caller.
 // Live reads are untouched. A request that does not decode is left to its
-// handler.
+// handler. The any-workspace set lifts the limit.
 func (a *seatAdmission) admitArchivedRead(rc *requestContext, method string, raw json.RawMessage) error {
+	if a.reg.ToolOn(toolsets.AnyWorkspace) {
+		return nil
+	}
 	switch method {
 	case "task.list":
 		var p struct {

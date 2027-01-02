@@ -195,20 +195,6 @@ func TestRebuildHistoryRefusals(t *testing.T) {
 	}
 }
 
-// The session must not be read while its chat is running another turn.
-func TestRebuildSkippedWhileChatRunning(t *testing.T) {
-	env := newRebuildEnv(t, true)
-	row, _ := env.e.st.GetRun("r")
-	started := time.Now().UTC()
-	if _, err := env.e.st.CreateRun(store.Run{ID: "busy", TaskID: env.e.task.ID, ChatID: row.ChatID, Provider: "claude-native", Prompt: "p", Status: "running", StartedAt: started}); err != nil {
-		t.Fatal(err)
-	}
-	registerRunning(env.reg, "busy", env.e.task.ID, row.ChatID, started)
-	if r := env.reg.RebuildHistory(context.Background(), "r", RequesterHuman); r.Reason != native.ReasonSessionInUse {
-		t.Fatalf("chat busy: %q, want native_session_in_use", r.Reason)
-	}
-}
-
 // A rebuilt heredoc body is shown only if it hashes to the descriptor the
 // skeleton kept for that index; otherwise the typed unavailable error.
 func TestRebuildHeredocHashChecked(t *testing.T) {

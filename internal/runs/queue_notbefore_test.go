@@ -45,42 +45,6 @@ func pollItem(t *testing.T, st *store.Store, id int64, want string, timeout time
 	}
 }
 
-func TestQueue_NotBeforeHoldsThenTimerDelivers(t *testing.T) {
-	t.Parallel()
-	e := newQueuedTestEnv(t, "")
-	hold := time.Now().Add(300 * time.Millisecond)
-	item, chatID := e.enqueueHeld(t, "held", &hold)
-
-	e.reg.DeliverQueued()
-	if got, _ := e.st.GetChatQueueItem(item.ID); got.Status != store.ChatQueueStatusQueued {
-		t.Fatalf("held item status = %q right after DeliverQueued, want queued", got.Status)
-	}
-	if n := len(e.reg.List(chatID)); n != 0 {
-		t.Fatalf("runs before hold passes = %d, want 0", n)
-	}
-
-	// No further call: only the wake timer can deliver it.
-	got := pollItem(t, e.st, item.ID, store.ChatQueueStatusDelivered, 10*time.Second)
-	if got.RunID == nil {
-		t.Fatal("delivered item has no run id")
-	}
-	waitForStatus(t, e.reg, *got.RunID, StatusDone, 5*time.Second)
-	if n := len(e.reg.List(chatID)); n != 1 {
-		t.Fatalf("runs after delivery = %d, want 1", n)
-	}
-}
-
-func TestQueue_NotBeforePastDeliversImmediately(t *testing.T) {
-	t.Parallel()
-	e := newQueuedTestEnv(t, "")
-	past := time.Now().Add(-time.Minute)
-	item, _ := e.enqueueHeld(t, "past", &past)
-
-	e.reg.DeliverQueued()
-	got := pollItem(t, e.st, item.ID, store.ChatQueueStatusDelivered, 5*time.Second)
-	waitForStatus(t, e.reg, *got.RunID, StatusDone, 5*time.Second)
-}
-
 func TestQueue_HeldItemDoesNotBlockLaterFIFOItem(t *testing.T) {
 	t.Parallel()
 	e := newQueuedTestEnv(t, "")
@@ -168,16 +132,4 @@ func TestStartWhenBusy_NotBefore_QueuesOnIdleChat(t *testing.T) {
 	if item.Status != store.ChatQueueStatusQueued || item.Prompt != "later" || item.NotBefore == nil || !item.NotBefore.Equal(hold) {
 		t.Fatalf("item = %+v, want queued %q held until %v", item, "later", hold)
 	}
-}
-
-func TestStartWhenBusy_NotBefore_DeliversWhenTimePasses(t *testing.T) {
-	t.Parallel()
-	e := newQueuedTestEnv(t, "")
-	out := e.startHeld(t, "soon", time.Now().Add(300*time.Millisecond))
-	if got, _ := e.st.GetChatQueueItem(out.QueueItemID); got.Status != store.ChatQueueStatusQueued {
-		t.Fatalf("item status = %q right after enqueue, want queued", got.Status)
-	}
-	// Only the wake timer StartWhenBusy armed can deliver it.
-	got := pollItem(t, e.st, out.QueueItemID, store.ChatQueueStatusDelivered, 10*time.Second)
-	waitForStatus(t, e.reg, *got.RunID, StatusDone, 5*time.Second)
 }

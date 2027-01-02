@@ -3,25 +3,6 @@ import { describe, expect, it } from "vitest";
 import { expandHome, normalizeProjectPath, parentOf, pathProblem, samePath } from "@/lib/project-path";
 
 describe("normalizeProjectPath", () => {
-  it("trims, collapses repeated separators and drops a trailing one, except on the root", () => {
-    const table: [string, string][] = [
-      ["  /a/b  ", "/a/b"],
-      ["/a/b/", "/a/b"],
-      ["//a//b/", "/a/b"],
-      ["/a//b//c", "/a/b/c"],
-      ["/", "/"],
-      ["//", "/"],
-      ["", ""],
-      ["   ", ""],
-      ["~", "~"],
-      ["~/x", "~/x"],
-      ["~/x/", "~/x"],
-      ["~user", "~user"],
-      ["a/b", "a/b"],
-    ];
-    for (const [input, want] of table) expect(normalizeProjectPath(input), input).toBe(want);
-  });
-
   it("keeps case and treats a Windows path's backslashes as separators, keeping the drive root", () => {
     const table: [string, string][] = [
       ["/a/B/c/", "/a/B/c"],

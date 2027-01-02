@@ -81,16 +81,16 @@ async function turnOn(page: Page, id: string) {
   return confirm
 }
 
-const KEYS = ['automations.enabled', 'automations.paused', 'plugins.enabled', 'fleet.enabled', 'learning.enabled']
-const HOMES = ['config-automations-enabled', 'config-plugins-enabled', 'config-fleet-enabled', 'config-learning-enabled']
+const KEYS = ['automations.enabled', 'automations.paused', 'plugins.enabled', 'fleet.enabled']
+const HOMES = ['config-automations-enabled', 'config-plugins-enabled', 'config-fleet-enabled']
 
 type Row = { key: string; value: string; default: string; source: string; restart: boolean; writable: boolean; env?: string }
 const row = (key: string, over: Partial<Row> = {}): Row => ({
   key,
-  value: key === 'learning.enabled' ? 'true' : 'false',
-  default: key === 'learning.enabled' ? 'true' : 'false',
+  value: 'false',
+  default: 'false',
   source: 'default',
-  restart: key === 'fleet.enabled' || key === 'learning.enabled',
+  restart: key === 'fleet.enabled',
   writable: true,
   ...over,
 })
@@ -180,29 +180,6 @@ test('UC5-03 fleet on the real daemon shows the restart notice', async ({ app },
   await shot(page, testInfo, 'UC5-03-on')
 })
 
-test('UC5-04 learning kill switch on the real daemon', async ({ app }, testInfo) => {
-  const { page, daemon } = app
-  const file = resetConfig(daemon)
-  await app.openApp()
-  await openSettings(page, 'learned-skills')
-  const id = 'config-learning-enabled'
-  await expect(sw(page, id)).toBeVisible()
-  await expect(sw(page, id)).toHaveAttribute('aria-checked', 'true')
-
-  await sw(page, id).click() // turning off asks nothing
-  await expect(page.getByTestId(`${id}-dialog`)).toHaveCount(0)
-  await expect(sw(page, id)).toHaveAttribute('aria-checked', 'false')
-  await expect.poll(() => readConfig(file)).toContain('learning:')
-  expect(readConfig(file)).toMatch(/enabled: false/)
-  await expect(page.getByTestId(`${id}-restart`)).toBeVisible()
-  await shot(page, testInfo, 'UC5-04-off')
-
-  await (await turnOn(page, id)).click()
-  await expect(sw(page, id)).toHaveAttribute('aria-checked', 'true')
-  await expect.poll(() => readConfig(file)).toMatch(/enabled: true/)
-  await shot(page, testInfo, 'UC5-04-on-again')
-})
-
 test('UC5-05 pause and resume on the real daemon', async ({ app }, testInfo) => {
   const { page, daemon } = app
   const file = resetConfig(daemon)
@@ -233,7 +210,6 @@ test('UC5-06 relay-style read-only', async ({ app }, testInfo) => {
     ['automations', HOMES[0]],
     ['plugins', HOMES[1]],
     ['hosts', HOMES[2]],
-    ['learned-skills', HOMES[3]],
   ]) {
     await openSettings(page, section)
     await expect(page.getByTestId(`${id}-read-only`)).toContainText("Change this on the daemon's machine")
@@ -247,28 +223,28 @@ test('UC5-06 relay-style read-only', async ({ app }, testInfo) => {
 test('UC5-07 env-overridden', async ({ app }, testInfo) => {
   const { page } = app
   const sets = await stubConfig(page, {
-    rows: KEYS.map((k) => (k === 'learning.enabled' ? row(k, { value: 'false', source: 'env', env: 'SMIND_LEARNING', writable: false }) : row(k))),
+    rows: KEYS.map((k) => (k === 'fleet.enabled' ? row(k, { value: 'false', source: 'env', env: 'SMIND_TEST_OVERRIDE', writable: false }) : row(k))),
   })
   await app.openApp()
-  await openSettings(page, 'learned-skills')
-  const id = 'config-learning-enabled'
+  await openSettings(page, 'hosts')
+  const id = 'config-fleet-enabled'
   await expect(sw(page, id)).toBeDisabled()
-  await expect(page.getByTestId(`${id}-env`)).toHaveText('Overridden by SMIND_LEARNING')
+  await expect(page.getByTestId(`${id}-env`)).toHaveText('Overridden by SMIND_TEST_OVERRIDE')
   await shot(page, testInfo, 'UC5-07-env')
   expect(sets).toEqual([])
 })
 
 test('UC5-08 refusal', async ({ app }, testInfo) => {
   const { page } = app
-  const refusal = 'overridden by SMIND_LEARNING, unset it first'
-  const sets = await stubConfig(page, { setError: refusal })
+  const refusal = 'overridden by SMIND_TEST_OVERRIDE, unset it first'
+  const sets = await stubConfig(page, { setError: refusal, rows: KEYS.map((k) => row(k, { value: k === 'fleet.enabled' ? 'true' : 'false' })) })
   await app.openApp()
-  await openSettings(page, 'learned-skills')
-  const id = 'config-learning-enabled'
+  await openSettings(page, 'hosts')
+  const id = 'config-fleet-enabled'
   await expect(sw(page, id)).toHaveAttribute('aria-checked', 'true')
   await sw(page, id).click()
-  await expect(page.getByTestId(`${id}-error`)).toContainText('Overridden by SMIND_LEARNING, unset it first')
+  await expect(page.getByTestId(`${id}-error`)).toContainText('Overridden by SMIND_TEST_OVERRIDE, unset it first')
   await expect(sw(page, id)).toHaveAttribute('aria-checked', 'true')
-  expect(sets).toEqual([{ key: 'learning.enabled', value: 'false' }])
+  expect(sets).toEqual([{ key: 'fleet.enabled', value: 'false' }])
   await shot(page, testInfo, 'UC5-08-refusal')
 })

@@ -20,7 +20,6 @@ public struct Automation: Decodable, Identifiable, Equatable, Sendable {
             public var budgetUsd = 0.0
             public var maxRunMinutes = 0
             public var baseRef, worktree: String?
-            public var workflowId: Int64?
         }
         public struct Rails: Codable, Equatable, Sendable {
             public var maxRunsPerHour = 0
@@ -103,13 +102,13 @@ extension Automation.Definition {
             if signal.conclusions?.isEmpty != false { return "Choose which results start it." }
         }
         if signal.kind == "github.pr", signal.prEvents?.isEmpty == true { return "Choose what starts it." }
-        // A follow-up runs with the settings of its chat, a workflow with those of its steps.
-        if target == nil, template.workflowId == nil {
+        // A follow-up runs with the settings of its chat.
+        if target == nil {
             if template.profileId == 0 { return "Choose a profile." }
             if template.model.allSatisfy(\.isWhitespace) { return "Name the model. Automations do not take a provider's default." }
         }
         if template.titleTemplate.allSatisfy(\.isWhitespace) { return "It needs a title for its tasks." }
-        if template.promptTemplate.allSatisfy(\.isWhitespace), template.workflowId == nil { return "It needs a prompt." }
+        if template.promptTemplate.allSatisfy(\.isWhitespace) { return "It needs a prompt." }
         return nil
     }
 

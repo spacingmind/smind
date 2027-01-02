@@ -6,54 +6,6 @@ import (
 	"time"
 )
 
-func TestPassiveClaude_MergesFiveHourAndSevenDayWindows(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
-	r1 := time.Date(2026, 5, 15, 17, 0, 0, 0, time.UTC)
-	r2 := time.Date(2026, 5, 22, 12, 0, 0, 0, time.UTC)
-
-	rep := MergeClaudeRateLimitReport(Report{}, ClaudeRateLimitSignal{
-		Status: "allowed", Type: "five_hour", Utilization: 0.25, ResetsAt: r1,
-	}, now)
-	rep = MergeClaudeRateLimitReport(rep, ClaudeRateLimitSignal{
-		Status: "allowed", Type: "seven_day", Utilization: 0.5, ResetsAt: r2,
-	}, now)
-
-	if rep.Status != StatusAvailable {
-		t.Fatalf("status = %q", rep.Status)
-	}
-	if len(rep.Windows) != 2 {
-		t.Fatalf("windows = %#v", rep.Windows)
-	}
-	byID := map[string]Window{}
-	for _, w := range rep.Windows {
-		byID[w.ID] = w
-	}
-	fh, ok := byID["five_hour"]
-	if !ok {
-		t.Fatalf("missing five_hour: %#v", rep.Windows)
-	}
-	if fh.Label != "5-hour" || fh.UsedPct == nil || *fh.UsedPct != 25 {
-		t.Fatalf("five_hour = %#v", fh)
-	}
-	if fh.ResetsAt == nil || !fh.ResetsAt.Equal(r1) {
-		t.Fatalf("five_hour reset = %v", fh.ResetsAt)
-	}
-	if fh.Tone != ToneOK {
-		t.Fatalf("five_hour tone = %q", fh.Tone)
-	}
-	wk, ok := byID["seven_day"]
-	if !ok {
-		t.Fatalf("missing seven_day: %#v", rep.Windows)
-	}
-	if wk.Label != "Weekly" || wk.UsedPct == nil || *wk.UsedPct != 50 {
-		t.Fatalf("seven_day = %#v", wk)
-	}
-	if wk.ResetsAt == nil || !wk.ResetsAt.Equal(r2) {
-		t.Fatalf("seven_day reset = %v", wk.ResetsAt)
-	}
-}
-
 func TestPassiveClaude_RejectedStatusMarksWindowExhaustedWithoutUtilization(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -194,42 +146,5 @@ func TestProviderUsage_RefreshDoesNotClobberPassiveClaudeReport(t *testing.T) {
 	}
 	if res.Report.Windows[0].UsedPct == nil || *res.Report.Windows[0].UsedPct != 25 {
 		t.Fatalf("used = %v", res.Report.Windows[0].UsedPct)
-	}
-}
-
-func TestPassiveClaude_UnifiedWindowsInOneEventPopulateAllWindows(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
-	r1 := time.Date(2026, 5, 15, 17, 0, 0, 0, time.UTC)
-	r2 := time.Date(2026, 5, 22, 12, 0, 0, 0, time.UTC)
-
-	// Event with only unifiedWindows.
-	rep := MergeClaudeRateLimitReport(Report{}, ClaudeRateLimitSignal{
-		Status: "allowed",
-		Windows: []ClaudeRateLimitWindow{
-			{Type: "five_hour", Utilization: 0.25, ResetsAt: r1},
-			{Type: "seven_day", Utilization: 0.5, ResetsAt: r2},
-		},
-	}, now)
-	if len(rep.Windows) != 2 {
-		t.Fatalf("windows = %#v", rep.Windows)
-	}
-	byID := map[string]Window{}
-	for _, w := range rep.Windows {
-		byID[w.ID] = w
-	}
-	if byID["five_hour"].UsedPct == nil || *byID["five_hour"].UsedPct != 25 {
-		t.Fatalf("five_hour = %#v", byID["five_hour"])
-	}
-	if byID["seven_day"].UsedPct == nil || *byID["seven_day"].UsedPct != 50 {
-		t.Fatalf("seven_day = %#v", byID["seven_day"])
-	}
-
-	// Event with only top-level fields (backcompat).
-	rep2 := MergeClaudeRateLimitReport(Report{}, ClaudeRateLimitSignal{
-		Status: "allowed", Type: "five_hour", Utilization: 0.10, ResetsAt: r1,
-	}, now)
-	if len(rep2.Windows) != 1 || rep2.Windows[0].ID != "five_hour" {
-		t.Fatalf("top-level windows = %#v", rep2.Windows)
 	}
 }

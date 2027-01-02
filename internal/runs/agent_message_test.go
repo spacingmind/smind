@@ -62,23 +62,6 @@ func TestGrantSend_FencedAsUntrusted(t *testing.T) {
 	}
 }
 
-// A lead's brief to its own child is the child's work: it keeps today's
-// provenance header and is not fenced. The child's own send up to its lead is
-// a seat-to-seat follow-up and is fenced.
-func TestParentBrief_NotFenced(t *testing.T) {
-	e := newReplyEnv(t, "")
-	if got, want := agentSendPrompt(t, e, e.child.ID, e.task.ID, e.parentChat.ID, "build it"), agentMessagePrompt(e.task.ID, e.parentChat.ID, "build it", false); got != want {
-		t.Fatalf("parent brief = %q, want %q", got, want)
-	}
-	childChat, err := e.wm.DefaultChat(e.child.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := agentSendPrompt(t, e, e.task.ID, e.child.ID, childChat.ID, "done, see commit"); !strings.Contains(got, "<agent-message") {
-		t.Fatalf("child-to-lead follow-up not fenced: %q", got)
-	}
-}
-
 // A profile send rides as source=human with the sender's ids (#1282); from a
 // sibling seat it is fenced like any seat-to-seat message.
 func TestProfileSendFromSibling_Fenced(t *testing.T) {

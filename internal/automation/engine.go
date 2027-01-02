@@ -199,6 +199,13 @@ func (e *Engine) Tick(ctx context.Context) {
 		if !a.Enabled {
 			continue
 		}
+		// An agent's heartbeat ends with its task (#1776).
+		if a.CreatorTaskID != nil && a.TargetTaskID != nil {
+			if t, err := e.d.Store.GetTask(*a.TargetTaskID); err == nil && t.ArchivedAt != nil {
+				_ = e.d.Store.SetAutomationEnabled(a.ID, false)
+				continue
+			}
+		}
 		def, err := e.def(a)
 		if err != nil {
 			log.Printf("automation %d: %v", a.ID, err)
@@ -504,7 +511,10 @@ func (e *Engine) reconcile(a store.Automation, d Def, now time.Time) {
 		if st.State == "done" && d.Rails.MemoryEnabled {
 			note = e.storeMemory(a.ID, d, st.FinalText)
 		}
-		if st.CostUSD != nil && *st.CostUSD >= d.Template.BudgetUSD {
+		// For a heartbeat the cost is the whole task's, not this firing's; the
+		// task's own budget bounds it.
+		heartbeat := a.CreatorTaskID != nil && a.TargetTaskID != nil
+		if st.CostUSD != nil && *st.CostUSD >= d.Template.BudgetUSD && !heartbeat {
 			_ = e.d.Store.SetAutomationBudgetBlocked(a.ID, true)
 			note = joinNote(note, fmt.Sprintf("reported cost $%.2f reached the $%.2f budget", *st.CostUSD, d.Template.BudgetUSD))
 		}

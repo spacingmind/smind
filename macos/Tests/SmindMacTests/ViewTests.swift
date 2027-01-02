@@ -83,6 +83,36 @@ struct ViewTests {
         }
     }
 
+    @Test func optionalPagesFollowTheDaemon() async throws {
+        let app = AppModel(), tools = app.hub.tools
+        let goals = AppAction.named("goals.open"), automations = AppAction.named("automations.open")
+        #expect(app.pages == [.home, .inbox])
+
+        let older = await ScriptedDaemon.client { _, _ in nil }
+        tools.connected(older)
+        for _ in 0..<20 where !tools.unavailable { try await settle() }
+        #expect(app.pages == AppModel.Page.allCases)
+        #expect(goals.isVisible(in: app.hub) && automations.isVisible(in: app.hub))
+        #expect(goals.isEnabled(app) && automations.isEnabled(app))
+        goals.run(app)
+        #expect(app.page == .goals)
+        tools.disconnected()
+        await older.close()
+
+        let client = await ScriptedDaemon.client { method, _ in
+            guard method == "tools.list" else { return nil }
+            return #"{"sets":[{"id":"goals","title":"Goals","summary":"","key":"tools.goals","enabled":false,"restart":false,"tools":[],"loosens":false,"confirm":""}]}"#
+        }
+        tools.connected(client)
+        for _ in 0..<20 where tools.sets == nil { try await settle() }
+        #expect(app.page == .home)
+        #expect(app.pages == [.home, .inbox])
+        #expect(!goals.isVisible(in: app.hub) && !automations.isVisible(in: app.hub))
+        #expect(!goals.isEnabled(app) && !automations.isEnabled(app))
+        tools.disconnected()
+        await client.close()
+    }
+
     /// Ids of workspaces, spaces and tasks overlap. Each task must be selected by its own row and by no other.
     @Test func aSidebarRowSelectsOnlyItself() async throws {
         func task(_ id: Int64, space: Int64? = nil) -> TaskItem {
@@ -104,7 +134,7 @@ struct ViewTests {
         let window = show(content, size: NSSize(width: 700, height: 500))
         defer { window.close() }
 
-        let rows = 6 + AppModel.Page.allCases.count
+        let rows = 6 + app.pages.count
         var found: NSOutlineView?
         for _ in 0..<40 where (found?.numberOfRows ?? 0) < rows {
             try await settle()
@@ -297,11 +327,6 @@ struct ViewTests {
             ("a diff", AnyView(DiffTab(path: "", task: task))),
             ("app update", AnyView(AppUpdateSheet())),
             ("inbox", AnyView(InboxView().frame(width: 700, height: 500))),
-            ("a steward review", AnyView(StewardReviewView(review: try decoder.decode(StewardReview.self, from: Data("""
-            {"id":1,"taskId":1,"headSha":"abcdef012","verdict":"CHANGES","prNumber":3,"stale":"moved",
-             "findings":[{"file":"a.go","line":2,"why":"w","check":"c","axis":"spec"}],"gates":[{"id":"ci","state":"fail","detail":"red"}],
-             "axes":[{"axis":"spec","status":"done","seatVerdict":"CHANGES","criteria":[{"id":"A1","status":"unmet","evidence":"e"}]}]}
-            """.utf8)), open: {}))),
             ("issue", AnyView(IssueSheet(number: 7, workspaceID: 1))),
             ("related", AnyView(RelatedBar())),
             ("a validation", AnyView(ValidationCard(validation: try decoder.decode(Validation.self, from: Data("""
@@ -459,6 +484,83 @@ struct ViewTests {
         }
         let lines = app.worktree.diffs["a.swift"]?.hunks.flatMap(\.lines).map(\.text) ?? []
         #expect(lines.contains("let b"))
+    }
+
+    /// The only line of a new file, in both layouts. It once shared its place in the list with the hunk's header, and did not show.
+    @Test func theOnlyLineOfANewFileShows() async throws {
+        let app = makeApp(tasks: 1...1)
+        let client = await ScriptedDaemon.client { method, _ in
+            switch method {
+            case "task.files": #"{"files":[{"path":"a.txt","status":"added","staged":false}]}"#
+            case "task.diff": #"{"diff":"diff --git a/a.txt b/a.txt\nnew file mode 100644\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+hello\n"}"#
+            case "file.list": "[]"
+            default: nil
+            }
+        }
+        app.worktree.connected(client)
+        app.selectedTaskID = 1
+        defer { app.selectedTaskID = nil }
+        _ = try await wait(for: "the diff is read") { app.worktree.diffs["a.txt"]?.added == 1 ? true : nil }
+        let key = "diffSideBySide", old = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(old, forKey: key) }
+        for sideBySide in [false, true] {
+            UserDefaults.standard.set(sideBySide, forKey: key)
+            let content = NSHostingView(rootView: DiffTab(path: "a.txt", task: try #require(app.selectedTask)).frame(width: 700, height: 300).environment(app))
+            let window = show(content, size: NSSize(width: 700, height: 300))
+            defer { window.close() }
+            _ = try await wait(for: "the line is drawn, side by side: \(sideBySide)") { hasGreenRow(content) ? true : nil }
+        }
+    }
+
+    /// Whether a line across at least a third of the view has the ground of an added line.
+    private func hasGreenRow(_ view: NSView) -> Bool {
+        guard let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        view.cacheDisplay(in: view.bounds, to: picture)
+        let columns = Array(stride(from: 0, to: picture.pixelsWide, by: 8))
+        return stride(from: 0, to: picture.pixelsHigh, by: 4).contains { y in
+            let green = columns.count { x in
+                guard let color = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+                return color.greenComponent - color.redComponent > 0.03 && color.greenComponent - color.blueComponent > 0.03
+            }
+            return green > columns.count / 3
+        }
+    }
+
+    /// SwiftUI measures with several widths. The text must end up with the one of its field.
+    @Test func thePromptIsAsWideAsItsField() async throws {
+        let chat = ChatModel(), controller = PromptController()
+        chat.open(taskID: 1)
+        let text = String(repeating: "several words in one long line ", count: 12)
+        let field = PromptField(controller: controller, chat: chat, key: chat.draftKey, text: text, placeholder: "", submit: {})
+        let content = NSHostingView(rootView: HStack { field.frame(minHeight: 54, alignment: .top) }.padding(12).frame(width: 640))
+        let window = show(content, size: NSSize(width: 640, height: 300))
+        defer { window.close() }
+        try await settle()
+        let view = try #require(controller.view), scroll = try #require(view.enclosingScrollView)
+        _ = PromptField.height(of: view, in: 170)
+        scroll.tile()
+        #expect(scroll.frame.width > 600 && view.frame.width == scroll.contentView.bounds.width)
+        #expect(scroll.frame.height >= PromptField.height(of: view, in: scroll.frame.width) - 1, "it grows with its text")
+    }
+
+    /// Of two terminals on screen, the one of the pane in use has the keys, and a click on the other tells its pane.
+    @Test func typingGoesToTheTerminalOfThePaneInUse() async throws {
+        let frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+        let first = SmindTerminalView(frame: frame), second = SmindTerminalView(frame: frame.offsetBy(dx: 300, dy: 0))
+        let both = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 200))
+        first.ownsKeys = true
+        both.addSubview(first)
+        both.addSubview(second)
+        let window = show(both, size: both.frame.size)
+        defer { window.close() }
+        _ = try await wait(for: "the first one has the keys") { window.firstResponder === first ? true : nil }
+        first.ownsKeys = false
+        second.ownsKeys = true
+        _ = try await wait(for: "the second one has them") { window.firstResponder === second ? true : nil }
+        let told = Counter()
+        first.gotKeys = { told.value += 1 }
+        window.makeFirstResponder(first)
+        _ = try await wait(for: "its pane knows") { told.value == 1 ? true : nil }
     }
 
     /// A task is open in one window only, and takes along what was typed.

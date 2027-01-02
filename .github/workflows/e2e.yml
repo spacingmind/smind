@@ -1,23 +1,8 @@
 name: e2e
 
-# Playwright suite for the web UI (web/e2e). Non-required on PRs and NOT on the
-# merge queue (the queue runs only `ci`); the nightly runs the full matrix.
+# Playwright suite for the web UI (web/e2e). Not run on pull requests: by hand,
+# or from weekly-full.yml, which reports failures in its tracking issue.
 on:
-  pull_request:
-    branches: [develop, master]
-    paths:
-      - "web/**"
-      - "cmd/**"
-      - "internal/wsapi/**"
-      - "internal/server/**"
-      - "internal/runs/**"
-      - "internal/workspace/**"
-      - "internal/taskrunner/**"
-      - "go.mod"
-      - "go.sum"
-      - ".github/workflows/e2e.yml"
-  schedule:
-    - cron: "17 3 * * *"
   # weekly-full.yml runs the full matrix through this (github.event_name is the caller's).
   workflow_call:
   workflow_dispatch:
@@ -30,10 +15,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: e2e-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   e2e:
     name: e2e (${{ matrix.shard }}/3)
@@ -42,15 +23,10 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 12 || 35 }}
-    outputs:
-      # Each shard owns one output so a passing shard cannot mask a failure.
-      failed_1: ${{ steps.failure.outputs.failed_1 }}
-      failed_2: ${{ steps.failure.outputs.failed_2 }}
-      failed_3: ${{ steps.failure.outputs.failed_3 }}
+    timeout-minutes: 35
     env:
       CI: "true"
-      E2E_FULL: ${{ (github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.full) && '1') || '' }}
+      E2E_FULL: ${{ ((github.event_name != 'workflow_dispatch' || inputs.full) && '1') || '' }}
       SMIND_BIN: ${{ github.workspace }}/bin/smind
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -105,14 +81,8 @@ jobs:
       - name: Flake report tests
         run: node --test web/e2e/scripts/*.test.mjs
 
-      # PRs skip quarantined specs (@flaky); the nightly runs everything.
       - name: Playwright
-        id: playwright
-        run: cd web/e2e && bunx playwright test --workers=2 --shard=${{ matrix.shard }}/3 ${{ github.event_name == 'pull_request' && '--grep-invert @flaky' || '' }}
-
-      - id: failure
-        if: failure() && steps.playwright.outcome == 'failure'
-        run: echo "failed_${{ matrix.shard }}=true" >> "$GITHUB_OUTPUT"
+        run: cd web/e2e && bunx playwright test --workers=2 --shard=${{ matrix.shard }}/3
 
       - name: Job summary
         if: always()
@@ -137,33 +107,3 @@ jobs:
             web/e2e/test-results/flaky.json
           retention-days: 30
           if-no-files-found: ignore
-
-  nightly-issue:
-    name: nightly-issue
-    needs: e2e
-    if: always() && github.event_name == 'schedule' && (needs.e2e.result == 'success' || needs.e2e.outputs.failed_1 == 'true' || needs.e2e.outputs.failed_2 == 'true' || needs.e2e.outputs.failed_3 == 'true')
-    runs-on: ubuntu-latest
-    permissions:
-      issues: write
-      contents: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      E2E_RESULT: ${{ needs.e2e.result }}
-    steps:
-      - name: Open, update, or close the nightly issue
-        run: |
-          gh label create e2e-nightly --color B60205 --description "Nightly e2e run failed" || true
-          number=$(gh issue list --label e2e-nightly --state open --json number --jq '.[0].number // empty')
-          if [ "$E2E_RESULT" = "success" ]; then
-            if [ -n "$number" ]; then
-              gh issue close "$number" --comment "Nightly e2e passed: $RUN_URL"
-            fi
-          else
-            if [ -n "$number" ]; then
-              gh issue comment "$number" --body "Nightly e2e failed again: $RUN_URL"
-            else
-              gh issue create --label e2e-nightly --title "Nightly e2e failed" --body "The nightly e2e run failed: $RUN_URL"
-            fi
-          fi

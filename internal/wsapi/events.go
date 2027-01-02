@@ -117,9 +117,6 @@ func newProviderUpdatedPayload(runner *taskrunner.Runner, provider string) provi
 	}
 }
 
-// The learning topics (TopicLearnedSkillProposed/Changed, TopicLearningJob)
-// live in learning.go next to their payloads.
-
 // knownTopics is the set events.subscribe/events.unsubscribe accept;
 // subscribing to an unknown topic name is an error per the ADR.
 var knownTopics = map[string]bool{
@@ -159,7 +156,6 @@ var knownTopics = map[string]bool{
 	TopicTaskStalled:            true,
 	TopicWatchPR:                true,
 	TopicValidationUpdated:      true,
-	TopicStewardUpdated:         true,
 	TopicInboxChanged:           true,
 	TopicConnectivityDown:       true,
 	TopicForgeStatus:            true,
@@ -171,15 +167,18 @@ var knownTopics = map[string]bool{
 	TopicAutomationFired:        true,
 	TopicAutomationPaused:       true,
 	TopicAutomationUpdated:      true,
-	TopicLearnedSkillProposed:   true,
-	TopicLearnedSkillChanged:    true,
-	TopicLearningJob:            true,
+	TopicMemoryChanged:          true,
 
-	TopicLearnedSkillProbeStarted:  true,
-	TopicLearnedSkillProbeArm:      true,
-	TopicLearnedSkillProbeFinished: true,
-	TopicLearnedSkillProbeFailed:   true,
-	TopicMemoryChanged:             true,
+	// Nothing publishes these. Installed clients still ask for them in one call
+	// with every other topic, and refusing one would refuse them all.
+	"steward.updated":             true,
+	"learnedSkill.proposed":       true,
+	"learnedSkill.changed":        true,
+	"learnedSkill.probe.started":  true,
+	"learnedSkill.probe.arm":      true,
+	"learnedSkill.probe.finished": true,
+	"learnedSkill.probe.failed":   true,
+	"learning.job":                true,
 }
 
 // subscriberQueueCap is the per-connection event queue bound (ADR 0005):

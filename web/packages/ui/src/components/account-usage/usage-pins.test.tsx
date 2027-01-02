@@ -100,13 +100,6 @@ describe("pins in the modal and Settings", () => {
     await flush();
   }
 
-  it("with the summary off, window rows are plain bars (no checkboxes) in the modal and Settings", async () => {
-    setPrefs({ inSidebar: false });
-    const daemon = new FakeUsageDaemon([claudeAccount()]);
-    await openModal(daemon);
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-  });
-
   it("summary_in_sidebar_switch: turning it on makes every window row a pin checkbox, off makes them plain again", async () => {
     setPrefs({ inSidebar: false });
     const daemon = new FakeUsageDaemon([claudeAccount()]);

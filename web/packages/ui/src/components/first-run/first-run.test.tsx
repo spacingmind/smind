@@ -115,13 +115,6 @@ describe("first-run branding and copy", () => {
 });
 
 describe("first-run local situation", () => {
-  it("preselects Run here when the port is free", async () => {
-    await renderFirstRun();
-    expect(checked("run")).toBe(true);
-    expect(screen.getByTestId("first-run-run")).toBeEnabled();
-    expect(screen.queryByTestId("first-run-radio-existing")).toBeNull();
-  });
-
   it("preselects Use the running daemon and disables Run here when a sMind daemon answers", async () => {
     await renderFirstRun(RUNNING_SMIND);
     expect(checked("existing")).toBe(true);

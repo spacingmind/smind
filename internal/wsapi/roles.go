@@ -17,7 +17,7 @@ const (
 	// accessOperator allows RoleOperator and RoleAdmin.
 	accessOperator
 	// accessServiceOp allows RoleServiceAccount, RoleOperator, and RoleAdmin.
-	// It covers operational automation (starting/stopping runs, workflows) but
+	// It covers operational automation (starting/stopping runs) but
 	// never permission approvals, human questions, grants, or daemon admin.
 	accessServiceOp
 	// accessReadOnly allows every authenticated role (read-only, service-account,
@@ -74,6 +74,12 @@ var methodAccessTable = map[string]methodAccess{
 	"automation.get":          accessReadOnly,
 	"automation.audit":        accessReadOnly,
 	"automation.memory.get":   accessReadOnly,
+	"agentSchedule.create":    accessOperator,
+	"agentSchedule.delete":    accessOperator,
+	"agentSchedule.list":      accessReadOnly,
+	"agentSchedule.logs":      accessReadOnly,
+	"agentSchedule.run":       accessOperator,
+	"agentSchedule.update":    accessOperator,
 	"automation.fire":         accessServiceOp,
 	"automation.resume":       accessOperator,
 	"automation.create":       accessAdmin,
@@ -121,6 +127,10 @@ var methodAccessTable = map[string]methodAccess{
 
 	// Config & daemon
 	"config.get":           accessReadOnly,
+	"tools.list":           accessReadOnly,
+	"speech.status":        accessReadOnly,
+	"speech.transcribe":    accessOperator,
+	"speech.configure":     accessAdmin,
 	"config.set":           accessAdmin,
 	"config.reload":        accessAdmin,
 	"daemon.info":          accessReadOnly,
@@ -165,35 +175,6 @@ var methodAccessTable = map[string]methodAccess{
 	"inbox.snooze":  accessOperator,
 	"inbox.act":     accessOperator,
 	"inbox.resolve": accessOperator,
-
-	// Learning
-	"learning.status":               accessReadOnly,
-	"learning.jobs.list":            accessReadOnly,
-	"learning.proposals.list":       accessReadOnly,
-	"learning.proposals.get":        accessReadOnly,
-	"learning.proposals.prevalence": accessReadOnly,
-	"learning.probe.list":           accessReadOnly,
-	"learning.probe.get":            accessReadOnly,
-	"learning.probe.estimate":       accessReadOnly,
-	"learning.skills.list":          accessReadOnly,
-	"learning.skills.get":           accessReadOnly,
-	"learning.skills.export":        accessReadOnly,
-	"learning.reflect":              accessOperator,
-	"learning.curate":               accessOperator,
-	"learning.forget":               accessOperator,
-	"learning.probe.start":          accessOperator,
-	"learning.probe.cancel":         accessOperator,
-	"learning.proposals.approve":    accessOperator,
-	"learning.proposals.reject":     accessOperator,
-	"learning.skills.archive":       accessOperator,
-	"learning.skills.delete":        accessOperator,
-	"learning.skills.disable":       accessOperator,
-	"learning.skills.enable":        accessOperator,
-	"learning.skills.pin":           accessOperator,
-	"learning.skills.restore":       accessOperator,
-	"learning.skills.undo":          accessOperator,
-	"learning.skills.unpin":         accessOperator,
-	"learning.setMode":              accessAdmin,
 
 	// Line report & stop
 	"line.report":       accessReadOnly,
@@ -296,6 +277,7 @@ var methodAccessTable = map[string]methodAccess{
 	"profile.rolePack.apply": accessAdmin,
 
 	// Providers
+	"model.suggest":            accessReadOnly,
 	"provider.list":            accessReadOnly,
 	"provider.recipes":         accessReadOnly,
 	"provider.dirSuggestions":  accessReadOnly,
@@ -340,16 +322,6 @@ var methodAccessTable = map[string]methodAccess{
 	"space.get":    accessReadOnly,
 	"space.create": accessOperator,
 	"space.delete": accessOperator,
-
-	// Steward
-	"steward.list":           accessReadOnly,
-	"steward.get":            accessReadOnly,
-	"steward.digest.get":     accessReadOnly,
-	"steward.frame":          accessOperator,
-	"steward.review":         accessOperator,
-	"steward.cancel":         accessOperator,
-	"steward.verdict.submit": accessOperator,
-	"steward.label":          accessOperator,
 
 	// Tasks
 	"task.list":            accessReadOnly,
@@ -404,9 +376,7 @@ var methodAccessTable = map[string]methodAccess{
 	"turn.undo":     accessOperator,
 
 	// Usage
-	"usage.learning": accessReadOnly,
-	"usage.summary":  accessReadOnly,
-	"usage.probe":    accessOperator,
+	"usage.summary": accessReadOnly,
 
 	// Validation
 	"validation.list":            accessReadOnly,
@@ -415,18 +385,6 @@ var methodAccessTable = map[string]methodAccess{
 	"validation.request":         accessServiceOp,
 	"validation.contract.submit": accessOperator,
 	"validation.verdict.submit":  accessOperator,
-
-	// Workflows
-	"workflow.list":       accessReadOnly,
-	"workflow.get":        accessReadOnly,
-	"workflow.runs":       accessReadOnly,
-	"workflow.run":        accessServiceOp,
-	"workflow.start":      accessServiceOp,
-	"workflow.agentStart": accessServiceOp,
-	"workflow.stop":       accessServiceOp,
-	"workflow.retry":      accessServiceOp,
-	"workflow.save":       accessAdmin,
-	"workflow.delete":     accessAdmin,
 
 	// Workspaces
 	"workspace.list":              accessReadOnly,
@@ -447,10 +405,23 @@ var methodAccessTable = map[string]methodAccess{
 	"workspace.policy.get":        accessReadOnly,
 	"workspace.sshTarget.get":     accessReadOnly,
 	"workspace.create":            accessOperator,
+	"workspace.rename":            accessOperator,
+	"agentPermission.respond":     accessOperator,
+	"agentWorkspace.create":       accessOperator,
+	"agentWorkspace.rename":       accessOperator,
+	"agentWorkspace.remove":       accessOperator,
 	"workspace.clone":             accessOperator,
 	"workspace.clone.cancel":      accessOperator,
 	"workspace.setDefaultBase":    accessOperator,
 	"workspace.setScripts":        accessOperator,
+	"agentScript.list":            accessReadOnly,
+	"agentScript.start":           accessOperator,
+	"agentScript.stop":            accessOperator,
+	"agentTerminal.close":         accessOperator,
+	"agentTerminal.create":        accessOperator,
+	"agentTerminal.list":          accessReadOnly,
+	"agentTerminal.read":          accessReadOnly,
+	"agentTerminal.send":          accessOperator,
 	"workspace.agentContext.set":  accessOperator,
 	"workspace.delete":            accessAdmin,
 	"workspace.mode.applyPreset":  accessAdmin,

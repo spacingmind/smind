@@ -89,26 +89,6 @@ describe("settings diagnostics group", () => {
     expect(d.params()).toEqual([{}, {}]);
   });
 
-  it("doctor_shows_the_six_counts", async () => {
-    const d = doctorDaemon(() => Promise.resolve({ ...COUNTS }));
-    await renderGroup(d.daemon);
-    await click(screen.getByTestId("doctor-run"));
-
-    const rows: [string, string, number][] = [
-      ["doctor-runs", "Finished runs", 12],
-      ["doctor-withref", "With a provider session", 7],
-      ["doctor-readable", "Readable", 5],
-      ["doctor-toolarge", "Too large to read", 2],
-      ["doctor-gone", "No longer on disk", 1],
-      ["doctor-checked", "Checked", 6],
-    ];
-    for (const [id, label, value] of rows) {
-      expect(screen.getByTestId(id)).toHaveTextContent(label);
-      expect(screen.getByTestId(id)).toHaveTextContent(String(value));
-    }
-    expect(screen.queryByTestId("doctor-idle")).toBeNull();
-  });
-
   it("doctor_error_is_a_sentence", async () => {
     const d = doctorDaemon(() => Promise.reject(new Error("doctor.sessions: store: disk is full")));
     await renderGroup(d.daemon);

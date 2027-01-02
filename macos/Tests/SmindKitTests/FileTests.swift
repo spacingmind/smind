@@ -52,6 +52,10 @@ struct FileDiffTests {
         #expect(pairs[1].old?.edited == 4..<5 && pairs[1].new?.edited == 4..<5, "only the letter that changed")
         #expect(first.hunks[1].text == "@@ -10 +11 @@\n-end\n+end")
         #expect(FileDiff.parse("").isEmpty)
+        // A lazy list drops one of two rows with the same id.
+        let ids = files.flatMap { file in file.hunks.flatMap { [AnyHashable($0.id)] + $0.lines.map { AnyHashable($0.id) } }.map { "\(file.path) \(type(of: $0.base)) \($0)" } }
+        #expect(Set(ids).count == ids.count)
+        for file in files { for hunk in file.hunks { #expect(!hunk.lines.contains { AnyHashable($0.id) == AnyHashable(hunk.id) }) } }
         let windows = FileDiff.parse("diff --git a/w b/w\n--- a/w\n+++ b/w\n@@ -1 +1 @@\n-a\r\n+b\r\n")
         #expect(windows.first?.hunks.first?.lines.count == 2)
     }

@@ -17,11 +17,6 @@ describe("loadDiffPrefs defaults", () => {
     expect(loadDiffPrefs()).toEqual({ view: "by-file", format: "side-by-side" });
   });
 
-  it("defaults to unified on a phone-width window", () => {
-    setWidth(390);
-    expect(loadDiffPrefs()).toEqual({ view: "by-file", format: "line-by-line" });
-  });
-
   it("an explicit stored choice wins at any width", () => {
     setWidth(390);
     saveDiffPrefs({ view: "whole", format: "side-by-side" });

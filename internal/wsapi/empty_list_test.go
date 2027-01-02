@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gorilla/websocket"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 // emptyListResult sends each request sequentially on ws and asserts, for the
@@ -30,30 +31,6 @@ func emptyListResult(t *testing.T, ws *websocket.Conn, id, method string, params
 	if !strings.HasPrefix(got, want) {
 		t.Fatalf("%s: raw result = %s, want prefix %q", method, got, want)
 	}
-}
-
-// TestServer_EmptyDaemonListResultsAreArrays is the wire-shape contract
-// test for the fresh-install case: against a completely empty store, every
-// list-shaped RPC must wire-marshal to an array (or the correct empty
-// object), never JSON null.
-func TestServer_EmptyDaemonListResultsAreArrays(t *testing.T) {
-	t.Parallel()
-
-	wm, db := newTestWorkspaceManager(t)
-	srv := newTestWSServer(t, wm, newTestRunner(wm), db, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	emptyListResult(t, ws, "1", "workspace.list", nil, "[]")
-	// No workspace exists, so workspaceId 1 matches nothing.
-	emptyListResult(t, ws, "2", "space.list", map[string]any{"workspaceId": 1}, "[]")
-	emptyListResult(t, ws, "3", "task.list", map[string]any{"workspaceId": 1}, "[]")
-	emptyListResult(t, ws, "4", "run.list", nil, "[]")
-	emptyListResult(t, ws, "5", "terminal.list", map[string]any{"taskId": 1}, "[]")
-	emptyListResult(t, ws, "6", "account.list", nil, "[]")
-	// provider.list's shape is an object with a "providers" array; the
-	// full literal varies with provider info, so assert the object+array
-	// prefix (a nil Providers slice would marshal as {"providers":null}).
-	emptyListResult(t, ws, "7", "provider.list", nil, `{"providers":[`)
 }
 
 // TestServer_EmptyTaskListResultsAreArrays covers the two list RPCs whose

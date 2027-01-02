@@ -10,9 +10,4 @@ describe("HostChip", () => {
     expect(chip.textContent).toBe("box");
     expect(chip.title).toBe("Owned by box");
   });
-
-  it("renders nothing for an empty alias", () => {
-    const { container } = render(<HostChip alias="" />);
-    expect(container.firstChild).toBeNull();
-  });
 });

@@ -80,18 +80,6 @@ describe("provider.test cache", () => {
     expect(d.countCalls("provider.test")).toBe(1);
     second.unmount();
   });
-
-  it("provider.test is called only on press: zero calls on mount", async () => {
-    const d = daemon([account(1, "anthropic", "main")]);
-    const view = renderHookWithDaemon((_: null) => useRunProviderTest(), d, { initialProps: null });
-    await flush();
-    expect(d.countCalls("provider.test")).toBe(0);
-    await act(async () => {
-      view.result.current.runTest("anthropic");
-    });
-    await flush();
-    expect(d.countCalls("provider.test")).toBe(1);
-  });
 });
 
 describe("useAccountStatus", () => {

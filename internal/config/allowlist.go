@@ -60,8 +60,37 @@ var configKeys = []ConfigKey{
 		Confirm: "Turning plugins on lets installed plugin code run inside the daemon; each plugin still needs its own consent."},
 	{Key: "fleet.enabled", Kind: kindBool, Default: "false", Writable: true, Restart: true, Reload: "restart",
 		Confirm: "Turning the fleet on opens links to peer hosts you have paired; it applies after the daemon restarts."},
-	{Key: "learning.enabled", Kind: kindBool, Default: "true", Writable: true, Restart: true, Reload: "restart", Env: EnvLearning,
-		Confirm: "Turning learning on lets sMind collect run evidence and distill skills in workspaces that opted in."},
+	{Key: "tools.validation", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, agents get the validation tools."},
+	{Key: "tools.builderGate", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, a finished change must pass the workspace's gate command."},
+	{Key: "tools.autoEnqueue", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, validated pull requests enter the merge queue by themselves."},
+	{Key: "tools.handoffs", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, agents get the structured handoff tools."},
+	{Key: "tools.goals", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, agents get the goal tools and the goal runner may start runs."},
+	{Key: "tools.supervision", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, agents get run-health, line-stop and Inbox tools, and supervisors get nudges."},
+	{Key: "tools.memory", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, agents read and write notes that later chats start with."},
+	{Key: "tools.knowledge", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, agents search the workspace's indexed docs."},
+	{Key: "tools.treeChannel", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, agents of one task tree share a message channel."},
+	{Key: "tools.seatRules", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, profiles limit which agents a seat may start and require a brief."},
+	{Key: "tools.dictation", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, the prompt box can send a recording to your transcription service."},
+	{Key: "tools.fullAuto", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, an agent can start or switch a run to a mode that approves its own tool calls, so commands and file changes happen without anyone asking you."},
+	{Key: "tools.anyWorkspace", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, an agent can create tasks in all your workspaces and read the archived history of every task, so what is private to one project can reach another."},
+	{Key: "tools.autoContinue", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
+		Confirm: "While this is on, work goes on by itself after a restart stopped it halfway, so a half-done change can be repeated or built on before you have looked at it."},
+	{Key: "tools.workspaces", Kind: kindBool, Default: "false", Writable: true, Reload: "live", Confirm: "While this is on, an agent may add Git workspaces and rename or remove idle agent-created workspaces and their task history."},
+	{Key: "tools.permissionAnswers", Kind: kindBool, Default: "false", Writable: true, Reload: "live", Confirm: "While this is on, an agent may allow once or deny requests from descendant tasks."},
+	{Key: "tools.terminals", Kind: kindBool, Default: "false", Writable: true, Reload: "live", Confirm: "While this is on, agents open terminals and start your dev scripts in the worktrees of their own task tree. What an agent types there is not asked about command by command."},
 
 	// Read-only: config.get only; a human edits the file or uses the CLI.
 	{Key: "auth.enabled", Kind: kindBool, Default: "false", Restart: true, Reload: "restart"},
@@ -82,9 +111,10 @@ var configKeys = []ConfigKey{
 	{Key: "accountUsage.passive", Kind: kindBool, Default: "true", Reload: "live"},
 	{Key: "validation.maxBudgetUsd", Kind: kindFloat, Default: "5", Reload: "live"},
 	{Key: "validation.defaultBudgetUsd", Kind: kindFloat, Default: "1.5", Reload: "live"},
-	{Key: "orchestration.maxDepth", Kind: kindInt, Default: "2", Reload: "live"},
-	{Key: "orchestration.maxConcurrentRunsPerTree", Kind: kindInt, Default: "4", Reload: "live"},
+	{Key: "orchestration.maxDepth", Kind: kindInt, Default: "0", Reload: "live"},
+	{Key: "orchestration.maxConcurrentRunsPerTree", Kind: kindInt, Default: "0", Reload: "live"},
 	{Key: "orchestration.notifyParent", Kind: kindBool, Default: "true", Reload: "live"},
+	{Key: "orchestration.agentTools", Kind: kindBool, Default: "true", Reload: "live"},
 	{Key: "orchestration.follow.pendingLimitMinutes", Kind: kindInt, Default: "30", Reload: "live"},
 	{Key: "orchestration.follow.onSend", Kind: kindBool, Default: "true", Reload: "live"},
 	{Key: "orchestration.headroom.scope", Kind: kindString, Default: "supervisor", Reload: "live"},
@@ -120,8 +150,6 @@ var configKeys = []ConfigKey{
 	{Key: "tracing.dir", Kind: kindString, Default: "", Reload: "live"},
 	{Key: "tracing.otlpEndpoint", Kind: kindString, Default: "", Reload: "live"},
 	{Key: "tracing.capturePrompts", Kind: kindBool, Default: "false", Reload: "live"},
-	{Key: "steward.enabled", Kind: kindBool, Default: "false", Reload: "live"},
-	{Key: "steward.twoAxis", Kind: kindBool, Default: "false", Reload: "live"},
 
 	// Loopback-only: network topology, read by a loopback config.get only.
 	{Key: "server.port", Kind: kindInt, Default: strconv.Itoa(DefaultPort), LoopbackOnly: true, Reload: "restart"},
@@ -214,18 +242,9 @@ func normalizeBool(v string) string {
 }
 
 // envEffective mirrors applyEnv for the rows with an Env entry, so Value is
-// what the daemon actually uses. SMIND_LEARNING only turns learning OFF
-// (any other value is no override), and SMIND_BROWSER_DISABLED turns the
-// kill switch ON with any value except an explicit "no"; both are kept.
+// what the daemon actually uses.
 func envEffective(ck ConfigKey) (EffectiveValue, bool) {
 	switch ck.Key {
-	case "learning.enabled":
-		if v := strings.TrimSpace(os.Getenv(EnvLearning)); v != "" {
-			switch strings.ToLower(v) {
-			case "0", "false", "off", "no", "n", "f", "disabled":
-				return EffectiveValue{Value: "false", Source: "env", Env: EnvLearning}, true
-			}
-		}
 	case "browser.disabled":
 		if v := strings.TrimSpace(os.Getenv(EnvBrowserDisabled)); v != "" {
 			switch strings.ToLower(v) {

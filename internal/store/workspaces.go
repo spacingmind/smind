@@ -26,9 +26,12 @@ func validateWorkspaceVcs(vcs string) error {
 // SetWorkspaceCreatedByClient records which client added workspace id
 // (#1142): a principal such as "local:<clientId>" or "device:<id>". The
 // sidebar's "hide other clients' workspaces" filter compares it with the
-// reader's own principal. It only labels the row; nothing is authorised by it.
+// reader's own principal. The run: namespace is reserved for agent creation.
 func (s *Store) SetWorkspaceCreatedByClient(id int64, principal string) error {
-	if _, err := s.db.Exec(`UPDATE workspaces SET created_by_client = ? WHERE id = ?`, principal, id); err != nil {
+	if strings.HasPrefix(principal, "run:") {
+		return fmt.Errorf("invalid client principal")
+	}
+	if _, err := s.db.Exec(`UPDATE workspaces SET created_by_client = ? WHERE id = ? AND created_by_client = ''`, principal, id); err != nil {
 		return fmt.Errorf("set workspace %d client: %w", id, err)
 	}
 	return nil
@@ -41,21 +44,23 @@ func (s *Store) CreateWorkspace(w Workspace) (Workspace, error) {
 
 // CreateWorkspaceWithVcs inserts a workspace with the given VCS mode (git or none).
 func (s *Store) CreateWorkspaceWithVcs(path, title, routingPolicy, vcs string) (Workspace, error) {
+	return s.createWorkspace(path, title, routingPolicy, vcs, "")
+}
+
+func (s *Store) createWorkspace(path, title, routingPolicy, vcs, creator string) (Workspace, error) {
 	if err := validateWorkspaceVcs(vcs); err != nil {
 		return Workspace{}, err
 	}
-	// LearningMode "off" is the stored default, so the returned row equals a re-read
-	// of it (the journal-fed bus rebuilds workspace.created from the table, E1).
-	w := Workspace{Path: path, Title: title, RoutingPolicy: routingPolicy, Vcs: vcs, LearningMode: LearningModeOff, Policy: DefaultWorkspacePolicy()}
+	w := Workspace{CreatedByClient: creator, Path: path, Title: title, RoutingPolicy: routingPolicy, Vcs: vcs, Policy: DefaultWorkspacePolicy()}
 	now := time.Now().UTC()
 	w.CreatedAt, w.UpdatedAt = now, now
 
 	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
 		res, err := tx.Exec(
-			`INSERT INTO workspaces (path, title, routing_policy, created_at, updated_at, vcs, data_class, allow_profiles, deny_profiles, allow_providers, deny_providers, allow_models, deny_models, default_profile_id, default_model)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO workspaces (path, title, routing_policy, created_at, updated_at, vcs, data_class, allow_profiles, deny_profiles, allow_providers, deny_providers, allow_models, deny_models, default_profile_id, default_model, created_by_client)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			w.Path, w.Title, w.RoutingPolicy, w.CreatedAt, w.UpdatedAt, w.Vcs,
-			w.Policy.DataClass, "", "", "", "", "", "", nullInt64Ptr(w.Policy.DefaultProfileID), w.Policy.DefaultModel,
+			w.Policy.DataClass, "", "", "", "", "", "", nullInt64Ptr(w.Policy.DefaultProfileID), w.Policy.DefaultModel, creator,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("insert workspace: %w", err)
@@ -73,18 +78,19 @@ func (s *Store) CreateWorkspaceWithVcs(path, title, routingPolicy, vcs string) (
 	return w, nil
 }
 
-const workspaceColumns = `id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), learning_mode, COALESCE(default_base, ''), vcs,
-	COALESCE(data_class, 'private'), COALESCE(allow_profiles, ''), COALESCE(deny_profiles, ''), COALESCE(allow_providers, ''), COALESCE(deny_providers, ''), COALESCE(allow_models, ''), COALESCE(deny_models, ''), default_profile_id, COALESCE(default_model, ''), COALESCE(created_by_client, '')`
+const workspaceColumns = `id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), COALESCE(default_base, ''), vcs,
+	COALESCE(data_class, 'private'), COALESCE(allow_profiles, ''), COALESCE(deny_profiles, ''), COALESCE(allow_providers, ''), COALESCE(deny_providers, ''), COALESCE(allow_models, ''), COALESCE(deny_models, ''), default_profile_id, COALESCE(default_model, ''), COALESCE(created_by_client, ''), COALESCE(dev_scripts, '')`
 
 func scanWorkspace(row rowScanner) (Workspace, error) {
 	var w Workspace
-	var allowProfiles, denyProfiles, allowProviders, denyProviders, allowModels, denyModels string
+	var allowProfiles, denyProfiles, allowProviders, denyProviders, allowModels, denyModels, devScripts string
 	var defaultProfileID sql.NullInt64
-	if err := row.Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.LearningMode, &w.DefaultBase, &w.Vcs,
-		&w.Policy.DataClass, &allowProfiles, &denyProfiles, &allowProviders, &denyProviders, &allowModels, &denyModels, &defaultProfileID, &w.Policy.DefaultModel, &w.CreatedByClient); err != nil {
+	if err := row.Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.DefaultBase, &w.Vcs,
+		&w.Policy.DataClass, &allowProfiles, &denyProfiles, &allowProviders, &denyProviders, &allowModels, &denyModels, &defaultProfileID, &w.Policy.DefaultModel, &w.CreatedByClient, &devScripts); err != nil {
 		return Workspace{}, err
 	}
 	w.HasSetupScript, w.HasTeardownScript = w.SetupScript != "", w.TeardownScript != ""
+	w.DevScripts = decodeDevScripts(devScripts)
 	w.Policy.AllowProfiles = decodeInt64List(allowProfiles)
 	w.Policy.DenyProfiles = decodeInt64List(denyProfiles)
 	w.Policy.AllowProviders = decodeStringList(allowProviders)
@@ -221,17 +227,35 @@ func (s *Store) DeleteWorkspace(id int64) error {
 			return fmt.Errorf("delete workspace %d: %w", id, err)
 		}
 	}
-	// Learning rows (skills, versions, ledger, proposals, jobs) reference
-	// workspaces(id): drop them before the workspace row itself (ADR-0026).
-	if err := s.ForgetWorkspaceLearning(id); err != nil {
-		return fmt.Errorf("delete workspace %d: %w", id, err)
-	}
 	if err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
 		if _, err := tx.Exec(`DELETE FROM workspace_auto_enqueue WHERE workspace_id = ?`, id); err != nil {
 			return nil, err
 		}
 		if _, err := tx.Exec(`DELETE FROM guardrail_settings WHERE scope = 'workspace' AND scope_id = ?`, id); err != nil {
 			return nil, err
+		}
+		// Older databases have non-cascading foreign keys to workspaces.
+		for _, child := range []struct{ table, filter string }{
+			{"learning_probe_arms", "probe_id IN (SELECT id FROM learning_probes WHERE workspace_id = ?)"},
+			{"learned_skill_offers", "skill_id IN (SELECT id FROM learned_skills WHERE workspace_id = ?)"},
+			{"learned_skill_loads", "skill_id IN (SELECT id FROM learned_skills WHERE workspace_id = ?)"},
+			{"learned_skill_versions", "skill_id IN (SELECT id FROM learned_skills WHERE workspace_id = ?)"},
+			{"learning_probes", "workspace_id = ?"},
+			{"learned_skills", "workspace_id = ?"},
+			{"learned_skill_ledger", "workspace_id = ?"},
+			{"learned_skill_proposals", "workspace_id = ?"},
+			{"learning_snapshots", "workspace_id = ?"},
+			{"learning_jobs", "workspace_id = ?"},
+		} {
+			var exists bool
+			if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)`, child.table).Scan(&exists); err != nil {
+				return nil, err
+			}
+			if exists {
+				if _, err := tx.Exec("DELETE FROM "+child.table+" WHERE "+child.filter, id); err != nil {
+					return nil, err
+				}
+			}
 		}
 		if _, err := tx.Exec(`DELETE FROM workspaces WHERE id = ?`, id); err != nil {
 			return nil, err

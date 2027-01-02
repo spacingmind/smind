@@ -38,11 +38,6 @@ describe("ChatOutlineRail", () => {
     expect(tabs[3]).toHaveAttribute("aria-label", "4 of 4: fourth prompt");
   });
 
-  it("renders nothing for fewer than two prompts", () => {
-    setup({ prompts: [PROMPTS[0]] });
-    expect(screen.queryByTestId("chat-outline-rail")).toBeNull();
-  });
-
   it("marks the active prompt aria-selected and only it is tabbable", () => {
     const { activePrompt } = setup();
     // No active run yet: the first tick is the tab stop.

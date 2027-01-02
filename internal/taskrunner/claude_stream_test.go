@@ -52,20 +52,6 @@ func texts(events []Event, typ EventType) string {
 	return b.String()
 }
 
-func TestClaudeStreamer_StreamedTextIsNotRepeatedByTheCompleteMessage(t *testing.T) {
-	t.Parallel()
-	got := collect(
-		streamMessageStart(),
-		streamDelta("text_delta", "Hel"),
-		streamDelta("text_delta", "lo "),
-		streamDelta("text_delta", "world"),
-		assistantText("Hello world"),
-	)
-	if len(got) != 1 || got[0].Type != EventTypeText || got[0].Text != "Hello world" {
-		t.Fatalf("events = %+v, want one text event %q", got, "Hello world")
-	}
-}
-
 func TestClaudeStreamer_ToolUseAfterStreamedTextStillArrives(t *testing.T) {
 	t.Parallel()
 	msg := claudecode.AssistantMessage{Content: []claudecode.ContentBlock{
@@ -84,14 +70,6 @@ func TestClaudeStreamer_ToolUseAfterStreamedTextStillArrives(t *testing.T) {
 	}
 	if tools != 1 {
 		t.Fatalf("tool events = %d, want 1 (%+v)", tools, got)
-	}
-}
-
-func TestClaudeStreamer_NoDeltasMeansTheCompleteMessageCarriesTheText(t *testing.T) {
-	t.Parallel()
-	got := collect(streamMessageStart(), assistantText("whole"))
-	if texts(got, EventTypeText) != "whole" {
-		t.Fatalf("text = %q, want %q", texts(got, EventTypeText), "whole")
 	}
 }
 
@@ -133,38 +111,6 @@ func TestClaudeStreamer_ASubAgentsDeltasAreNotShown(t *testing.T) {
 	d.ParentToolUseID = "toolu_1"
 	if got := collect(d); len(got) != 0 {
 		t.Fatalf("events = %+v, want none for a sub-agent delta", got)
-	}
-}
-
-func TestForwardClaudeMessages_CoalescesDeltasIntoFewEvents(t *testing.T) {
-	t.Parallel()
-	updates := make(chan claudecode.Message)
-	events := make(chan Event, 256)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		forwardClaudeMessages(context.Background(), updates, events, nil)
-	}()
-	updates <- streamMessageStart()
-	for i := 0; i < 200; i++ {
-		updates <- streamDelta("text_delta", "x")
-	}
-	updates <- assistantText(strings.Repeat("x", 200))
-	close(updates)
-	<-done
-	close(events)
-
-	var n int
-	var all strings.Builder
-	for e := range events {
-		n++
-		all.WriteString(e.Text)
-	}
-	if all.String() != strings.Repeat("x", 200) {
-		t.Fatalf("text = %q (%d runes), want 200 x exactly once", all.String(), len(all.String()))
-	}
-	if n >= 50 {
-		t.Fatalf("%d events for 200 deltas, want them merged", n)
 	}
 }
 

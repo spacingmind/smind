@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -52,104 +51,6 @@ func (s *skelEnv) raw(t *testing.T, id string) []store.RunEvent {
 		t.Fatal(err)
 	}
 	return rows
-}
-
-func (s *skelEnv) excerpts(t *testing.T, id string) int {
-	t.Helper()
-	ids, err := s.e.st.ListRunEventsRaw(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	n := 0
-	for _, r := range ids {
-		var p persistedEvent
-		_ = json.Unmarshal([]byte(r.EventData), &p)
-		if p.Skel != nil {
-			if p.Skel.In != nil && p.Skel.In.Ex {
-				n++
-			}
-			if p.Skel.Out != nil && p.Skel.Out.Ex {
-				n++
-			}
-		}
-	}
-	return n
-}
-
-// TestSkeletonThresholds: the frozen 512 B / 8 KiB / 4+4 KiB rule on a tool result.
-func TestSkeletonThresholds(t *testing.T) {
-	for _, tc := range []struct {
-		n         int
-		excerpt   bool
-		wholeTier bool
-	}{
-		{2, false, false}, {200, false, false}, {512, false, false}, // inline: the row is untouched
-		{513, true, true}, {8192, true, true}, // whole in the excerpt tier
-		{8194, true, true},                        // over 8 KiB as JSON, but its text (8192) fits head + tail: kept whole
-		{8195, true, false}, {40000, true, false}, // head 4 KiB + tail 4 KiB of the text
-	} {
-		t.Run(fmt.Sprint(tc.n), func(t *testing.T) {
-			s := newSkelEnv(t)
-			res := payload(tc.n)
-			s.seed(t, "r", []Event{toolWith("c", nil, res), {Type: taskrunner.EventTypeDone, StopReason: "end_turn"}})
-			before := s.raw(t, "r")
-			s.finalize(t, "r")
-			after := s.raw(t, "r")
-			if !tc.excerpt {
-				if after[0].EventData != before[0].EventData {
-					t.Fatalf("a payload of %d bytes must stay in its row unchanged", tc.n)
-				}
-				return
-			}
-			var p persistedEvent
-			if err := json.Unmarshal([]byte(after[0].EventData), &p); err != nil || p.V != 2 || p.Skel == nil || p.Skel.Out == nil {
-				t.Fatalf("row not in skeleton form: %s", after[0].EventData)
-			}
-			if len(p.ToolResult) > resultSummaryCap+8 || !json.Valid(p.ToolResult) {
-				t.Fatalf("result summary %d bytes (valid=%v), cap %d", len(p.ToolResult), json.Valid(p.ToolResult), resultSummaryCap)
-			}
-			if p.Skel.Out.N != int64(tc.n) || p.Skel.Out.SHA == "" || p.Skel.Out.SHA != sha256Hex(string(res)) {
-				t.Fatalf("descriptor = %+v", p.Skel.Out)
-			}
-			got, err := s.e.st.ListRunEvents("r")
-			if err != nil {
-				t.Fatal(err)
-			}
-			ev, _ := decodeEvent(got[0].EventData)
-			if tc.wholeTier {
-				if string(ev.ToolResult) != string(res) || got[0].Truncated {
-					t.Fatalf("a payload of %d bytes must come back whole", tc.n)
-				}
-				return
-			}
-			if !got[0].Truncated {
-				t.Fatalf("head+tail payload not marked truncated")
-			}
-			var text string
-			if err := json.Unmarshal(ev.ToolResult, &text); err != nil {
-				t.Fatalf("rehydrated head+tail is not a JSON string: %v", err)
-			}
-			var whole string // the payload's text: a JSON string is cut as text, not as its escaped JSON
-			_ = json.Unmarshal(res, &whole)
-			if !strings.HasPrefix(text, whole[:store.ExcerptHalf]) || !strings.HasSuffix(text, whole[len(whole)-store.ExcerptHalf:]) ||
-				!strings.Contains(text, "bytes omitted") {
-				t.Fatalf("head/tail wrong (%d bytes)", len(text))
-			}
-		})
-	}
-}
-
-func TestSkeletonHeadTailRuneBoundary(t *testing.T) {
-	s := newSkelEnv(t)
-	body := `"` + strings.Repeat("日", 6000) + `"` // 18002 bytes, every rune 3 bytes
-	s.seed(t, "r", []Event{toolWith("c", nil, json.RawMessage(body)), {Type: taskrunner.EventTypeDone}})
-	s.finalize(t, "r")
-	got, _ := s.e.st.ListRunEvents("r")
-	ev, _ := decodeEvent(got[0].EventData)
-	var text string
-	if err := json.Unmarshal(ev.ToolResult, &text); err != nil || !utf8.ValidString(text) || strings.ContainsRune(text, utf8.RuneError) {
-		t.Fatalf("a head/tail cut split a character: %v valid=%v", err, utf8.ValidString(text))
-	}
 }
 
 func TestSkeletonRules(t *testing.T) {

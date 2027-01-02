@@ -138,7 +138,7 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 	switch key {
 	case "orchestration.maxConcurrentRunsPerTree":
 		n, err := strconv.Atoi(newVal)
-		if err != nil || n < 1 {
+		if err != nil || n < 0 {
 			return fmt.Errorf("invalid value %q", newVal)
 		}
 		if a.Runs != nil {
@@ -156,6 +156,10 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		b := newVal == "true"
 		if a.Runs != nil {
 			a.Runs.SetNotifyParent(b)
+		}
+	case "orchestration.agentTools":
+		if a.Runs != nil {
+			a.Runs.SetAgentTools(newVal == "true")
 		}
 	case "orchestration.notifyDebounceSeconds":
 		n, err := strconv.Atoi(newVal)

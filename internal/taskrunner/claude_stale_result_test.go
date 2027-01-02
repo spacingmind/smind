@@ -46,14 +46,3 @@ func TestRunner_RunPrompt_ClaudeNative_SkipsStaleNotificationResult(t *testing.T
 		t.Fatalf("last event = %+v, want Done with stop reason end_turn", last)
 	}
 }
-
-// TestRunner_RunPrompt_ClaudeNative_EmptyResultWithoutNotificationEnds: a
-// genuinely empty turn (no task_notification before it) still ends at its own
-// result rather than waiting for another one.
-func TestRunner_RunPrompt_ClaudeNative_EmptyResultWithoutNotificationEnds(t *testing.T) {
-	t.Parallel()
-	got := runClaudeScenario(t, "empty-result-no-notification")
-	if len(got) == 0 || got[len(got)-1].Type != EventTypeDone {
-		t.Fatalf("events = %+v, want a Done event", got)
-	}
-}

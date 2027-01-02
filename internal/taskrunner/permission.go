@@ -273,7 +273,7 @@ func claudeBashDetail(cwd string, req claudecode.CanUseToolRequest) *PermissionD
 func claudeBashDetailForTask(cwd string, req claudecode.CanUseToolRequest, gitless bool) *PermissionDetail {
 	cmd, ok := req.Input["command"].(string)
 	if !ok || req.ToolName != "Bash" {
-		return nil
+		return typedTextDetail(req.ToolName, req.Input)
 	}
 	d := &PermissionDetail{Kind: "execute"}
 	d.setExecuteCommand(cmd)
@@ -290,8 +290,8 @@ const (
 )
 
 // codexDeciderAdapter adapts a PermissionDecider to codex.PermissionPolicy.
-// Codex's two approval-request kinds (command execution, file change) each
-// have no options list, only a request to accept or decline, so this
+// Codex's approval-request kinds (command execution, file change, MCP tool
+// call) have no options list, only a request to accept or decline, so this
 // synthesizes the same two-option shape claudeDeciderAdapter does for
 // Claude Code's can_use_tool request.
 type codexDeciderAdapter struct {
@@ -315,12 +315,45 @@ func (a codexDeciderAdapter) DecideFileChange(ctx context.Context, req codex.Fil
 	return a.decide(ctx, summary)
 }
 
+// DecideMcpToolCall names the tool the way Claude Code does, so the same rules
+// and card apply to it.
+func (a codexDeciderAdapter) DecideMcpToolCall(ctx context.Context, req codex.McpToolCallApprovalRequest) (bool, error) {
+	name := fmt.Sprintf("mcp__%s__%s", req.Server, req.Tool)
+	return a.decideDetailed(ctx, "run "+name, typedTextDetail(name, req.Input))
+}
+
+// typedTextDetail shows what an agent is about to type into a terminal: the
+// tool's name alone does not say what would run. nil for any other tool.
+func typedTextDetail(tool string, input map[string]any) *PermissionDetail {
+	if tool != "mcp__smind__terminal_send" {
+		return nil
+	}
+	text, _ := input["text"].(string)
+	keys, _ := input["keys"].([]any)
+	for _, k := range keys {
+		text += fmt.Sprintf(" <%v>", k)
+	}
+	d := &PermissionDetail{Kind: "mcp", PolicyTool: tool}
+	d.Command, d.Truncated = capBytes(text, detailCommandMaxBytes)
+	return d
+}
+
 func (a codexDeciderAdapter) decide(ctx context.Context, summary string) (bool, error) {
+	return a.decideDetailed(ctx, summary, nil)
+}
+
+func (a codexDeciderAdapter) decideDetailed(ctx context.Context, summary string, detail *PermissionDetail) (bool, error) {
 	opts := []PermissionOption{
 		{ID: codexOptionAccept, Label: "Accept", Kind: "allow_once"},
 		{ID: codexOptionDecline, Label: "Decline", Kind: "reject_once"},
 	}
-	optionID, err := a.decider.Decide(ctx, summary, opts)
+	var optionID string
+	var err error
+	if dd, ok := a.decider.(DetailedPermissionDecider); ok && detail != nil {
+		optionID, err = dd.DecideDetailed(ctx, summary, detail, opts)
+	} else {
+		optionID, err = a.decider.Decide(ctx, summary, opts)
+	}
 	if err != nil {
 		return false, err
 	}

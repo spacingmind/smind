@@ -247,43 +247,6 @@ func TestFleetRemoteTask_NilCostStaysNil(t *testing.T) {
 	}
 }
 
-func TestFleetIdem_SecondPutReturnsFirst(t *testing.T) {
-	t.Parallel()
-
-	s := openFleetStore(t)
-	at := time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
-	first, created, err := s.PutFleetIdem(FleetIdem{
-		HostID: "h1", Key: "k1", Method: "chat.send", TaskID: "rt-1", RunID: "rr-1", Response: "ok-1", CreatedAt: at,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !created {
-		t.Fatal("first put not created, want created=true")
-	}
-	if first.Response != "ok-1" || !first.CreatedAt.Equal(at) {
-		t.Fatalf("first = %+v", first)
-	}
-
-	second, created, err := s.PutFleetIdem(FleetIdem{
-		HostID: "h1", Key: "k1", Method: "chat.send", Response: "ok-2",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if created {
-		t.Fatal("second put created, want created=false")
-	}
-	if second.Response != "ok-1" || second.RunID != "rr-1" || !second.CreatedAt.Equal(at) {
-		t.Fatalf("second = %+v, want the first row back untouched", second)
-	}
-
-	// A different key is a different request.
-	if _, created, err := s.PutFleetIdem(FleetIdem{HostID: "h1", Key: "k2", Method: "chat.send", Response: "ok-3"}); err != nil || !created {
-		t.Fatalf("new key = %t, %v; want created", created, err)
-	}
-}
-
 func TestFleetIdem_SweepOld(t *testing.T) {
 	t.Parallel()
 

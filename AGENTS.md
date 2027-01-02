@@ -28,32 +28,23 @@ question, then answer with evidence (file paths, line numbers, quoted code).
 Don't guess at behavior you haven't read.
 
 **(b) Bounded changes.** Make the smallest coherent change that satisfies the
-request. Run `task test` and `task lint` (which includes `task lint:go`: golangci-lint, pinned and run through `go run`, checked against `.golangci-baseline.txt`) before considering the change done (`sh scripts/verify.sh` runs them with a PASS / FAIL / INCONCLUSIVE result; INCONCLUSIVE, such as a missing tool or no network, is never "done": see the `verify` skill).
+request. Run only the tests of what you changed (`go test ./internal/<pkg>`, or
+`SMIND_TEST_BASE=origin/develop scripts/test-affected.sh`). Full suites
+(`task test`, `task lint`, `sh scripts/verify.sh`) are run by hand from time to
+time, not for every change.
 
-**(c) Multi-session work — spec in a GitHub Feature issue.** Before
-implementation starts, open a Feature issue (`.github/ISSUE_TEMPLATE/feature_request.yml`)
-whose body is the spec: problem, acceptance criteria, named test scenarios,
-decisions for the Human, out of scope. See the `plan` skill. Progress goes in
-issue comments, not in commits or files. The PR says `Fixes #N` and updates, in
-the same PR, the living docs under `docs/` that describe the changed behaviour.
-Bugs use the Bug form, chores the Other form; blank issues are disabled.
+**(c) Specs.** A Feature issue or a written spec is optional. Use one when
+work spans several people or sessions and the reader needs it. The PR still
+updates the living docs that describe the changed behaviour.
 
-**(d) Material ambiguity.** If a choice materially affects architecture (data
-model, routing behavior, public API shape, etc.) and is not already described
-in the living docs, STOP: open a Discussion in the **Proposals** category
-(`.github/DISCUSSION_TEMPLATE/proposals.yml`) and wait for the Human to accept
-or decline it there. Do not decide architecture unilaterally. An accepted
-proposal becomes a Feature issue that links the Discussion, and its outcome is
-written into the relevant living doc. Discussions has three categories:
-**Announcements** (maintainers post releases), **Q&A** (questions) and
-**Proposals** (design and architecture proposals; the only one where the Human
-accepts or declines).
+**(d) Material ambiguity.** Pick the simplest option that can be undone, say
+so in the PR, and go on. Ask the Human first only for a choice that is hard to
+undo: stored data formats, security boundaries, public API removal, money,
+releases.
 
-**(e) Multi-agent work.** When work is delegated (Human/Steward → Lead →
-optional Peers), follow [docs/WORKSPACE_PROTOCOL.md](docs/WORKSPACE_PROTOCOL.md):
-complexity-point sizing, one owner per write scope, the brief and the Peer's
-json handoff block (`status` done/blocked/failed), explicit accept/reject, and
-process safety (isolated sandboxes; kill only the PIDs you started).
+**(e) Multi-agent work.** [docs/WORKSPACE_PROTOCOL.md](docs/WORKSPACE_PROTOCOL.md)
+is an optional playbook. Two rules always apply: one owner per write scope,
+and stop only the processes you started.
 
 ## Vendored process skills
 
@@ -77,9 +68,7 @@ which their relative links point to. Their smind meaning:
   files) are skipped; say so in one line.
 - `reflect`: route each learning to a skill smind owns under `.agents/skills/`
   (`plan`, `adr`, `verify`, ...) and edit it in a PR. A learning about a
-  vendored skill goes into this mapping, never into the skill file. A learning
-  about using smind itself goes to `smind learn` as a proposal. Never edit a
-  plugin cache.
+  vendored skill goes into this mapping, never into the skill file. Never edit a plugin cache.
 - `correct`: "agent instruction file" is this `AGENTS.md`; keep its rule table
   in an `## Enforced rules` section here.
 - `show-me-your-work`: its default location applies (`decisions.tsv`, or

@@ -24,6 +24,8 @@ export interface SettingsSection {
    * deep link to an alias opens this section and scrolls to the element with id `settings-anchor-<alias>`.
    */
   aliases?: string[];
+  /** The optional tool set this section belongs to: left out of the list while that set is off. */
+  toolSet?: string;
   label: string;
   /**
    * Optional group heading this section nests under in the settings nav

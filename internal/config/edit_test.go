@@ -388,3 +388,17 @@ func TestEnvStillAppliesWhenTheFileCannotBeRead(t *testing.T) {
 		t.Fatalf("the environment was dropped with the unreadable file: %+v", cfg.Server)
 	}
 }
+
+func TestLegacyLearningConfig(t *testing.T) {
+	const block = "learning:\n  enabled: true\n  dailyBudgetUSD: 4.5\n  dailyBudgetTokens: 50000\n"
+	path := useHome(t, block)
+	if _, err := Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Set("server.port", "4747"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, path); !strings.Contains(got, block) || !strings.Contains(got, "port: 4747") {
+		t.Fatalf("config after set: %s", got)
+	}
+}

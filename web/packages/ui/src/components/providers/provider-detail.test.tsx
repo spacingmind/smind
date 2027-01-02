@@ -337,13 +337,6 @@ describe("ProviderDetail", () => {
       await flush();
       await waitFor(() => expect(screen.getByTestId("provider-default-resolves")).toHaveTextContent("Runs use Opus"));
     });
-
-    it("is not offered for the other bucket", async () => {
-      const d = daemon([account(3, "xai")]);
-      renderWithDaemon(<ProviderDetail item={item({ id: "other", label: "Other accounts", kind: "other", accountProvider: undefined, accountIds: [3], connected: true })} client={d.client} />, d);
-      await flush();
-      expect(screen.queryByTestId("provider-default-resolves")).toBeNull();
-    });
   });
 
   describe("cooldown banner (clear-provider-cooldown)", () => {

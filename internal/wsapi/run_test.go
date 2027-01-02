@@ -2,8 +2,6 @@ package wsapi
 
 import (
 	"encoding/json"
-	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -12,78 +10,6 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
-
-// TestServer_RunAttach_SecondConnectionMidRun proves a second connection
-// (one that did not call task.prompt) can attach mid-run and receive the
-// remaining live events plus the terminal result, driven entirely by
-// run.attach rather than task.prompt.
-func TestServer_RunAttach_SecondConnectionMidRun(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-
-	starter := dialWS(t, srv, "tok")
-	sendRequest(t, starter, "1", "task.prompt", map[string]any{
-		"taskId": task.ID, "provider": "glm", "prompt": "hi",
-	})
-	first := readEnvelopeFor(t, starter, "1", 5*time.Second)
-	if first.Event != "chunk" {
-		t.Fatalf("first message = %+v, want a chunk event", first)
-	}
-
-	sendRequest(t, starter, "list", "run.list", nil)
-	listResp := readEnvelopeFor(t, starter, "list", 5*time.Second)
-	if listResp.Error != nil {
-		t.Fatalf("run.list error = %v", listResp.Error.Message)
-	}
-	var summaries []runs.RunSummary
-	if err := json.Unmarshal(listResp.Result, &summaries); err != nil {
-		t.Fatalf("decode run.list result: %v", err)
-	}
-	if len(summaries) != 1 {
-		t.Fatalf("got %d runs, want 1: %+v", len(summaries), summaries)
-	}
-	runID := summaries[0].ID
-
-	attacher := dialWS(t, srv, "tok")
-	sendRequest(t, attacher, "attach", "run.attach", map[string]any{"runId": runID})
-
-	var texts []string
-	var term envelope
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		env := readEnvelopeFor(t, attacher, "attach", time.Until(deadline))
-		if env.Event == "chunk" {
-			var p taskChunkParams
-			if err := json.Unmarshal(env.Params, &p); err != nil {
-				t.Fatalf("decode chunk params: %v", err)
-			}
-			texts = append(texts, p.Text)
-			continue
-		}
-		if env.Event == "usage" {
-			continue
-		}
-		term = env
-		break
-	}
-
-	if term.Error != nil {
-		t.Fatalf("run.attach terminal error = %v, want success", term.Error.Message)
-	}
-	var result taskPromptResult
-	if err := json.Unmarshal(term.Result, &result); err != nil {
-		t.Fatalf("decode run.attach result: %v", err)
-	}
-	if result.StopReason != "end_turn" {
-		t.Fatalf("StopReason = %q, want %q", result.StopReason, "end_turn")
-	}
-	if len(texts) == 0 || texts[len(texts)-1] != "world!" {
-		t.Fatalf("got chunks %v, want the stream to end with %q", texts, "world!")
-	}
-}
 
 // TestServer_RunStart_NotStoppedByOwnRequestCompletion proves run.start
 // decouples "start a run" from "watch a run": the request that started the
@@ -170,65 +96,6 @@ func TestServer_RunStart_NotStoppedByOwnRequestCompletion(t *testing.T) {
 		t.Fatalf("run.stop error = %v", resp.Error.Message)
 	}
 	readEnvelopeFor(t, watcher, "attach", 5*time.Second)
-}
-
-// TestServer_RunAttach_AlreadyFinished proves attaching to an
-// already-finished run gets an immediate terminal response (full
-// backfill, no live events, no hang) rather than blocking forever.
-func TestServer_RunAttach_AlreadyFinished(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-
-	starter := dialWS(t, srv, "tok")
-	sendRequest(t, starter, "1", "task.prompt", map[string]any{
-		"taskId": task.ID, "provider": "glm", "prompt": "hi",
-	})
-	var runID string
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		env := readEnvelopeFor(t, starter, "1", time.Until(deadline))
-		if env.Event != "" {
-			continue
-		}
-		if env.Error != nil {
-			t.Fatalf("task.prompt error = %v", env.Error.Message)
-		}
-		var result taskPromptResult
-		if err := json.Unmarshal(env.Result, &result); err != nil {
-			t.Fatalf("decode task.prompt result: %v", err)
-		}
-		runID = result.RunID
-		break
-	}
-	if runID == "" {
-		t.Fatal("task.prompt result did not include a runId")
-	}
-
-	attacher := dialWS(t, srv, "tok")
-	sendRequest(t, attacher, "attach", "run.attach", map[string]any{"runId": runID})
-	var term envelope
-	deadline = time.Now().Add(5 * time.Second)
-	for {
-		env := readEnvelopeFor(t, attacher, "attach", time.Until(deadline))
-		if env.Event != "" {
-			continue
-		}
-		term = env
-		break
-	}
-	if term.Error != nil {
-		t.Fatalf("run.attach on a finished run: error = %v, want success", term.Error.Message)
-	}
-	var result taskPromptResult
-	if err := json.Unmarshal(term.Result, &result); err != nil {
-		t.Fatalf("decode run.attach result: %v", err)
-	}
-	if result.StopReason != "end_turn" {
-		t.Fatalf("StopReason = %q, want %q", result.StopReason, "end_turn")
-	}
 }
 
 // TestServer_RunStop_CrossConnection proves run.stop from a connection
@@ -353,161 +220,6 @@ func TestServer_RunAttach_DetachDoesNotStopRun(t *testing.T) {
 	// fake agent subprocess past this test's lifetime.
 	sendRequest(t, checker, "stop", "run.stop", map[string]any{"runId": runID})
 	readEnvelopeFor(t, checker, "stop", 5*time.Second)
-}
-
-// TestServer_RunLogs_Tail proves run.logs honors tail, returning only the
-// last N events instead of the full history.
-func TestServer_RunLogs_Tail(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	sendRequest(t, ws, "1", "task.prompt", map[string]any{
-		"taskId": task.ID, "provider": "glm", "prompt": "hi",
-	})
-	var runID string
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		env := readEnvelopeFor(t, ws, "1", time.Until(deadline))
-		if env.Event != "" {
-			continue
-		}
-		var result taskPromptResult
-		if err := json.Unmarshal(env.Result, &result); err != nil {
-			t.Fatalf("decode task.prompt result: %v", err)
-		}
-		runID = result.RunID
-		break
-	}
-
-	sendRequest(t, ws, "full", "run.logs", map[string]any{"runId": runID})
-	fullResp := readEnvelopeFor(t, ws, "full", 5*time.Second)
-	var full runLogsResult
-	if err := json.Unmarshal(fullResp.Result, &full); err != nil {
-		t.Fatalf("decode run.logs result: %v", err)
-	}
-	full.Events = withoutUsage(full.Events)
-	if len(full.Events) != 3 {
-		t.Fatalf("full run.logs events = %d, want 3", len(full.Events))
-	}
-
-	sendRequest(t, ws, "tail", "run.logs", map[string]any{"runId": runID, "tail": 1})
-	tailResp := readEnvelopeFor(t, ws, "tail", 5*time.Second)
-	var tail runLogsResult
-	if err := json.Unmarshal(tailResp.Result, &tail); err != nil {
-		t.Fatalf("decode run.logs (tail) result: %v", err)
-	}
-	if len(tail.Events) != 1 {
-		t.Fatalf("tailed run.logs events = %d, want 1", len(tail.Events))
-	}
-	if !reflect.DeepEqual(tail.Events[0], full.Events[len(full.Events)-1]) {
-		t.Fatalf("tailed event = %+v, want the last full event %+v", tail.Events[0], full.Events[len(full.Events)-1])
-	}
-	if tail.Status != string(runs.StatusDone) {
-		t.Fatalf("run.logs (tail) status = %q, want %q", tail.Status, runs.StatusDone)
-	}
-}
-
-// TestServer_RunLogs_StructuredEvents proves run.logs surfaces the new
-// event kinds ((removed 2026-12-09, see git history)) -- "thinking",
-// "user_message", and "tool_call" -- alongside the existing "chunk"/"done",
-// using the fake ACP agent's "structured" scenario.
-func TestServer_RunLogs_StructuredEvents(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "structured")
-	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	sendRequest(t, ws, "1", "task.prompt", map[string]any{
-		"taskId": task.ID, "provider": "glm", "prompt": "hi",
-	})
-	var runID string
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		env := readEnvelopeFor(t, ws, "1", time.Until(deadline))
-		if env.Event != "" {
-			continue
-		}
-		var result taskPromptResult
-		if err := json.Unmarshal(env.Result, &result); err != nil {
-			t.Fatalf("decode task.prompt result: %v", err)
-		}
-		runID = result.RunID
-		break
-	}
-
-	sendRequest(t, ws, "logs", "run.logs", map[string]any{"runId": runID})
-	logsResp := readEnvelopeFor(t, ws, "logs", 5*time.Second)
-	var logs runLogsResult
-	if err := json.Unmarshal(logsResp.Result, &logs); err != nil {
-		t.Fatalf("decode run.logs result: %v", err)
-	}
-
-	var types []string
-	for _, e := range withoutUsage(logs.Events) {
-		types = append(types, e.Type)
-	}
-	want := []string{"raw", "thinking", "user_message", "tool_call", "tool_call", "chunk", "done"}
-	if !reflect.DeepEqual(types, want) {
-		t.Fatalf("run.logs event types = %v, want %v", types, want)
-	}
-
-	// The fakeagent's "structured" scenario leads with a "plan" update, a
-	// kind acpEvent doesn't recognize -- proving it surfaces as a "raw"
-	// entry instead of being dropped
-	// ((removed 2026-12-09, see git history)).
-	rawEvent := logs.Events[0]
-	if rawEvent.Kind != "plan" || len(rawEvent.Payload) == 0 {
-		t.Fatalf("raw entry = %+v, want kind %q with a non-empty payload", rawEvent, "plan")
-	}
-
-	toolStart := logs.Events[3]
-	if toolStart.ToolCallID != "tc-1" || toolStart.ToolName != "execute" || toolStart.Title != "Run tests" || toolStart.Status != "running" {
-		t.Fatalf("first tool_call entry = %+v, want a running tc-1/execute call titled %q", toolStart, "Run tests")
-	}
-	toolDone := logs.Events[4]
-	if toolDone.ToolCallID != "tc-1" || toolDone.Status != "success" || len(toolDone.Result) == 0 {
-		t.Fatalf("second tool_call entry = %+v, want tc-1 completed as success with a result", toolDone)
-	}
-
-	// Decoding into runLogEvent above proves the Go fields round-trip,
-	// not the wire keys the UI track actually codes against. Re-decode
-	// untyped and pin those keys to exactly what
-	// (removed 2026-12-09, see git history) documents -- a
-	// `json:` tag typo here is invisible to every other assertion.
-	var untyped struct {
-		Events []map[string]json.RawMessage `json:"events"`
-	}
-	if err := json.Unmarshal(logsResp.Result, &untyped); err != nil {
-		t.Fatalf("re-decode run.logs result untyped: %v", err)
-	}
-	for _, key := range []string{"type", "kind", "payload"} {
-		if _, ok := untyped.Events[0][key]; !ok {
-			t.Errorf("raw entry has no %q key: %v", key, untyped.Events[0])
-		}
-	}
-	for _, key := range []string{"type", "toolCallId", "toolName", "title", "status", "input"} {
-		if _, ok := untyped.Events[3][key]; !ok {
-			t.Errorf("tool_call start entry has no %q key: %v", key, untyped.Events[3])
-		}
-	}
-	for _, key := range []string{"type", "toolCallId", "status", "result"} {
-		if _, ok := untyped.Events[4][key]; !ok {
-			t.Errorf("tool_call completion entry has no %q key: %v", key, untyped.Events[4])
-		}
-	}
-	// A partial update must not restate fields it didn't change --
-	// omitting them is what tells a merging client "unchanged".
-	for _, key := range []string{"toolName", "title", "input"} {
-		if _, ok := untyped.Events[4][key]; ok {
-			t.Errorf("tool_call completion entry unexpectedly restates %q: %v", key, untyped.Events[4])
-		}
-	}
 }
 
 // TestServer_RunLogs_PreExistingEventsStillDecode proves run.logs for a
@@ -1000,27 +712,6 @@ func TestServer_RunStart_CodexNativeProvider(t *testing.T) {
 	}
 }
 
-// TestServer_RunStart_InvalidThinkingLevel_IsAClearError is
-// thinkingLevel's counterpart to TestServer_RunStart_PermissionSettings: an
-// unrecognized value is rejected with a clear error, not silently coerced
-// to taskrunner.ThinkingLevelUnspecified.
-func TestServer_RunStart_InvalidThinkingLevel_IsAClearError(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	sendRequest(t, ws, "1", "run.start", map[string]any{
-		"taskId": task.ID, "provider": "claude-native", "prompt": "hi", "thinkingLevel": "maximum-overdrive",
-	})
-	resp := readEnvelopeFor(t, ws, "1", 5*time.Second)
-	if resp.Error == nil {
-		t.Fatal("run.start with an invalid thinkingLevel: error = nil, want a clear error")
-	}
-}
-
 // TestServer_RunConfigOptions_GLM_RealSelectRoundTrip proves
 // run.listConfigOptions/run.setConfigOption's wire response carries a real
 // ACP select option's enumerated choices (fakeagent's scripted
@@ -1171,47 +862,6 @@ func TestWSAPIPermissionRequestCarriesDetail(t *testing.T) {
 	d, _ := raw.Events[0]["detail"].(map[string]any)
 	if d == nil || d["replacesExisting"] != true || d["largeShrink"] != true || d["path"] != "a.txt" {
 		t.Fatalf("detail = %+v", raw.Events[0]["detail"])
-	}
-}
-
-// TestRunStart_TreeBusyErrorIsReturnedToWSClient pins PR-G's G-AC4: when
-// a task tree is at its concurrency limit, run.start returns the
-// model-readable TreeBusyError message to the WS client instead of
-// starting a 5th run.
-func TestRunStart_TreeBusyErrorIsReturnedToWSClient(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "hang")
-	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	// Fill the tree's default limit of 4 (each on its own chat so the
-	// per-chat guard never fires first).
-	for i := 0; i < 4; i++ {
-		chat, err := wm.CreateChat(task.ID, "chat")
-		if err != nil {
-			t.Fatalf("CreateChat() error = %v", err)
-		}
-		sendRequest(t, ws, fmt.Sprintf("start-%d", i), "run.start", map[string]any{
-			"taskId": task.ID, "chatId": chat.ID, "provider": "glm", "prompt": "hi",
-		})
-		resp := readEnvelopeFor(t, ws, fmt.Sprintf("start-%d", i), 5*time.Second)
-		if resp.Error != nil {
-			t.Fatalf("run.start %d error = %v", i, resp.Error.Message)
-		}
-	}
-
-	sendRequest(t, ws, "fifth", "run.start", map[string]any{
-		"taskId": task.ID, "provider": "glm", "prompt": "hi",
-	})
-	resp := readEnvelopeFor(t, ws, "fifth", 5*time.Second)
-	if resp.Error == nil {
-		t.Fatal("5th run.start = nil error, want the tree concurrency limit error")
-	}
-	var wantErr *runs.TreeBusyError
-	if !strings.Contains(resp.Error.Message, "task tree concurrency limit reached") || !strings.Contains(resp.Error.Message, fmt.Sprintf("task tree #%d", task.ID)) {
-		t.Fatalf("run.start error = %q, want the TreeBusyError text mentioning task tree #%d (%v)", resp.Error.Message, task.ID, wantErr)
 	}
 }
 

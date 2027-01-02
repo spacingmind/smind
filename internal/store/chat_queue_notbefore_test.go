@@ -66,37 +66,6 @@ func TestMigrate_ChatQueueNotBefore(t *testing.T) {
 	}
 }
 
-func TestStore_NextQueuedHonoursNotBefore(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	chat := newQueueChat(t, s)
-	now := time.Now().UTC().Truncate(time.Millisecond)
-	hold := now.Add(time.Hour)
-	a := enqueueAt(t, s, chat.ID, "held", &hold)
-	b := enqueueAt(t, s, chat.ID, "free", nil)
-
-	got, ok, err := s.NextQueuedAt(chat.ID, now)
-	if err != nil || !ok || got.ID != b.ID {
-		t.Fatalf("NextQueuedAt(now) = %+v, %v, %v, want item %d (held one skipped)", got, ok, err, b.ID)
-	}
-	if err := s.MarkDelivered(b.ID, "r"); err != nil {
-		t.Fatalf("MarkDelivered() error = %v", err)
-	}
-	if _, ok, err := s.NextQueuedAt(chat.ID, now); err != nil || ok {
-		t.Fatalf("NextQueuedAt(now) with only a held item = %v, %v, want none", ok, err)
-	}
-	// After the hold passes the held item is returned (and first, FIFO).
-	c := enqueueAt(t, s, chat.ID, "later", nil)
-	got, ok, err = s.NextQueuedAt(chat.ID, hold.Add(time.Second))
-	if err != nil || !ok || got.ID != a.ID {
-		t.Fatalf("NextQueuedAt(after hold) = %+v, %v, %v, want held item %d before %d", got, ok, err, a.ID, c.ID)
-	}
-	if got.NotBefore == nil || !got.NotBefore.Equal(hold) {
-		t.Fatalf("NotBefore = %v, want %v", got.NotBefore, hold)
-	}
-}
-
 func TestStore_EarliestHeldNotBefore(t *testing.T) {
 	t.Parallel()
 

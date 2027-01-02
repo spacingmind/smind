@@ -83,10 +83,6 @@ type aliveTable struct{}
 
 func (aliveTable) Alive(string) bool { return true }
 
-type pidTable struct{ pid int }
-
-func (p pidTable) Alive(string) bool { return ProcessAlivePID(p.pid) }
-
 func TestReconcile_RealDeadPID_MarksInterrupted(t *testing.T) {
 	testutil.Integration(t)
 	cmd := exec.Command("true")

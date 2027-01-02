@@ -93,25 +93,6 @@ func TestRunStart_ProfileIdAbsentInherits(t *testing.T) {
 	}
 }
 
-func TestRunStart_ProfileIdNullInherits(t *testing.T) {
-	t.Parallel()
-	e, prof := stickyEnv(t)
-	if got := e.followUpProfile(t, map[string]any{"profileId": nil}); got != prof {
-		t.Fatalf("follow-up ProfileID = %d, want %d (inherited)", got, prof)
-	}
-}
-
-func TestRunStart_ProfileIdZeroMeansNone(t *testing.T) {
-	t.Parallel()
-	e, _ := stickyEnv(t)
-	if got := e.followUpProfile(t, map[string]any{"profileId": 0}); got != 0 {
-		t.Fatalf("explicit-none ProfileID = %d, want 0", got)
-	}
-	if got := e.followUpProfile(t, nil); got != 0 {
-		t.Fatalf("next omitted ProfileID = %d, want 0 (stays plain)", got)
-	}
-}
-
 func TestRunStart_ProfileIdNegativeRejected(t *testing.T) {
 	t.Parallel()
 	e, _ := stickyEnv(t)

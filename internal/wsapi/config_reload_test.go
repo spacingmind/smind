@@ -3,9 +3,11 @@ package wsapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -49,23 +51,33 @@ func TestConfigReload_RestartOnlyKey_ReportedNotApplied(t *testing.T) {
 }
 
 func TestConfigReload_EnvOverride_ReportedOverrideControlled(t *testing.T) {
-	t.Setenv("SMIND_LEARNING", "0")
+	t.Setenv("SMIND_BROWSER_DISABLED", "1")
 	e := newProcEnv(t)
-	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("learning:\n  enabled: true\n"), 0o600)
+	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("browser:\n  disabled: false\n"), 0o600)
 	raw, _ := json.Marshal(nil)
 	res, err := e.api.hs["config.reload"](context.Background(), localRC(), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := res.(map[string]any)
-	if !slices.Contains(m["overrideControlled"].([]string), "learning.enabled") {
+	if !slices.Contains(m["overrideControlled"].([]string), "browser.disabled") {
 		t.Fatalf("not overrideControlled: %+v", m)
 	}
 }
 
 func TestConfigReload_HandlerError_RollsBack(t *testing.T) {
 	e := newProcEnv(t)
-	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("orchestration:\n  maxDepth: -5\n"), 0o600)
+	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("orchestration:\n  maxDepth: 5\n"), 0o600)
+	e.api.ConfigReloadHandlers = map[string]func(*API, string, string, string, config.Config) error{
+		"orchestration.maxDepth": func(a *API, _, _, newVal string, _ config.Config) error {
+			n, _ := strconv.Atoi(newVal)
+			a.wm.SetMaxDepth(n)
+			if n == 5 {
+				return errors.New("boom")
+			}
+			return nil
+		},
+	}
 	raw, _ := json.Marshal(nil)
 	res, err := e.api.hs["config.reload"](context.Background(), localRC(), raw)
 	if err != nil {
@@ -102,21 +114,6 @@ func TestConfigReload_RestartOnlyKey_StaysPendingAcrossReloads(t *testing.T) {
 		if !slices.Contains(m["restartRequired"].([]string), "fleet.enabled") {
 			t.Fatalf("reload %d: not restartRequired: %+v", i, m)
 		}
-	}
-}
-
-func TestConfigReload_EmptyPreviousValue_ComparedAsEmpty(t *testing.T) {
-	e := newProcEnv(t)
-	e.api.configPrev["orchestration.maxConcurrentRunsPerTree"] = ""
-	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("plugins:\n  enabled: true\norchestration:\n  maxConcurrentRunsPerTree: 4\n"), 0o600)
-	raw, _ := json.Marshal(nil)
-	res, err := e.api.hs["config.reload"](context.Background(), localRC(), raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := res.(map[string]any)
-	if !slices.Contains(m["applied"].([]string), "orchestration.maxConcurrentRunsPerTree") {
-		t.Fatalf("not applied: %+v", m)
 	}
 }
 

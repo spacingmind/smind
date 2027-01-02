@@ -14,6 +14,7 @@ import (
 	"github.com/spacingmind/smind/internal/inbox"
 	"github.com/spacingmind/smind/internal/push"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 // Daily goal digest and immediate goal alerts (#1582). One loop, every
@@ -87,7 +88,9 @@ func (a *API) StartGoalDigest(at config.DigestTime, interval time.Duration) {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				d.pass()
+				if a.Runs.ToolOn(toolsets.Goals) {
+					d.pass()
+				}
 			}
 		}
 	})

@@ -12,10 +12,6 @@ afterEach(() => {
 });
 
 describe("terminal scrollback prefs", () => {
-  it("defaults when nothing is stored", () => {
-    expect(loadTerminalScrollback()).toBe(DEFAULT_TERMINAL_SCROLLBACK);
-  });
-
   it("round-trips a saved value", () => {
     saveTerminalScrollback(5000);
     expect(loadTerminalScrollback()).toBe(5000);

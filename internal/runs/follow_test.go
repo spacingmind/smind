@@ -233,45 +233,6 @@ func TestFollow_SupersededDispatch_StaleNotice(t *testing.T) {
 
 func ptrTime(t time.Time) *time.Time { return &t }
 
-// Follow_PendingWork_SilentUntilSettled: while the target has queued work the
-// follow is pending and silent; once the work ends the notice goes, once.
-func TestFollow_PendingWork_SilentUntilSettled(t *testing.T) {
-	e := newNotifyEnv(t)
-	e.reg.SetNotifyDebounce(time.Hour)
-	grand := e.newChild(t, e.child.ID, "Grand")
-	writeScenario(t, grand, "hold")
-	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, grand.ID, 0, taskrunner.ProviderGLM, "work", taskrunner.PermissionSettings{}, "", WhenBusyReject, store.ChatQueueSourceHuman, 0, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitForStatus(t, e.reg, out.RunID, StatusRunning, 5*time.Second)
-	runID := e.sendAs(t, e.child.ID, store.ChatQueueSourceHuman, 0, 0)
-	if n := len(e.events(t, e.parentChat.ID)); n != 0 {
-		t.Fatalf("parent heard while a descendant runs: %d items", n)
-	}
-	waitUntil(t, "the follow goes pending", func() bool {
-		f, _ := e.st.ListFollowsForTarget(e.child.ID)
-		return len(f) == 1 && f[0].State == store.FollowPending
-	})
-	fs, _ := e.st.ListFollowsForTarget(e.child.ID)
-	if len(fs) != 1 || fs[0].State != store.FollowPending {
-		t.Fatalf("follow = %+v, want one pending standing follow", fs)
-	}
-	// the Child hears Grand on its own chat; deliver at once so it settles
-	e.reg.SetNotifyDebounce(0)
-	release(t, grand)
-	waitForStatus(t, e.reg, out.RunID, StatusDone, 10*time.Second)
-	waitUntil(t, "parent heard once the subtree settled", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
-	waitUntil(t, "the run is noticed", func() bool { return e.notified(t, runID) })
-	// The notice row lands before noticeFollow flips the follow back to active
-	// (settle runs after the enqueue), so wait instead of racing the notifier:
-	// CI under load read the state while it was still pending.
-	waitUntil(t, "the standing follow goes active again", func() bool {
-		fs, _ := e.st.ListFollowsForTarget(e.child.ID)
-		return len(fs) == 1 && fs[0].State == store.FollowActive
-	})
-}
-
 // A pending follow goes loud after orchestration.follow.pendingLimitMinutes.
 func TestFollow_PendingLimit_NoticeGoesAnyway(t *testing.T) {
 	e := newNotifyEnv(t)

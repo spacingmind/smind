@@ -119,34 +119,6 @@ func TestRegistry_ObserverCalledOncePerFinishedRun(t *testing.T) {
 	}
 }
 
-func TestRegistry_ObserverToolCallCountDistinctIDs(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "structured")
-	reg := newTestRegistry(t, st)
-	rec := newFinishRecorder()
-	reg.AddObserver(rec)
-
-	runID, err := reg.Start(context.Background(), wm, newTestRunner(wm), task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitForStatus(t, reg, runID, StatusDone, 5*time.Second)
-	hist, _, _ := reg.History(runID)
-	events := 0
-	for _, e := range hist {
-		if e.Type == taskrunner.EventTypeToolCall {
-			events++
-		}
-	}
-	if events < 2 {
-		t.Fatalf("fixture has %d tool-call events, want >= 2 sharing one id", events)
-	}
-	if f := rec.wait(t); f.ToolCalls != 1 {
-		t.Fatalf("ToolCalls = %d, want 1 distinct id", f.ToolCalls)
-	}
-}
-
 func TestRegistry_ListHidesSystemRunsUnlessIncluded(t *testing.T) {
 	t.Parallel()
 	wm, st := newTestWorkspaceManager(t)

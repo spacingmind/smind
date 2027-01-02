@@ -20,15 +20,11 @@ import (
 // the streaming half the CLI bolts on afterward), returning {runId}
 // immediately for the orchestrator to feed into task_wait/task_logs.
 //
-// It also carries ADR-0019 decision 6's guard (carried over from
-// (removed 2026-12-09, see git history) AC11/S17): an
-// orchestrating agent may not pick an auto-approving permission
-// configuration itself. Caller-supplied permissionMode/autoAccept values
-// are checked with taskrunner.ModeAutoApproves against the provider.list
-// catalog and rejected when they auto-approve; the same settings are
-// allowed when they come from the human-authored agent profile named by
-// profileId (and mixing profileId with explicit caller values is always
-// rejected -- explicit values are never trusted).
+// ADR-0019 decision 6 (an orchestrating agent may not pick an auto-approving
+// permission configuration itself) is the daemon's to enforce: a send whose
+// settings came from the caller carries a non-human source, which run.start
+// refuses such settings. Only settings read from the human-authored agent
+// profile named by profileId ride as source "human".
 
 // taskSendInput is task_send's argument shape. Provider is optional only
 // when it can be inferred -- from the profile named by profileId, or from
@@ -40,8 +36,8 @@ type taskSendInput struct {
 	PromptFile     string `json:"promptFile,omitempty" jsonschema:"instead of prompt: regular file (max 64 KiB) path relative to the task's worktree; no absolute paths, .. or symlinks leaving it"`
 	Provider       string `json:"provider,omitempty" jsonschema:"provider id (e.g. glm, claude-native, codex-native); optional when profileId names one or chatId names an already-bound chat"`
 	ChatID         *int64 `json:"chatId,omitempty" jsonschema:"optional id of the chat (conversation thread) to send to; defaults to the task's default chat"`
-	PermissionMode string `json:"permissionMode,omitempty" jsonschema:"a provider permission mode id (provider.list); not an auto-approving one"`
-	AutoAccept     bool   `json:"autoAccept,omitempty" jsonschema:"auto-approve every prompt (ACP only); an orchestrating agent may not set it"`
+	PermissionMode string `json:"permissionMode,omitempty" jsonschema:"a provider permission mode id (provider.list); an auto-approving one needs the full-auto set"`
+	AutoAccept     bool   `json:"autoAccept,omitempty" jsonschema:"auto-approve every prompt (ACP only); needs the full-auto set"`
 	Model          string `json:"model,omitempty" jsonschema:"optional model id from the provider's catalog (provider_list models; claude-native also takes syntax-valid ids such as sonnet). Omit for the default; overrides the profile's model"`
 	ThinkingLevel  string `json:"thinkingLevel,omitempty" jsonschema:"optional reasoning level: claude-native off, standard, extended or an effort id (low..max); codex-native a model effort id. Omit for the default. Not with host"`
 	ProfileID      *int64 `json:"profileId,omitempty" jsonschema:"optional id of a human-authored agent profile supplying the provider and permission settings; omit to continue the chat's last profile (a seat stays a seat); 0 = no profile"`
@@ -155,7 +151,7 @@ type taskSendOutput struct {
 }
 
 // mcpTaskSend wraps run.start (the non-blocking half of task.prompt, the
-// same RPC cmdTaskSend calls) behind the ADR-0019 permission guard.
+// same RPC cmdTaskSend calls).
 func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, taskSendOutput] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in taskSendInput) (*mcp.CallToolResult, taskSendOutput, error) {
 		if mcpHostSet(in.Host) {
@@ -195,18 +191,14 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 		// Omitted, the profile's own pin is what the run starts with.
 		thinking := in.ThinkingLevel
 		settings := taskrunner.PermissionSettings{Mode: in.PermissionMode, AutoAccept: in.AutoAccept}
-		explicitMode := in.PermissionMode != ""
-		explicitAutoAccept := in.AutoAccept
 
 		// A profile is the one trusted source of auto-approving settings:
-		// its provider/mode/autoAccept were chosen by a human. Explicit
-		// caller values alongside it are never trusted -- reject rather
-		// than merge.
+		// its provider/mode/autoAccept were chosen by a human. An explicit
+		// mode next to it replaces the profile's whole permission setting
+		// and is sent like any other caller value.
 		namedProfile := in.ProfileID != nil && *in.ProfileID != 0
+		profilePerms := namedProfile && in.PermissionMode == "" && !in.AutoAccept
 		if namedProfile {
-			if explicitMode || explicitAutoAccept {
-				return nil, taskSendOutput{}, fmt.Errorf("task_send: permissionMode/autoAccept cannot be combined with profileId -- explicit caller values are never trusted (ADR-0019)")
-			}
 			var profile struct {
 				Provider       string `json:"Provider"`
 				PermissionMode string `json:"PermissionMode"`
@@ -222,10 +214,11 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 			} else if provider != profile.Provider {
 				return nil, taskSendOutput{}, fmt.Errorf("task_send: provider %q does not match profileId %d's provider %q", provider, *in.ProfileID, profile.Provider)
 			}
-			settings = taskrunner.PermissionSettings{Mode: profile.PermissionMode, AutoAccept: profile.AutoAccept}
+			if profilePerms {
+				settings = taskrunner.PermissionSettings{Mode: profile.PermissionMode, AutoAccept: profile.AutoAccept}
+			}
 			// A profile's model applies unless the call names its own
-			// (ADR-0025). Choosing a model is not a permission decision, so
-			// unlike permissionMode it may ride along with profileId.
+			// (ADR-0025). Choosing a model is not a permission decision.
 			if model == "" {
 				model = profile.Model
 			}
@@ -247,21 +240,6 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 		// Syntax only. The daemon rejects an id the model does not list.
 		if !taskrunner.ThinkingLevel(thinking).IsValid() {
 			return nil, taskSendOutput{}, fmt.Errorf("task_send: invalid thinkingLevel %q (want a lowercase level: off, standard, extended, or an effort id for claude-native; the model's own effort for codex-native)", thinking)
-		}
-
-		// The guard itself, only over caller-supplied settings -- a
-		// profile's auto-approving configuration was human-approved.
-		if !namedProfile {
-			catalog, err := providerCatalogFor(ctx, client, provider)
-			if err != nil {
-				return nil, taskSendOutput{}, err
-			}
-			if settings.AutoAccept {
-				return nil, taskSendOutput{}, fmt.Errorf("task_send: autoAccept may not be set by an orchestrating agent; ask a human, or pass a profileId whose profile carries it (ADR-0019)")
-			}
-			if explicitMode && taskrunner.ModeAutoApproves(catalog, settings) {
-				return nil, taskSendOutput{}, fmt.Errorf("task_send: permissionMode %q auto-approves tool calls without asking a human; an orchestrating agent may not pick it -- pass a profileId whose profile carries it instead (ADR-0019)", settings.Mode)
-			}
 		}
 
 		whenBusy := in.WhenBusy
@@ -287,7 +265,7 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 		// task #T, chat #C] header is still not shown for profile sends.
 		// The sender ids do ride along (below) so the daemon can notify
 		// the parent chat when the child finishes (ADR-0041 B3).
-		if namedProfile {
+		if profilePerms {
 			source = "human"
 		}
 		// The brief (#1068, R8) is rendered into the prompt in the fixed
@@ -356,24 +334,6 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 			Held: start.Held, Question: start.Question,
 		}, nil
 	}
-}
-
-// providerCatalogFor fetches provider.list and returns provider's entry,
-// decoded into taskrunner's own ProviderInfo so ModeAutoApproves sees the
-// same catalog shape the daemon validated against.
-func providerCatalogFor(ctx context.Context, client *wsclient.Client, provider string) (taskrunner.ProviderInfo, error) {
-	var listed struct {
-		Providers []taskrunner.ProviderInfo `json:"providers"`
-	}
-	if err := callWS(ctx, client, "task_send", "provider.list", nil, &listed); err != nil {
-		return taskrunner.ProviderInfo{}, err
-	}
-	for _, p := range listed.Providers {
-		if string(p.ID) == provider {
-			return p, nil
-		}
-	}
-	return taskrunner.ProviderInfo{}, fmt.Errorf("task_send: unknown provider %q", provider)
 }
 
 // chatProviderFor returns the provider chatID is already bound to, via

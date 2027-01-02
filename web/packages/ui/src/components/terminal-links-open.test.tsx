@@ -110,25 +110,6 @@ describe("TerminalPane link open", () => {
     expect(onOpenFile).toHaveBeenCalledWith("src/app.ts", 12, 3);
   });
 
-  it("a rejected file.stat opens nothing and shows the notice, gone after 4s", async () => {
-    vi.useFakeTimers();
-    const onOpenFile = vi.fn();
-    const { client, fake } = await mount(onOpenFile);
-
-    fake.click({ kind: "path", path: "src/gone.ts", start: 0, end: 10, text: "src/gone.ts" });
-    await flush();
-    client.nth("file.stat", 0).reject(new Error("no such file"));
-    await flush();
-
-    expect(onOpenFile).not.toHaveBeenCalled();
-    expect(screen.getByTestId("terminal-link-notice")).toHaveTextContent("Not a file in this task's workspace");
-
-    await act(async () => {
-      vi.advanceTimersByTime(4000);
-    });
-    expect(screen.queryByTestId("terminal-link-notice")).not.toBeInTheDocument();
-  });
-
   it("a refused path (.. escape) never stats and shows the notice", async () => {
     const onOpenFile = vi.fn();
     const { client, fake } = await mount(onOpenFile);

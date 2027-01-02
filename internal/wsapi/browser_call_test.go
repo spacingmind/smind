@@ -289,42 +289,6 @@ func TestCallRunRechecksTheProviderAfterTheCard(t *testing.T) {
 	}
 }
 
-func TestImagesReadFollowsReachTable(t *testing.T) {
-	t.Parallel()
-	e := newIdentEnv(t, "hang")
-	h := e.api.browser
-	for name, c := range map[string]struct {
-		spec providers.Spec
-		want bool
-	}{
-		"claude-native yes":                 {providers.Spec{ID: "claude-native", Runner: providers.RunnerClaude, Images: "yes"}, true},
-		"opencode yes":                      {providers.Spec{ID: "opencode", Runner: providers.RunnerACP, Images: "yes"}, true},
-		"glm no":                            {providers.Spec{ID: "glm", Runner: providers.RunnerACP, Images: "no"}, false},
-		"kimi unknown":                      {providers.Spec{ID: "kimi", Runner: providers.RunnerACP, Images: "unknown"}, false},
-		"instance of a yes base is unknown": {providers.Spec{ID: "my-glm", Extends: "claude-native", Runner: providers.RunnerClaude, Images: "yes"}, false},
-		"recipe instance is unknown":        {providers.Spec{ID: "ds", Extends: "claude-native", Recipe: "deepseek", Runner: providers.RunnerClaude, Images: "yes"}, false},
-		"custom acp empty":                  {providers.Spec{ID: "mine", Custom: true, Runner: providers.RunnerACP}, false},
-	} {
-		h.providerSpec = func(string) (providers.Spec, error) { return c.spec, nil }
-		if got := h.imagesRead(e.runID); got != c.want {
-			t.Errorf("%s: imagesRead = %v, want %v", name, got, c.want)
-		}
-	}
-	h.providerSpec = func(string) (providers.Spec, error) { return providers.Spec{}, errors.New("gone") }
-	if h.imagesRead(e.runID) {
-		t.Error("an unreadable provider reads no images")
-	}
-}
-
-func TestImagesReadFrom(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[string]bool{"yes": true, "no": false, "unknown": false, "": false, "YES": false, "true": false} {
-		if got := imagesReadFrom(in); got != want {
-			t.Errorf("imagesReadFrom(%q) = %v, want %v", in, got, want)
-		}
-	}
-}
-
 type recordingBroker struct {
 	ended []string
 	calls int

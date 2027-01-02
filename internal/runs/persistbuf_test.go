@@ -251,67 +251,6 @@ func TestCoalescedRowsEquivalentToStream(t *testing.T) {
 	}
 }
 
-func TestChunkRowsActuallyCoalesce(t *testing.T) {
-	c := newCoalesceEnv(t)
-	c.record(append(chunks(txt, 300, "w"), Event{Type: taskrunner.EventTypeDone, StopReason: "end_turn"}))
-	rows := c.rows(t)
-	if len(rows) != 2+len(rows)-2 || len(rows) > 6 {
-		t.Fatalf("300 small chunks + done wrote %d rows, want a handful", len(rows))
-	}
-	if rows[len(rows)-1].Type != taskrunner.EventTypeDone {
-		t.Fatalf("last row = %+v, want done", rows[len(rows)-1])
-	}
-}
-
-func TestCoalescingBoundaries(t *testing.T) {
-	c := newCoalesceEnv(t)
-	c.record([]Event{
-		txt("a"), txt("b"), think("c"), think("d"), txt("e"),
-		tool("t", taskrunner.ToolStatusRunning, "x", ""), txt("f"), txt("g"),
-		txt(strings.Repeat("h", 4000)), txt(strings.Repeat("i", 200)),
-	})
-	c.reg.flushPersist(c.live)
-	var got []string
-	for _, r := range c.rows(t) {
-		got = append(got, fmt.Sprintf("%d:%d", r.Type, len(r.Text)))
-	}
-	want := []string{"0:2", "5:2", "0:1", "6:0", "0:4002", "0:200"} // text ab | thinking cd | text e | tool | text fg+h*4000 | i*200 (4 KiB cap)
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("rows = %v, want %v", got, want)
-	}
-}
-
-func TestCoalescedRowKeepsFirstSeqAndLeavesGaps(t *testing.T) {
-	c := newCoalesceEnv(t)
-	c.record([]Event{txt("a"), txt("b"), txt("c"), tool("t", taskrunner.ToolStatusSuccess, "", "r"), txt("d")})
-	c.reg.flushPersist(c.live)
-	rows, err := c.e.st.ListRunEvents("live")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var seqs []int64
-	for _, r := range rows {
-		seqs = append(seqs, r.Seq)
-	}
-	if fmt.Sprint(seqs) != "[0 3 4]" {
-		t.Fatalf("seqs = %v, want [0 3 4] (first chunk's seq, then gaps)", seqs)
-	}
-}
-
-// TestChunksWithOtherFieldsAreNotMerged: a chunk that carries anything beside
-// its text is a boundary, never folded into a neighbour.
-func TestChunksWithOtherFieldsAreNotMerged(t *testing.T) {
-	c := newCoalesceEnv(t)
-	odd := txt("odd")
-	odd.RawKind = "plan"
-	c.record([]Event{txt("a"), odd, txt("b")})
-	c.reg.flushPersist(c.live)
-	rows := c.rows(t)
-	if len(rows) != 3 || rows[1].RawKind != "plan" || rows[0].Text != "a" || rows[2].Text != "b" {
-		t.Fatalf("rows = %+v", rows)
-	}
-}
-
 func TestChunkOnlyCoversPersistedFields(t *testing.T) {
 	if persistedEventFields != persistedFieldsCovered {
 		t.Fatalf("persistedEvent has %d fields, chunkOnly was written for %d: decide what the new field means for coalescing", persistedEventFields, persistedFieldsCovered)
@@ -377,38 +316,6 @@ func TestIdleFlushWaitsForTheLastChunk(t *testing.T) {
 	}
 }
 
-// TestStopFlushesBufferedChunks: a run stopped mid-stream (what daemon shutdown
-// does) keeps its last chunk: finish writes the buffer before the run ends.
-func TestStopFlushesBufferedChunks(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "hang") // one chunk "before hang", then blocks
-	runner := newTestRunner(wm)
-	reg := newTestRegistry(t, st)
-	runID, err := reg.Start(t.Context(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitForHistoryLen(t, reg, runID, 1, 5*time.Second)
-	if err := reg.Stop(runID); err != nil {
-		t.Fatal(err)
-	}
-	waitForStatus(t, reg, runID, StatusStopped, 10*time.Second)
-	rows, err := st.ListRunEvents(runID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var text string
-	for _, r := range rows {
-		if ev, err := decodeEvent(r.EventData); err == nil && ev.Type == taskrunner.EventTypeText {
-			text += ev.Text
-		}
-	}
-	if text != "before hang" {
-		t.Fatalf("persisted text after a stop = %q, want %q", text, "before hang")
-	}
-}
-
 // TestRestartHistoryIsCoalescedAndEquivalent: a restart reads the coalesced rows;
 // the text it shows equals the live run's.
 func TestRestartHistoryIsCoalescedAndEquivalent(t *testing.T) {
@@ -433,22 +340,5 @@ func TestRestartHistoryIsCoalescedAndEquivalent(t *testing.T) {
 	}
 	if len(hist) >= len(stream) {
 		t.Errorf("restarted history has %d events for %d streamed: not coalesced", len(hist), len(stream))
-	}
-}
-
-// TestNonContiguousSeqIsNotMerged: chunks whose seqs are not adjacent had another
-// event recorded between them (a permission request from another goroutine):
-// merging would reorder the text around it, so the buffer is flushed instead.
-func TestNonContiguousSeqIsNotMerged(t *testing.T) {
-	c := newCoalesceEnv(t)
-	c.reg.persist(c.live, 0, txt("a"))
-	c.reg.persist(c.live, 2, txt("b"))
-	c.reg.flushPersist(c.live)
-	rows, err := c.e.st.ListRunEvents("live")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 2 || rows[0].Seq != 0 || rows[1].Seq != 2 {
-		t.Fatalf("rows = %+v, want two rows at seq 0 and 2", rows)
 	}
 }

@@ -93,6 +93,14 @@ that carries the result. Several children finishing together arrive as one
 message, after a short delay (`orchestration.notifyDebounceSeconds`, default
 20). Set `orchestration.notifyParent: false` in `config.yaml` to turn this off.
 
+**Who has the tools.** Every agent gets smind's own tools, with or without a
+profile, next to your own MCP servers. So any chat can start a task with another
+provider. Your servers stay as they are. Two exceptions: the `grok-native`
+provider takes no servers from smind (the `grok` ACP provider does), and plugin
+providers never get them. The tools add about 2,000 tokens to the start of a
+Claude chat and less with Codex and OpenCode. Set `orchestration.agentTools: false`
+in `config.yaml` to keep them for profiles that ask for them.
+
 **See the tree.** Watch the work as it runs:
 
 ```sh
@@ -245,20 +253,20 @@ boundary against its own agents. What it adds is cheap and provider-side:
   has no per-path read-deny setting that smind could pass, so smind adds no
   rules there. Treat a Codex run as able to read these files.
 - **Stronger isolation:** run the daemon, or the agents, inside an OS-level
-  sandbox or a container. The learning probe already does this for its own
-  runs.
+  sandbox or a container.
 
 Further reading: the [plugin system decision record (git history)](https://github.com/spacingmind/smind/blob/b84266ea4/docs/decisions/0042-plugin-system.md)
 states the same same-user limit for plugin processes.
 
 ## One tree at a time
 
-Two guards limit how much one tree can do at once. Both are in `config.yaml`:
+Two optional guards limit how much one tree can do at once. Both are off until
+you set them in `config.yaml`:
 
 | Key | Default | What it caps |
 |---|---|---|
-| `orchestration.maxConcurrentRunsPerTree` | `4` | Runs that may be running at the same moment across one tree (a root task and all its descendants). Must be at least 1. |
-| `orchestration.maxDepth` | `2` | How many ancestors a task may have. A root task is at depth 0, so the default allows a root, its children and its grandchildren. |
+| `orchestration.maxConcurrentRunsPerTree` | `0` | Runs that may be running at the same moment across one tree (a root task and all its descendants). `0` means no limit. |
+| `orchestration.maxDepth` | `0` | How many ancestors a task may have. A root task is at depth 0, so `2` allows a root, its children and its grandchildren. `0` means no limit. |
 
 ```yaml
 orchestration:
@@ -289,10 +297,20 @@ Its tools include:
 | `usage_summary`, `account_usage` | Read usage and plan windows. |
 | `list_hosts` | List connected peer hosts (needs connected hosts turned on). |
 
-**There are deliberately no approval tools.** An agent can read a pending
-permission request and show it to you. It cannot approve, deny or answer it,
-and it cannot pick an auto-approving mode. Those need a human or a
-human-authored profile.
+By default, agents can read pending requests and show them to you.
+`smind tools enable permission-answers` adds `permission_respond` for child
+tasks and their descendants. It takes `runId`, `requestId` and `decision`
+(`allow` once or `deny`), plus an optional denial `reason`. An agent cannot
+answer for its own task, a parent or a sibling. [Policy rules](permission-policy.md)
+that ask you still apply. Only you can answer `AskUserQuestion` or save a grant.
+`smind tools enable full-auto` separately lets agents pick auto-approving modes.
+
+`smind tools enable workspaces` adds `workspace_create` for an existing Git
+checkout (absolute `path` and `title`). Any agent can use `workspace_rename`
+(`id`, `title`) or `workspace_remove` (`id`) on a workspace added by an agent
+once its runs and queued prompts finish. Removal drops the entry and task
+history but keeps the checkout and worktrees. You can rename any workspace
+with `smind workspace rename <id> <name>`. See [Optional tools](tools.md).
 
 ### Read a connected host
 

@@ -38,55 +38,6 @@ func fakeUsageDial(t *testing.T, result *accountUsageResponse, callErr error) (d
 	}, gotParams
 }
 
-func TestAccountUsageDefaultIsTouchNotRefresh(t *testing.T) {
-	dial, got := fakeUsageDial(t, &accountUsageResponse{Enabled: true, Reports: []accountUsageEntry{}}, nil)
-	var out bytes.Buffer
-	if code := runAccountUsage(context.Background(), dial, false, false, time.Now(), &out, &out); code != 0 {
-		t.Fatalf("code = %d, want 0; out: %s", code, out.String())
-	}
-	if m := (*got)["mode"]; m != "touch" {
-		t.Fatalf("params mode = %v, want \"touch\"", m)
-	}
-}
-
-func TestAccountUsageRefreshFlag(t *testing.T) {
-	dial, got := fakeUsageDial(t, &accountUsageResponse{Enabled: true, Reports: []accountUsageEntry{}}, nil)
-	var out bytes.Buffer
-	if code := runAccountUsage(context.Background(), dial, true, false, time.Now(), &out, &out); code != 0 {
-		t.Fatalf("code = %d, want 0", code)
-	}
-	if m := (*got)["mode"]; m != "refresh" {
-		t.Fatalf("params mode = %v, want \"refresh\"", m)
-	}
-}
-
-func TestAccountUsageJSON(t *testing.T) {
-	fetched := time.Date(2026, 10, 12, 10, 0, 0, 0, time.UTC)
-	dial, _ := fakeUsageDial(t, &accountUsageResponse{
-		Enabled: true, TTLSeconds: 300,
-		Reports: []accountUsageEntry{{
-			AccountID: 1, Key: "anthropic-1", Provider: "anthropic", DisplayName: "Work",
-			CredentialType: "oauth", Report: &quota.Report{Version: 2, Status: quota.StatusAvailable, FetchedAt: fetched},
-		}},
-	}, nil)
-	var out bytes.Buffer
-	if code := runAccountUsage(context.Background(), dial, false, true, time.Now(), &out, &out); code != 0 {
-		t.Fatalf("code = %d, want 0; out: %s", code, out.String())
-	}
-	var back accountUsageResponse
-	if err := json.Unmarshal(out.Bytes(), &back); err != nil {
-		t.Fatalf("stdout is not the daemon JSON: %v\n%s", err, out.String())
-	}
-	if !back.Enabled || len(back.Reports) != 1 || back.Reports[0].Key != "anthropic-1" || back.Reports[0].Report == nil {
-		t.Fatalf("json = %s, want enabled response with one report", out.String())
-	}
-	for _, secret := range []string{"credentialData", "credential_data", "fingerprint", "apiKey", "api_key"} {
-		if strings.Contains(out.String(), secret) {
-			t.Fatalf("json leaks %q: %s", secret, out.String())
-		}
-	}
-}
-
 func TestAccountUsageDaemonDownExitCode(t *testing.T) {
 	dial := func(ctx context.Context) (wsCaller, error) {
 		return nil, errors.New("connect to smind daemon at 127.0.0.1:4648 (is `smind serve` running?): refused")

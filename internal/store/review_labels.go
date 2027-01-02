@@ -9,18 +9,11 @@ import (
 
 // Review labels (#1284): the Human's judgement of an agent's call, kept as a
 // labelled dataset the eval harness (#1153) can read. A handoff label is the
-// Human's accepted/rejected of a run's handoff; a steward label is the
-// Human's agree/disagree with a finished steward verdict. Only the Human
-// writes labels (the wsapi handlers refuse agents), and a label has no
-// permission effect: it changes nothing about the run, task or review.
+// Human's accepted/rejected of a run's handoff. Only the Human writes labels
+// (the wsapi handlers refuse agents), and a label has no permission effect:
+// it changes nothing about the run or task.
 
-const (
-	ReviewLabelKindHandoff = "handoff"
-	ReviewLabelKindSteward = "steward"
-
-	ReviewLabelAgree    = "agree"
-	ReviewLabelDisagree = "disagree"
-)
+const ReviewLabelKindHandoff = "handoff"
 
 // reviewLabelReasonMax bounds a stored reason (bytes).
 const reviewLabelReasonMax = 4000
@@ -39,13 +32,7 @@ type ReviewLabel struct {
 
 // validReviewLabel reports whether label belongs to kind's vocabulary.
 func validReviewLabel(kind, label string) bool {
-	switch kind {
-	case ReviewLabelKindHandoff:
-		return label == HandoffReviewAccepted || label == HandoffReviewRejected
-	case ReviewLabelKindSteward:
-		return label == ReviewLabelAgree || label == ReviewLabelDisagree
-	}
-	return false
+	return kind == ReviewLabelKindHandoff && (label == HandoffReviewAccepted || label == HandoffReviewRejected)
 }
 
 const reviewLabelColumns = `id, kind, subject, task_id, judged, label, reason, created_at`

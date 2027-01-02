@@ -695,7 +695,7 @@ func TestGate_AnEndedRunRaisesNoCard(t *testing.T) {
 	}
 }
 
-// A system run (validators, learning, ...) never waits on a person: the gate
+// A system run (validators, ...) never waits on a person: the gate
 // refuses at once and raises no card.
 func TestGate_ASystemRunNeverWaitsForAPerson(t *testing.T) {
 	wm, st := newTestWorkspaceManager(t)
@@ -714,28 +714,6 @@ func TestGate_ASystemRunNeverWaitsForAPerson(t *testing.T) {
 	}
 	if reg.BrowserGranted(runID, "browser_tabs") {
 		t.Fatal("no grant for a system run")
-	}
-}
-
-// A daemon-owned seat's floor never admits a browser call, whatever it says
-// about shells and reads: an allow-everything floor still refuses, and no card is
-// parked.
-func TestGate_ASeatFloorNeverAdmitsABrowserCall(t *testing.T) {
-	for name, floor := range map[string]func(string, []string) (bool, string){
-		"floor denies": denyAllFloor("the seat has no shell"),
-		"floor allows": func(string, []string) (bool, string) { return true, "everything is fine" },
-	} {
-		t.Run(name, func(t *testing.T) {
-			reg, r, runID := gateRun(t, "")
-			reg.SetSeatSource(func(int64) (SeatSpec, bool) { return SeatSpec{Floor: floor}, true })
-			err := noCard(t, reg, r, BrowserCall{RunID: runID, Tool: "browser_tabs"})
-			if err == nil || !errors.Is(err, ErrBrowserRefused) {
-				t.Fatalf("a seat run must be refused with no card: %v", err)
-			}
-			if reg.BrowserGranted(runID, "browser_tabs") {
-				t.Fatal("no grant for a seat")
-			}
-		})
 	}
 }
 

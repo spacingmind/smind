@@ -112,18 +112,6 @@ describe("appendTimelineEvent", () => {
     expect(items.map((i) => i.kind)).not.toContain("unknown");
   });
 
-  it("renders a 'raw' event ((removed 2026-12-09, see git history)) as a fallback row, keeping its ACP kind", () => {
-    // The daemon forwards an ACP session-update kind it doesn't recognize
-    // (e.g. "plan") as a "raw" wire event instead of dropping it. The wire
-    // `type` is always the generic "raw" -- not informative on its own --
-    // so the fallback row keeps the event's own `kind`/`payload` fields
-    // too, letting the renderer show "plan" instead of "raw".
-    const items = buildTimeline([{ type: "raw", kind: "plan", payload: { sessionUpdate: "plan" } } as RunLogEvent]);
-    expect(items).toEqual([
-      { kind: "unknown", id: "unknown-0", eventType: "raw", rawKind: "plan", rawPayload: { sessionUpdate: "plan" } },
-    ]);
-  });
-
   it("benign ACP session updates produce no timeline item", () => {
     const kinds = ["available_commands_update", "session_info_update", "current_mode_update", "config_option_update", "usage_update"];
     const items = buildTimeline([

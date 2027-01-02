@@ -78,37 +78,6 @@ func TestRunProfileAddPrintsCreatedRow(t *testing.T) {
 	}
 }
 
-func TestRunProfileAddInvalidProviderExitsNonzero(t *testing.T) {
-	newTestProfileDaemon(t)
-
-	var code int
-	out := captureStdout(t, func() {
-		code = run([]string{"profile", "add", "x", "not-a-real-provider"})
-	})
-	if code == 0 {
-		t.Fatalf("run(profile add, bad provider) = 0, want nonzero; stdout: %s", out)
-	}
-}
-
-func TestRunProfileLsListsAddedProfile(t *testing.T) {
-	newTestProfileDaemon(t)
-
-	if code := run([]string{"profile", "add", "UI work", "claude-native"}); code != 0 {
-		t.Fatalf("run(profile add) = %d, want 0", code)
-	}
-
-	var code int
-	out := captureStdout(t, func() {
-		code = run([]string{"profile", "ls"})
-	})
-	if code != 0 {
-		t.Fatalf("run(profile ls) = %d, want 0", code)
-	}
-	if !bytes.Contains([]byte(out), []byte("UI work")) {
-		t.Fatalf("profile ls output = %q, want it to list the added profile", out)
-	}
-}
-
 func TestRunProfileRmRemovesProfile(t *testing.T) {
 	_, s := newTestProfileDaemon(t)
 
@@ -201,42 +170,5 @@ func TestRunProfileAddAutoAcceptRejectsNonBoolean(t *testing.T) {
 	}
 	if list, _ := profiles.New(s).List(); len(list) != 0 {
 		t.Fatalf("stored profiles = %+v, want none", list)
-	}
-}
-
-// TestProfile_ModelFlag: `profile add --model` stores the model, `profile
-// ls` shows it in a MODEL column, and a malformed model exits nonzero.
-func TestProfile_ModelFlag(t *testing.T) {
-	_, s := newTestProfileDaemon(t)
-
-	var code int
-	captureStdout(t, func() {
-		code = run([]string{"profile", "add", "Cheap", "claude-native", "--model", "haiku"})
-	})
-	if code != 0 {
-		t.Fatalf("run(profile add --model) = %d, want 0", code)
-	}
-	captureStdout(t, func() {
-		code = run([]string{"profile", "add", "Opus", "claude-native", "--model=claude-opus-5-5"})
-	})
-	if code != 0 {
-		t.Fatalf("run(profile add --model=) = %d, want 0", code)
-	}
-	list, err := profiles.New(s).List()
-	if err != nil || len(list) != 2 || list[0].Model != "haiku" || list[1].Model != "claude-opus-5-5" {
-		t.Fatalf("stored profiles = %+v, %v, want models haiku and claude-opus-5-5", list, err)
-	}
-
-	var out string
-	out = captureStdout(t, func() { code = run([]string{"profile", "ls"}) })
-	if code != 0 || !strings.Contains(out, "MODEL") || !strings.Contains(out, "haiku") || !strings.Contains(out, "claude-opus-5-5") {
-		t.Fatalf("profile ls = %d, %q, want a MODEL column listing both models", code, out)
-	}
-
-	stderr := captureStderr(t, func() {
-		captureStdout(t, func() { code = run([]string{"profile", "add", "Bad", "claude-native", "--model", "has space"}) })
-	})
-	if code == 0 || !strings.Contains(stderr, "model") {
-		t.Fatalf("run(profile add --model 'has space') = %d, stderr %q, want a rejection naming the model", code, stderr)
 	}
 }

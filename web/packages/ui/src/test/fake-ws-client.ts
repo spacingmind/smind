@@ -1,4 +1,4 @@
-import type { CallOptions, EventFunc, WsClientLike } from "@/lib/ws-client";
+import { RpcError, type CallOptions, type EventFunc, type WsClientLike } from "@/lib/ws-client";
 
 /** One call recorded by FakeWsClient, kept pending until the test resolves/rejects it (or emits events on it). */
 export interface RecordedCall {
@@ -36,6 +36,8 @@ export class FakeWsClient implements WsClientLike {
     // The shared run-list query (runListQueryOptions, read by the composer chip) is the only param-less run.list
     // that carries a query signal; answer it empty and unrecorded so nth("run.list", n) keeps meaning the timeline's.
     if (method === "run.list" && params === undefined && options?.signal) return Promise.resolve([] as TResult);
+    // Answered as a daemon too old for tool sets (everything shown), unrecorded; a test about them overrides callStream.
+    if (method === "tools.list") return Promise.reject(new RpcError("unknown method: tools.list", "method_not_found"));
     return new Promise<TResult>((resolve, reject) => {
       this.calls.push({
         method,

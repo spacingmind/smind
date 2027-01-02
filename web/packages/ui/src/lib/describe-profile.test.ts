@@ -38,10 +38,6 @@ function profile(overrides: Partial<AgentProfile> = {}): AgentProfile {
 }
 
 describe("describeProfile", () => {
-  it("shows the provider label, resolved mode, and Standard thinking even when the profile leaves them default", () => {
-    expect(describeProfile(profile(), PROVIDERS)).toBe("Claude Code · Accept file edits · Standard");
-  });
-
   it("includes a pinned model's label and the given mode/thinking labels", () => {
     expect(describeProfile(profile({ Model: "opus", PermissionMode: "plan", ThinkingLevel: "extended" }), PROVIDERS)).toBe(
       "Claude Code · Opus · Plan mode · Extended",

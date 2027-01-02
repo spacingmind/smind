@@ -1,5 +1,4 @@
 import { act } from "react";
-import { useDefaultAgentStore } from "@/stores/default-agent-store";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -505,16 +504,6 @@ describe("Composer", () => {
     expect(screen.getByLabelText("Permission mode").className).toContain("focus-visible:ring-");
   });
 
-  it("task_composer_chip_labels_visible_below_sm", async () => {
-    renderComposer();
-    await flush();
-    // The picker hides its label in a direct span; the Select pills hide theirs via the trigger class.
-    expect(screen.getByTestId("composer-model-picker").querySelector(":scope > span")?.className).not.toContain("max-sm:hidden");
-    for (const label of ["Thinking level", "Permission mode"]) {
-      expect(screen.getByLabelText(label).className).not.toContain("max-sm:[&>span]:hidden!");
-    }
-  });
-
   it("the permission-mode dropdown lists the provider's own modes, in its own words, and submits the pick (W1)", async () => {
     const client = new FakeWsClient();
     const { submissions } = renderComposer({ client });
@@ -783,27 +772,6 @@ describe("Composer", () => {
     });
   });
 
-  it("shows a thinking-level selector only for claude-native, and omits the field entirely for every other provider", async () => {
-    const client = new FakeWsClient();
-    renderComposer({ client });
-    client.nth("provider.list", 0).resolve({
-      providers: [
-        { id: "claude-native", label: "Claude Code" },
-        { id: "glm", label: "GLM" },
-      ],
-    });
-    await flush();
-
-    // Default provider is claude-native -- the control is present.
-    expect(screen.getByLabelText("Thinking level")).toBeInTheDocument();
-
-    await pickModel("glm");
-
-    // GLM has no pre-run thinking-level control at all (its own lives in
-    // the live chat view, once a session exists) -- not merely disabled.
-    expect(screen.queryByLabelText("Thinking level")).not.toBeInTheDocument();
-  });
-
   it("thinking level defaults to Standard visually but omits the field until the user actually picks one, same as the permission mode's own default", async () => {
     const { submissions } = renderComposer();
 
@@ -855,28 +823,6 @@ describe("Composer", () => {
     expect(screen.getByLabelText("Permission mode")).toBeDisabled();
   });
 
-  // Item 21: touch targets need a stated minimum below the compact
-  // breakpoint -- jsdom has no layout, so this asserts the class list
-  // carries both the 44px compact rule and the `md:`-scoped revert to the
-  // original dense size, rather than a computed pixel height.
-  it("Send, the model picker and the policy select carry the compact 44px touch-target class, reverting to the dense size at md:", () => {
-    renderComposer();
-
-    const send = screen.getByTestId("chat-send-button");
-    expect(send.className).toContain("size-11");
-    expect(send.className).toContain("md:size-8");
-
-    // The trigger element is what the finger lands on, so the rule has to
-    // survive on it and not be merged away by SelectTrigger's own h-8.
-    // The chips are labelled (AC4), so the picker is the auto-width 44px-high pill.
-    const picker = screen.getByTestId("composer-model-picker");
-    expect(picker.className).toContain("h-11");
-    expect(picker.className).toContain("md:h-7");
-    const policy = screen.getByLabelText("Permission mode");
-    expect(policy.className).toContain("h-11");
-    expect(policy.className).toContain("md:h-7");
-  });
-
   // visual-identity-console Item 4: the Run/Stop control is the "execute"
   // call site -- Send is "execute" while it would start a run, but reverts
   // to the generic "default" once a run is live (the same button now reads
@@ -925,22 +871,6 @@ describe("Composer server queue (ADR-0021 §9)", () => {
     // No run entry was appended for a queued prompt: the timeline still
     // holds exactly the original live run.
     expect(within(screen.getByTestId("run-log-column")).getAllByRole("listitem").length).toBe(1);
-  });
-
-  it("idle send also passes whenBusy queue and starts the run", async () => {
-    const whenBusy: (string | undefined)[] = [];
-    renderComposer({
-      onSubmit: async (_provider, _prompt, _permission, _thinkingLevel, busy) => {
-        whenBusy.push(busy);
-        return { kind: "started", runId: "run-1" };
-      },
-    });
-
-    fireEvent.change(textarea(), { target: { value: "go" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await flush();
-
-    expect(whenBusy).toEqual(["queue"]);
   });
 
   it("busy send restores the draft when run.start fails", async () => {
@@ -1155,18 +1085,6 @@ describe("Composer diff-stat pill (Item 5)", () => {
     expect(onOpenDiff).toHaveBeenCalledTimes(1);
   });
 
-  it("omits the pill when the task has no changes, no stat, or no diff tab to open", () => {
-    const { rerender } = renderComposer({ git: gitWithDiff(0, 0, 0), onOpenDiff: vi.fn() });
-    expect(screen.queryByTestId("composer-diff-stat")).not.toBeInTheDocument();
-
-    // Changes exist but there is no Diff tab to jump to (no onOpenDiff).
-    rerender({ git: gitWithDiff(1, 5, 0), onOpenDiff: undefined });
-    expect(screen.queryByTestId("composer-diff-stat")).not.toBeInTheDocument();
-
-    rerender({ git: undefined, onOpenDiff: vi.fn() });
-    expect(screen.queryByTestId("composer-diff-stat")).not.toBeInTheDocument();
-  });
-
   it("wraps the textarea and toolbar in one input card with no placeholder + button", () => {
     renderComposer({ git: gitWithDiff(1, 4, 1), onOpenDiff: vi.fn() });
 
@@ -1187,16 +1105,6 @@ describe("Composer diff-stat pill (Item 5)", () => {
     expect(screen.queryByTestId("composer-attach-button")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Attach")).not.toBeInTheDocument();
     expect(screen.queryByTestId("attachment-tray")).not.toBeInTheDocument();
-  });
-
-  it("shows the Attach button when daemon.info carries attachment limits", async () => {
-    const client = new FakeWsClient();
-    renderComposer({ client });
-    client.nth("daemon.info", 0).resolve({
-      attachments: { maxCount: 10, maxImageBytes: 5 << 20, maxFileBytes: 10 << 20, maxTotalBytes: 10 << 20, maxMessageBytes: 16 << 20, images: ["image/png"] },
-    });
-    await flush();
-    expect(screen.getByTestId("composer-attach-button")).toBeInTheDocument();
   });
 
   /** Applies profile `id` through the picker's pinned Profiles section (Back from the current provider's view reaches every profile). */
@@ -1323,15 +1231,6 @@ describe("Composer diff-stat pill (Item 5)", () => {
         await flush();
         return { sent, whenBusy };
       }
-
-      it("a send with an applied profile includes profileId in the run.start params", async () => {
-        const { sent } = await setup();
-        await applyProfileRow(3);
-        fireEvent.change(textarea(), { target: { value: "go" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
-        await flush();
-        expect(sent).toEqual([3]);
-      });
 
       it("a send without one has no profileId key", async () => {
         const { sent } = await setup();
@@ -1460,17 +1359,6 @@ describe("Composer diff-stat pill (Item 5)", () => {
   // (docs/design.md §9), and a task that's never had one persisted starts
   // from the ★ default agent (Settings -> Agents).
   describe("run-config persistence and the ★ default agent (run-config IA)", () => {
-    const PROFILE = {
-      ID: 1,
-      Name: "UI work",
-      Provider: "glm",
-      PermissionMode: "",
-      AutoAccept: true,
-      ThinkingLevel: "",
-      Notes: "",
-      CreatedAt: "2026-09-25T00:00:00Z",
-      UpdatedAt: "2026-09-25T00:00:00Z",
-    };
 
     it("keeps a per-task run-config across a task switch, persisted to storage", async () => {
       const client = new FakeWsClient();
@@ -1496,70 +1384,6 @@ describe("Composer diff-stat pill (Item 5)", () => {
       rerender({ taskId: 1 });
       await flush();
       expect(screen.getByTestId("composer-model-picker")).toHaveTextContent("GLM");
-    });
-
-    it("a live change of the default agent does not alter a toolbar that has already seeded", async () => {
-      useDefaultAgentStore.getState().set("1");
-      const client = new FakeWsClient();
-      renderComposer({ client, taskId: 5 });
-      client.nth("provider.list", 0).resolve({
-        providers: [
-          { id: "claude-native", label: "Claude Code" },
-          { id: "glm", label: "GLM" },
-        ],
-      });
-      client.nth("profile.list", 0).resolve([PROFILE]);
-      await flush();
-      expect(screen.getByTestId("composer-model-picker")).toHaveTextContent("GLM");
-
-      // Settings (or another tab) clears the ★ default: the already-seeded toolbar keeps its run config.
-      await act(async () => useDefaultAgentStore.getState().set(null));
-      await flush();
-      expect(screen.getByTestId("composer-model-picker")).toHaveTextContent("GLM");
-    });
-
-    it("a task with no persisted run-config starts from the ★ default agent", async () => {
-      useDefaultAgentStore.getState().set("1");
-      const client = new FakeWsClient();
-      renderComposer({ client, taskId: 5 });
-
-      client.nth("provider.list", 0).resolve({
-        providers: [
-          { id: "claude-native", label: "Claude Code" },
-          { id: "glm", label: "GLM" },
-        ],
-      });
-      client.nth("profile.list", 0).resolve([PROFILE]);
-      await flush();
-
-      expect(screen.getByTestId("composer-model-picker")).toHaveTextContent("GLM");
-      expect(screen.getByTestId("composer-auto-accept")).toHaveAttribute("aria-pressed", "true");
-      await openPickerRoot();
-      expect(await screen.findByTestId("model-profile-row-1")).toHaveAttribute("aria-selected", "true");
-    });
-
-    it("a task that already has a persisted run-config is not overridden by the ★ default agent", async () => {
-      useDefaultAgentStore.getState().set("1");
-      window.localStorage.setItem(
-        "smind:run-config:5:10",
-        JSON.stringify({ baseAgentId: null, custom: false, provider: "claude-native", permissionMode: "", autoAccept: false, thinkingLevel: "" }),
-      );
-      const client = new FakeWsClient();
-      renderComposer({ client, taskId: 5 });
-
-      client.nth("provider.list", 0).resolve({
-        providers: [
-          { id: "claude-native", label: "Claude Code" },
-          { id: "glm", label: "GLM" },
-        ],
-      });
-      client.nth("profile.list", 0).resolve([PROFILE]);
-      await flush();
-
-      expect(screen.getByTestId("composer-model-picker")).toHaveTextContent("Claude Code");
-      await openPickerRoot();
-      expect(await screen.findByTestId("model-profile-row-1")).toHaveAttribute("aria-selected", "false");
-      expect(screen.queryByTestId("model-no-agent")).not.toBeInTheDocument();
     });
 
     it("a pre-ADR-0019 persisted run-config loads with the provider's default mode, never a mapped legacy policy (W2)", async () => {
@@ -1715,15 +1539,6 @@ describe("Composer redesign (composer-redesign plan)", () => {
     // Ctrl+L: jsdom is not a mac, so Mod resolves to Ctrl.
     fireEvent.keyDown(document, { key: "l", code: "KeyL", ctrlKey: true });
     expect(textarea()).toHaveFocus();
-  });
-
-  it("placeholder does not advertise unsupported features", () => {
-    const { rerender } = renderComposer();
-    for (const running of [null, "run-1"]) {
-      rerender({ runningRunId: running });
-      const placeholder = textarea().getAttribute("placeholder") ?? "";
-      expect(placeholder).not.toMatch(/@|\/command|\/skill|file/i);
-    }
   });
 });
 

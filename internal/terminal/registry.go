@@ -176,6 +176,7 @@ type session struct {
 	id        string
 	taskID    int64
 	startedAt time.Time
+	info      Info
 
 	// pty is the started shell + its PTY behind the platform seam (see
 	// ptySession's doc comment): the cmd, the pty itself, and per-OS kill
@@ -254,6 +255,7 @@ func (s *session) statusLocked() SessionStatus {
 		StartedAt: s.startedAt,
 		Status:    s.status,
 		ClosedAt:  s.closedAt,
+		Info:      s.info,
 	}
 }
 
@@ -290,13 +292,22 @@ func (s *session) appendHistoryLocked(data []byte) {
 // extraEnv ("K=V" entries, e.g. the task's SMIND_PORT) is appended to the
 // shell's environment.
 func (reg *Registry) Create(taskID int64, worktreePath string, extraEnv ...string) (string, error) {
+	return reg.Spawn(taskID, worktreePath, nil, Info{}, extraEnv...)
+}
+
+// Spawn is Create for a session with an Info. A non-nil command runs in place
+// of the shell, and the session closes when it exits.
+func (reg *Registry) Spawn(taskID int64, worktreePath string, command []string, info Info, extraEnv ...string) (string, error) {
 	if worktreePath == "" {
 		return "", fmt.Errorf("terminal: create: task %d has no worktree", taskID)
 	}
 
 	// A terminal has no run to classify a kill against, so its unit is
 	// collected as soon as the shell ends.
-	argv := reg.memScopes.Load().Begin(fmt.Sprintf("terminal-%d", taskID)).WrapCollected([]string{resolveShell()})
+	if command == nil {
+		command = []string{resolveShell()}
+	}
+	argv := reg.memScopes.Load().Begin(fmt.Sprintf("terminal-%d", taskID)).WrapCollected(command)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = worktreePath
 	cmd.Env = append(append(os.Environ(), "TERM=xterm-256color"), extraEnv...)
@@ -324,6 +335,7 @@ func (reg *Registry) Create(taskID int64, worktreePath string, extraEnv ...strin
 		id:             id,
 		taskID:         taskID,
 		startedAt:      startedAt,
+		info:           info,
 		pty:            pty,
 		reaped:         make(chan struct{}),
 		closedCh:       make(chan struct{}),
@@ -629,6 +641,32 @@ func (reg *Registry) Subscribe(id string) (<-chan Event, func(), error) {
 		})
 	}
 	return out, unsubscribe, nil
+}
+
+// Output returns id's retained scrollback and its current status.
+func (reg *Registry) Output(id string) ([]byte, SessionStatus, error) {
+	s, err := reg.get(id)
+	if err != nil {
+		return nil, SessionStatus{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]byte(nil), s.history...), s.statusLocked(), nil
+}
+
+// RunningPorts is the ports running service scripts hold.
+func (reg *Registry) RunningPorts() map[int]bool {
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	out := map[int]bool{}
+	for _, s := range reg.sessions {
+		s.mu.Lock()
+		if s.status == StatusRunning && s.info.Port != 0 {
+			out[s.info.Port] = true
+		}
+		s.mu.Unlock()
+	}
+	return out
 }
 
 // Write sends data to id's PTY as if it had been typed into the shell --

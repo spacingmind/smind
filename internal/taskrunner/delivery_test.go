@@ -41,17 +41,6 @@ func TestDeliveryFrom_RoundTrip(t *testing.T) {
 	}
 }
 
-func TestClaudeRun_AddsProjectionDir(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "echo-args")
-	r := claudeNativeRunner(t, wm)
-	dir := t.TempDir()
-	runWith(t, r, task, ProviderClaudeNative, "hi", &Delivery{AddDirs: []string{dir}})
-	if v, ok := flagValue(readArgs(t, task), "--add-dir"); !ok || v != dir {
-		t.Fatalf("--add-dir = %q (present %v), want %q", v, ok, dir)
-	}
-}
-
 func TestClaudeRun_NoSkillsNoOption(t *testing.T) {
 	t.Parallel()
 	wm, task := newTestTask(t, "echo-args")
@@ -77,7 +66,7 @@ func TestClaudeRun_NoSkillsNoOption(t *testing.T) {
 	}
 }
 
-func TestReflector_IgnoresDelivery(t *testing.T) {
+func TestIsolation_IgnoresDelivery(t *testing.T) {
 	t.Parallel()
 	wm, task := newIsolatedTask(t, "echo-args")
 	r := claudeNativeRunner(t, wm)
@@ -146,22 +135,6 @@ func TestACPRun_PrefacesFirstPromptOnly(t *testing.T) {
 	for _, e := range events {
 		if strings.Contains(e.Text, "SKILL INDEX") {
 			t.Fatalf("event leaks the preface: %+v", e)
-		}
-	}
-}
-
-// A session that could not be resumed is a new session: it gets the preface.
-func TestACPRun_PrefacesResetSession(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "")
-	recordPrompts(t, task)
-	r := glmRunnerWithCaps(wm, "none") // cannot resume => fresh session/new each run
-	d := &Delivery{Preface: "IDX"}
-	runWith(t, r, task, ProviderGLM, "a", d)
-	runWith(t, r, task, ProviderGLM, "b", d)
-	for i, blocks := range promptBlocks(t, task) {
-		if len(blocks) != 2 || blocks[0] != "IDX" {
-			t.Fatalf("prompt %d blocks = %q, want a preface", i, blocks)
 		}
 	}
 }

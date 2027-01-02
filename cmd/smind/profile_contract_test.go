@@ -86,45 +86,6 @@ func TestProfileAdd_InstructionsFileAndFlagConflict(t *testing.T) {
 	}
 }
 
-func TestProfileLs_ShowsRole(t *testing.T) {
-	_, s := newTestProfileDaemon(t)
-	reg := profiles.New(s)
-	yes, no := true, false
-	for _, p := range []store.AgentProfile{
-		{Name: "legacy", Provider: "glm"},
-		{Name: "pee", Provider: "glm", OrchestrationTools: &no},
-		{Name: "led", Provider: "glm", OrchestrationTools: &yes, ChildPolicy: "leaf"},
-	} {
-		if _, err := reg.Create(p); err != nil {
-			t.Fatalf("create %s: %v", p.Name, err)
-		}
-	}
-	var code int
-	out := captureStdout(t, func() { code = run([]string{"profile", "ls"}) })
-	if code != 0 {
-		t.Fatalf("profile ls = %d", code)
-	}
-	if !strings.Contains(out, "ROLE") {
-		t.Errorf("missing ROLE header:\n%s", out)
-	}
-	for name, role := range map[string]string{"legacy": "-", "pee": "peer", "led": "lead"} {
-		found := false
-		for _, line := range strings.Split(out, "\n") {
-			f := strings.Fields(line)
-			if len(f) > 1 && f[1] == name {
-				found = true
-				// ROLE is the second-to-last column; OWNER is last ("-" for a user row).
-				if f[len(f)-2] != role || f[len(f)-1] != "-" {
-					t.Errorf("%s role/owner = %q/%q, want %q/- (line %q)", name, f[len(f)-2], f[len(f)-1], role, line)
-				}
-			}
-		}
-		if !found {
-			t.Errorf("no row for %s:\n%s", name, out)
-		}
-	}
-}
-
 func TestProfileRole_Table(t *testing.T) {
 	yes, no := true, false
 	for _, c := range []struct {

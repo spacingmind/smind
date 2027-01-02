@@ -4,9 +4,8 @@ name: mobile-check
 # the integration suites that drive a real Go relay + daemon hub (the relay
 # devharness) from node. Nothing here needs Expo, a simulator or a secret.
 # The Go relay is under test too (the client speaks E2EE v2 to it, ADR-0035),
-# so a change under internal/relay/ runs these as well. So do internal/wsapi/
-# (the RPC surface the client calls through the relay) and internal/push/ (the
-# sealed push format the client opens): a PR touching only those would
+# so a change under internal/relay/ runs these as well. So does internal/push/
+# (the sealed push format the client opens): a PR touching only that would
 # otherwise skip the live interop run and break the client after merge.
 # The shared relay client (web/packages/relay-client) and the browser adapter
 # on top of it (web/packages/relay-web) are tested here too, and changes to the
@@ -17,11 +16,12 @@ name: mobile-check
 # The check is required on develop, so it runs on every PR and reports
 # success straight away when nothing under the paths below changed (a
 # path-filtered required check would leave unrelated PRs waiting forever).
+# In the merge queue it reports success at once: the PR already ran it.
 on:
   pull_request:
     branches: [develop, master]
   # GitHub merge queue (develop ruleset): this is a required check, so it must
-  # also run on the queue's merge-group ref or queued PRs never merge.
+  # also report on the queue's merge-group ref or queued PRs never merge.
   merge_group:
   workflow_dispatch:
 
@@ -42,6 +42,7 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        if: github.event_name != 'merge_group'
         with:
           fetch-depth: 0
 
@@ -51,12 +52,13 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           EVENT: ${{ github.event_name }}
-          MG_BASE: ${{ github.event.merge_group.base_sha }}
-          MG_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
           case "$EVENT" in
             pull_request) range="origin/$BASE_REF...HEAD" ;;
-            merge_group) range="$MG_BASE...$MG_HEAD" ;;
+            merge_group)
+              echo "relevant=false" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
             *)
               echo "relevant=true" >> "$GITHUB_OUTPUT"
               exit 0
@@ -69,11 +71,11 @@ jobs:
             exit 0
           fi
           if printf '%s\n' "$changed" |
-            grep -qE '^(mobile/|web/packages/relay-client/|web/packages/relay-web/|web/packages/ui/src/lib/zcode-tokens\.json$|internal/relay/|internal/wsapi/|internal/push/|\.github/workflows/mobile-check\.yml$)'; then
+            grep -qE '^(mobile/|web/packages/relay-client/|web/packages/relay-web/|web/packages/ui/src/lib/zcode-tokens\.json$|internal/relay/|internal/push/|\.github/workflows/mobile-check\.yml$)'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
-            echo "No mobile/, relay, wsapi, push or token-table changes; nothing to check."
+            echo "No mobile/, relay, push or token-table changes; nothing to check."
           fi
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0

@@ -59,7 +59,10 @@ type Signal struct {
 
 // Template is the task an automation starts.
 type Template struct {
-	ProfileID      int64   `json:"profileId"`
+	ProfileID int64 `json:"profileId"`
+	// Provider is set on an agent's schedule, whose creating run may have no
+	// profile; ProfileID and Model are then optional.
+	Provider       string  `json:"provider,omitempty"`
 	Model          string  `json:"model"`
 	Mode           string  `json:"mode"`
 	AutoAccept     bool    `json:"autoAccept,omitempty"`
@@ -69,9 +72,8 @@ type Template struct {
 	MaxRunMinutes  int     `json:"maxRunMinutes"`
 	BaseRef        string  `json:"baseRef,omitempty"`
 	Worktree       string  `json:"worktree,omitempty"`
-	// WorkflowID starts that workflow (#1294) instead of one task: the
-	// rendered prompt is the run's input, and the steps carry their own
-	// profiles, so profileId and model are not used.
+	// WorkflowID is in stored automations that started a saved workflow;
+	// Validate refuses them.
 	WorkflowID int64 `json:"workflowId,omitempty"`
 }
 
@@ -266,14 +268,11 @@ func (d Def) Validate(lim Limits) error {
 		return fmt.Errorf("signal.kind %q is not supported (cron, github.workflow_run, smind.event, github.pr)", d.Signal.Kind)
 	}
 	t := d.Template
-	if t.WorkflowID < 0 {
-		return fmt.Errorf("template.workflowId must be a workflow's id")
+	if t.WorkflowID != 0 {
+		return fmt.Errorf("this automation starts saved workflow %d, and smind no longer has saved workflows: delete it and create one that starts a task", t.WorkflowID)
 	}
-	if t.WorkflowID > 0 && (d.Target != nil || d.Signal.Kind == KindPR) {
-		return fmt.Errorf("template.workflowId cannot be used with a target chat or a github.pr follow-up")
-	}
-	if d.Signal.Kind != KindPR && t.WorkflowID == 0 {
-		// A github.pr follow-up queues on the owning task's chat: the seat
+	if d.Signal.Kind != KindPR && d.Target == nil && t.Provider == "" {
+		// A follow-up into an existing chat queues on that chat: the seat
 		// (profile, model) is that chat's, not a template's.
 		if t.ProfileID <= 0 {
 			return fmt.Errorf("template.profileId is required")

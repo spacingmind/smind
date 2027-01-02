@@ -111,78 +111,8 @@ func TestRunCodexAppliesSupportedEffort(t *testing.T) {
 	}
 }
 
-func TestRunCodexUnspecifiedEffortSendsNothing(t *testing.T) {
-	t.Parallel()
-	events, turn := runCodexLevel(t, "", "gpt-fake-a")
-	if turn == "" || strings.Contains(turn, "effort") {
-		t.Fatalf("turn/start = %q, want a turn without an effort key", turn)
-	}
-	for _, e := range events {
-		if e.Type == EventTypeSessionNote && strings.Contains(e.Text, "reasoning level") {
-			t.Fatalf("unexpected note %q", e.Text)
-		}
-	}
-}
-
-// An inherited level the model does not list never reaches Codex and never
-// fails the run: it is dropped with a session note.
-func TestRunCodexDropsUnsupportedInheritedEffort(t *testing.T) {
-	t.Parallel()
-	for _, level := range []ThinkingLevel{"xhigh", "standard"} {
-		events, turn := runCodexLevel(t, level, "gpt-fake-b")
-		if turn == "" || strings.Contains(turn, "effort") {
-			t.Fatalf("%s: turn/start = %q, want no effort", level, turn)
-		}
-		noted := false
-		for _, e := range events {
-			noted = noted || (e.Type == EventTypeSessionNote && strings.Contains(e.Text, "not supported"))
-		}
-		if !noted {
-			t.Fatalf("%s: no drop note in %+v", level, events)
-		}
-	}
-}
-
 func claudeEffortCatalog() ProviderInfo {
 	return ProviderInfo{ID: ProviderClaudeNative, Models: claudeModels()}
-}
-
-// TestClaudeLevels_IncludeEffortIDs: the Claude effort ids are thinkingLevel
-// values on the static catalog (#1061 AC8-AC9, D4), and they stay out of the
-// thinking-word list Codex uses to reject Claude's own vocabulary.
-func TestClaudeLevels_IncludeEffortIDs(t *testing.T) {
-	t.Parallel()
-	want := []string{"low", "medium", "high", "xhigh", "max"}
-	if len(claudeEffortLevels) != len(want) {
-		t.Fatalf("claudeEffortLevels = %v, want %v", claudeEffortLevels, want)
-	}
-	for i, id := range want {
-		level := ThinkingLevel(id)
-		if claudeEffortLevels[i] != level || !level.IsValid() || !IsClaudeEffort(level) {
-			t.Errorf("effort %q missing from the vocabulary", id)
-		}
-		if isClaudeLevel(level) {
-			t.Errorf("effort %q must not be a Claude thinking word", id)
-		}
-	}
-	for _, word := range []ThinkingLevel{"off", "standard", "extended"} {
-		if IsClaudeEffort(word) {
-			t.Errorf("%q is a thinking word, not an effort id", word)
-		}
-	}
-	models := claudeModels()
-	if len(models) != 7 {
-		t.Fatalf("claude models = %d, want 7", len(models))
-	}
-	for _, m := range models {
-		var ids []string
-		for _, e := range m.Efforts {
-			ids = append(ids, e.ID)
-		}
-		if strings.Join(ids, ",") != strings.Join(want, ",") {
-			t.Errorf("%s efforts = %v, want %v", m.ID, ids, want)
-		}
-	}
 }
 
 // TestResolveLevel_ClaudeEffortPerModel gates an effort through the model's

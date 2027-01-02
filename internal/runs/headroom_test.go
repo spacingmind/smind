@@ -496,3 +496,26 @@ var (
 	_ context.Context
 	_ taskrunner.Provider
 )
+
+// With the seat rules off profile:'auto' picks from every profile, whatever
+// the seat's childPolicy says.
+func TestAutoPick_SeatRulesOffIgnoresChildPolicy(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	seat, err := e.st.CreateAgentProfile(store.AgentProfile{Name: "seat", Provider: "glm", OrchestrationTools: ptrBool(true), ChildPolicy: "none"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, err := e.st.CreateAgentProfile(store.AgentProfile{Name: "peer", Provider: "glm", OrchestrationTools: ptrBool(false), ChildPolicy: "none"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.reg.AutoPickProfile(e.task.WorkspaceID, &seat, "peer"); err == nil {
+		t.Fatal("childPolicy none picked a profile while the seat rules are on")
+	}
+	e.reg.SetToolSwitch(func(string) bool { return false })
+	got, err := e.reg.AutoPickProfile(e.task.WorkspaceID, &seat, "peer")
+	if err != nil || got.Profile.ID != peer.ID {
+		t.Fatalf("pick = %+v, %v; want profile %d", got, err, peer.ID)
+	}
+}

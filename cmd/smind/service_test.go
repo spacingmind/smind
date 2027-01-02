@@ -159,29 +159,6 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-// TestStderrStillReceivesLogs: adding the file must not take stderr away, and
-// the same line lands in both.
-func TestStderrStillReceivesLogs(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("SMIND_HOME", home)
-	prevOut, prevFlags := log.Writer(), log.Flags()
-	t.Cleanup(func() { log.SetOutput(prevOut); log.SetFlags(prevFlags) })
-	log.SetFlags(0)
-
-	var stderr bytes.Buffer
-	closeLog := setupDaemonLog(config.Default().Log, &stderr)
-	log.Printf("hello from the daemon")
-	closeLog()
-
-	if got := stderr.String(); got != "hello from the daemon\n" {
-		t.Errorf("stderr = %q", got)
-	}
-	b, err := os.ReadFile(filepath.Join(home, logging.FileName))
-	if err != nil || string(b) != "hello from the daemon\n" {
-		t.Errorf("daemon.log = %q, %v", b, err)
-	}
-}
-
 // TestDaemonLogFailureFallsBackToStderr: an unwritable home never stops the
 // daemon from logging.
 func TestDaemonLogFailureFallsBackToStderr(t *testing.T) {

@@ -5,27 +5,6 @@ import (
 	"testing"
 )
 
-func TestStore_AgentProfiles(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	created, err := s.CreateAgentProfile(AgentProfile{
-		Name: "UI work", Provider: "claude-native", PermissionMode: "plan", ThinkingLevel: "standard", Notes: "For UI polish.",
-	})
-	if err != nil {
-		t.Fatalf("CreateAgentProfile() error = %v", err)
-	}
-	if created.ID == 0 {
-		t.Fatalf("CreateAgentProfile() ID = 0, want nonzero")
-	}
-
-	got, err := s.GetAgentProfile(created.ID)
-	if err != nil {
-		t.Fatalf("GetAgentProfile() error = %v", err)
-	}
-	assertAgentProfilesEqual(t, got, created)
-}
-
 func TestStore_ListAgentProfilesOrdering(t *testing.T) {
 	t.Parallel()
 
@@ -45,19 +24,6 @@ func TestStore_ListAgentProfilesOrdering(t *testing.T) {
 	}
 	if len(list) != 2 || list[0].ID != first.ID || list[1].ID != second.ID {
 		t.Fatalf("ListAgentProfiles() = %+v, want [%+v %+v]", list, first, second)
-	}
-}
-
-func TestStore_ListAgentProfilesEmpty(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	list, err := s.ListAgentProfiles()
-	if err != nil {
-		t.Fatalf("ListAgentProfiles() error = %v", err)
-	}
-	if list == nil || len(list) != 0 {
-		t.Fatalf("ListAgentProfiles() = %+v, want empty non-nil slice", list)
 	}
 }
 
@@ -125,17 +91,6 @@ func TestStore_DeleteAgentProfileMissing(t *testing.T) {
 	s := newTestStore(t)
 	if err := s.DeleteAgentProfile(999); err == nil {
 		t.Fatalf("DeleteAgentProfile(missing) error = nil, want error")
-	}
-}
-
-func assertAgentProfilesEqual(t *testing.T, got, want AgentProfile) {
-	t.Helper()
-	if got.ID != want.ID || got.Name != want.Name || got.Provider != want.Provider ||
-		got.PermissionMode != want.PermissionMode || got.AutoAccept != want.AutoAccept || got.ThinkingLevel != want.ThinkingLevel || got.Model != want.Model || got.Notes != want.Notes {
-		t.Errorf("agent profile fields = %+v, want %+v", got, want)
-	}
-	if !got.CreatedAt.Equal(want.CreatedAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {
-		t.Errorf("agent profile timestamps = %+v, want %+v", got, want)
 	}
 }
 

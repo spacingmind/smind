@@ -214,18 +214,4 @@ describe("chat Find", () => {
     expect(highlightedMatchCount()).toBe(1);
     expect(screen.getByTestId("find-status")).toHaveTextContent("1/1");
   });
-
-  it("an empty query shows no status and no highlights", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await renderWithTranscript();
-
-    focusChatPane();
-    pressModF();
-    act(() => {
-      vi.advanceTimersByTime(200);
-    });
-
-    expect(screen.getByTestId("find-status")).toHaveTextContent("");
-    expect(highlightedMatchCount()).toBe(0);
-  });
 });

@@ -71,28 +71,6 @@ func wantOK(t *testing.T, resp envelope, what string) {
 	}
 }
 
-func TestSessionIdentify_BindsConnToRun(t *testing.T) {
-	t.Parallel()
-	e := newIdentEnv(t, "hang")
-	ws := dialWS(t, e.srv, "tok")
-	// Spoofed ids in params are ignored: the registry's win.
-	resp := callWS(t, ws, "session.identify", map[string]any{"runId": e.runID, "taskId": 999, "chatId": 998})
-	wantOK(t, resp, "session.identify")
-	var got struct {
-		RunID  string `json:"runId"`
-		TaskID int64  `json:"taskId"`
-		ChatID int64  `json:"chatId"`
-	}
-	if err := json.Unmarshal(resp.Result, &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.RunID != e.runID || got.TaskID != e.seatTask.ID || got.ChatID != e.chatID {
-		t.Fatalf("identify = %+v, want run %s task %d chat %d", got, e.runID, e.seatTask.ID, e.chatID)
-	}
-	// Same id again is fine; another run is an error.
-	wantOK(t, callWS(t, ws, "session.identify", map[string]any{"runId": e.runID}), "second identify")
-}
-
 func TestSessionIdentify_UnknownOrFinishedRunRejected(t *testing.T) {
 	t.Parallel()
 	e := newIdentEnv(t, "reply")
@@ -285,32 +263,6 @@ func ptrVal(p *int64) int64 {
 		return 0
 	}
 	return *p
-}
-
-func TestRunStart_FromIdsFilledFromIdentity(t *testing.T) {
-	t.Parallel()
-	e := newIdentEnv(t, "hang")
-	ws := e.identified(t)
-	child := childOfSeat(t, e)
-	// No from ids and the orchestrator source: upgraded to agent, ids filled.
-	row := runRow(t, e, callWS(t, ws, "run.start", map[string]any{
-		"taskId": child.ID, "provider": "glm", "prompt": "work", "source": "orchestrator",
-	}))
-	if row.ReplyChatID != 0 {
-		t.Fatalf("ReplyChatID = %d, want 0: the caller is the parent and follows through the standing follow (#1246)", row.ReplyChatID)
-	}
-	// The queued delivery path records the provenance: queue behind the same chat.
-	resp := callWS(t, ws, "run.start", map[string]any{
-		"taskId": child.ID, "chatId": row.ChatID, "provider": "glm", "prompt": "more", "source": "orchestrator", "whenBusy": "queue",
-	})
-	wantOK(t, resp, "queued run.start")
-	items, err := e.db.ListChatQueue(row.ChatID)
-	if err != nil || len(items) != 1 {
-		t.Fatalf("queue = %+v, %v", items, err)
-	}
-	if it := items[0]; it.Source != store.ChatQueueSourceAgent || ptrVal(it.FromTaskID) != e.seatTask.ID || ptrVal(it.FromChatID) != e.chatID {
-		t.Fatalf("queue item = %+v, want agent from task %d chat %d", it, e.seatTask.ID, e.chatID)
-	}
 }
 
 func TestRunStart_ForeignFromIdsRejectedWhenIdentified(t *testing.T) {

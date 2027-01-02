@@ -14,7 +14,7 @@ import (
 // checked before it is stored or sent: redact replaces each finding with a
 // marker and records a timeline note, block refuses the start. The config is
 // kept on the run so wsapi can check the run's smind tool results with it.
-// System runs (a purpose set: compaction, steward, probes) are not checked:
+// System runs (a purpose set: compaction, probes) are not checked:
 // smind composes their prompts.
 
 // GuardrailBlockedError is a start a guardrail refused. HitIDs are the
@@ -65,7 +65,7 @@ func GuardrailNote(direction, source string, fs []guardrail.Finding, hitIDs []in
 // applyPromptGuardrail resolves r's guardrail and checks r.prompt with it.
 // It returns a *GuardrailBlockedError when the prompt is blocked.
 func (reg *Registry) applyPromptGuardrail(r *run) error {
-	if r.purpose != "" || r.probe != nil || r.isolation != nil {
+	if r.purpose != "" || r.isolation != nil {
 		return nil
 	}
 	t, err := reg.st.GetTask(r.taskID)

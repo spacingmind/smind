@@ -12,8 +12,8 @@ import (
 // root task's grandchildren are the deepest allowed level.
 func TestDefault_OrchestrationMaxDepth(t *testing.T) {
 	t.Parallel()
-	if got := Default().Orchestration.MaxDepth; got != 2 {
-		t.Fatalf("Default().Orchestration.MaxDepth = %d, want 2", got)
+	if got := Default().Orchestration.MaxDepth; got != 0 {
+		t.Fatalf("Default().Orchestration.MaxDepth = %d, want 0", got)
 	}
 }
 
@@ -52,8 +52,8 @@ func TestLoad_OrchestrationMaxDepthOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if got := cfg.Orchestration.MaxDepth; got != 2 {
-		t.Fatalf("missing file: MaxDepth = %d, want default 2", got)
+	if got := cfg.Orchestration.MaxDepth; got != 0 {
+		t.Fatalf("missing file: MaxDepth = %d, want default 0", got)
 	}
 
 	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("orchestration:\n  maxDepth: 1\n"), 0o600); err != nil {
@@ -148,8 +148,8 @@ func TestLoad_GLMMaxTurns(t *testing.T) {
 // concurrency guard's default (PR-G).
 func TestDefault_OrchestrationMaxConcurrentRunsPerTree(t *testing.T) {
 	t.Parallel()
-	if got := Default().Orchestration.MaxConcurrentRunsPerTree; got != 4 {
-		t.Fatalf("Default().Orchestration.MaxConcurrentRunsPerTree = %d, want 4", got)
+	if got := Default().Orchestration.MaxConcurrentRunsPerTree; got != 0 {
+		t.Fatalf("Default().Orchestration.MaxConcurrentRunsPerTree = %d, want 0", got)
 	}
 }
 
@@ -163,8 +163,8 @@ func TestLoad_OrchestrationMaxConcurrentRunsPerTreeOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if got := cfg.Orchestration.MaxConcurrentRunsPerTree; got != 4 {
-		t.Fatalf("missing file: MaxConcurrentRunsPerTree = %d, want default 4", got)
+	if got := cfg.Orchestration.MaxConcurrentRunsPerTree; got != 0 {
+		t.Fatalf("missing file: MaxConcurrentRunsPerTree = %d, want default 0", got)
 	}
 
 	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("orchestration:\n  maxConcurrentRunsPerTree: 2\n"), 0o600); err != nil {
@@ -179,16 +179,16 @@ func TestLoad_OrchestrationMaxConcurrentRunsPerTreeOverride(t *testing.T) {
 	}
 }
 
-// TestLoad_OrchestrationMaxConcurrentRunsPerTreeRejectsZero proves Load
-// rejects a limit below 1.
-func TestLoad_OrchestrationMaxConcurrentRunsPerTreeRejectsZero(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("SMIND_HOME", home)
-	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("orchestration:\n  maxConcurrentRunsPerTree: 0\n"), 0o600); err != nil {
-		t.Fatalf("write config: %v", err)
-	}
-	if _, err := Load(); err == nil {
-		t.Fatal("Load() = nil error, want rejection of maxConcurrentRunsPerTree 0")
+// TestLoad_OrchestrationLimitsZeroAndNegative: 0 loads (no limit), a
+// negative value is rejected.
+func TestLoad_OrchestrationLimitsZeroAndNegative(t *testing.T) {
+	for _, key := range []string{"maxDepth", "maxConcurrentRunsPerTree"} {
+		if _, err := loadOrchestrationYAML(t, "orchestration:\n  "+key+": 0\n"); err != nil {
+			t.Fatalf("Load() with %s 0: %v", key, err)
+		}
+		if _, err := loadOrchestrationYAML(t, "orchestration:\n  "+key+": -1\n"); err == nil {
+			t.Fatalf("Load() with %s -1 = nil error, want rejection", key)
+		}
 	}
 }
 

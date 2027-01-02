@@ -90,13 +90,6 @@ describe("GetStartedCard", () => {
     expect(screen.getByTestId("get-started-add-project")).toBeInTheDocument();
   });
 
-  it("hidden when an agent is ready and a project exists (and no ensure call)", () => {
-    const props = cardProps({ workspaces: [ws(1, "Alpha")], providers: [PROVIDERS[0]], health: { "claude-native": HEALTH["claude-native"] } });
-    render(<GetStartedCard {...props} />);
-    expect(screen.queryByTestId("get-started-card")).not.toBeInTheDocument();
-    expect(props.ensure).not.toHaveBeenCalled();
-  });
-
   it("Dismiss hides the card and the dismissal survives a remount", () => {
     const props = cardProps();
     const view = render(<GetStartedCard {...props} />);

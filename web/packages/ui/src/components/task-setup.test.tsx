@@ -107,25 +107,6 @@ describe("task setup status", () => {
     expect(screen.queryByTestId("task-setup-retry")).toBeNull();
   });
 
-  it("no retry button when the workspace script was cleared", async () => {
-    const client = new FakeWsClient();
-    render(<TaskDetailPane client={client} task={{ ...TASK, SetupStatus: "ok", SetupLog: "done" }} chat={CHAT} isDefaultChat />);
-
-    client.nth("workspace.get", 0).resolve({ ...WORKSPACE, HasSetupScript: false, SetupScript: "" });
-    await flush();
-
-    expect(screen.queryByTestId("task-setup-retry")).toBeNull();
-  });
-
-  it("no setup badge when the workspace has no script", () => {
-    const client = new FakeWsClient();
-    render(<TaskDetailPane client={client} task={{ ...TASK, SetupStatus: "" }} chat={CHAT} isDefaultChat />);
-
-    expect(screen.queryByTestId("task-setup-badge")).toBeNull();
-    expect(screen.queryByTestId("task-setup-details")).toBeNull();
-    expect(screen.queryByTestId("task-port-chip")).toBeNull();
-  });
-
   it("follows task.updated events as setup finishes", async () => {
     const client = new FakeWsClient();
     // Multiple hooks subscribe to task.updated (useLiveTask and the

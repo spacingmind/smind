@@ -79,7 +79,7 @@ func TestListTasks_ArchivedOnly(t *testing.T) {
 	first := mk(ws.ID, "first")
 	second := mk(ws.ID, "second")
 	foreign := mk(other.ID, "foreign")
-	sys, _, err := s.CreateSystemTask(ws.ID, "learning", "/r")
+	sys, _, err := s.CreateSystemTask(ws.ID, "system", "/r")
 	if err != nil {
 		t.Fatal(err)
 	}

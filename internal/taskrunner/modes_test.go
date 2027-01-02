@@ -7,46 +7,6 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 )
 
-func modeIDs(modes []ModeInfo) []string {
-	ids := make([]string, len(modes))
-	for i, m := range modes {
-		ids[i] = m.ID
-	}
-	return ids
-}
-
-func TestSupportedProviders_ModeCatalogs(t *testing.T) {
-	t.Setenv("CLAUDE_CODE_USE_BEDROCK", "")
-	t.Setenv("CLAUDE_CODE_USE_VERTEX", "")
-	want := map[Provider]struct {
-		modes       string
-		defaultMode string
-		autoAccept  bool
-		live        bool
-	}{
-		ProviderClaudeNative: {"acceptEdits,default,plan,auto,bypassPermissions", "acceptEdits", false, true},
-		ProviderCodexNative:  {"auto,full-access", "auto", false, false},
-		ProviderGrokNative:   {"default,acceptEdits,plan,auto,dontAsk,bypassPermissions", "default", true, false},
-		ProviderGLM:          {"default", "default", true, true},
-		ProviderKimi:         {"default", "default", true, true},
-		"opencode":           {"default", "default", true, true},
-		"copilot":            {"default", "default", true, true},
-		"cline":              {"default", "default", true, true},
-		"goose":              {"default", "default", true, true},
-		"cursor":             {"default", "default", true, true},
-		"antigravity":        {"default,full-access", "default", true, true},
-	}
-	for _, p := range SupportedProviders() {
-		w := want[p.ID]
-		if got := strings.Join(modeIDs(p.Modes), ","); got != w.modes {
-			t.Errorf("%s modes = %s, want %s", p.ID, got, w.modes)
-		}
-		if p.DefaultMode != w.defaultMode || p.SupportsAutoAccept != w.autoAccept || p.LiveModeSwitch != w.live {
-			t.Errorf("%s = default %q autoAccept %v live %v, want %+v", p.ID, p.DefaultMode, p.SupportsAutoAccept, p.LiveModeSwitch, w)
-		}
-	}
-}
-
 func TestCatalog_SupportsSteerFlags(t *testing.T) {
 	for _, p := range SupportedProviders() {
 		switch p.ID {
@@ -186,19 +146,6 @@ func TestModePicker_AutoDisabledWithReasonOnGateway(t *testing.T) {
 	opted := gatewayCatalog(t, true, nil)
 	if again := modeByID(opted.Modes, ClaudeModeAuto); again == nil || again.Disabled || again.DisabledReason != "" {
 		t.Fatalf("opted-in auto = %+v, want enabled with no reason", again)
-	}
-}
-
-func TestClaudeModes_AutoOfferedForDirectAnthropic(t *testing.T) {
-	t.Setenv("CLAUDE_CODE_USE_BEDROCK", "")
-	t.Setenv("CLAUDE_CODE_USE_VERTEX", "")
-	info, ok := ProviderInfoFor(ProviderClaudeNative)
-	if !ok {
-		t.Fatal("no claude-native")
-	}
-	auto := modeByID(info.Modes, ClaudeModeAuto)
-	if auto == nil || auto.Disabled {
-		t.Fatalf("built-in auto = %+v, want offered; the daemon env must not gate it", auto)
 	}
 }
 

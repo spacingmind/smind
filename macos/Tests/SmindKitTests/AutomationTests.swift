@@ -26,7 +26,7 @@ struct AutomationTests {
     @Test func whatNoFormShowsComesBack() throws {
         let json = #"""
         {"id":7,"name":"n","enabled":true,"workspaceId":2,"signal":{"kind":"smind.event","eventKinds":["run.failed"]},"status":"paused","pausedReason":"x","budgetBlocked":false,"memoryEnabled":true,
-         "template":{"profileId":1,"model":"m","mode":"default","autoAccept":true,"titleTemplate":"t","promptTemplate":"p","budgetUsd":2,"maxRunMinutes":5,"baseRef":"main","workflowId":9},
+         "template":{"profileId":1,"model":"m","mode":"default","autoAccept":true,"titleTemplate":"t","promptTemplate":"p","budgetUsd":2,"maxRunMinutes":5,"baseRef":"main"},
          "rails":{"maxRunsPerHour":2,"pauseAfterFailures":3,"memoryEnabled":true,"memoryMaxBytes":100,"pollMinutes":7}}
         """#
         let one = try Wire.decoder().decode(Automation.self, from: Data(json.utf8))

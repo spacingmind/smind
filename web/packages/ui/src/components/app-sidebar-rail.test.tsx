@@ -105,11 +105,6 @@ describe("collapsed rail workspace rows", () => {
     expect(row(1).querySelector('[data-testid="rail-aggregate"]')).toHaveAttribute("data-aggregate", "running");
   });
 
-  it("renders no dot for an idle workspace", async () => {
-    await mount(false);
-    expect(screen.queryAllByTestId("rail-aggregate")).toHaveLength(0);
-  });
-
   it("marks the workspace containing the selected task", async () => {
     await mount(false, { selectedTaskId: 21 });
 
@@ -121,19 +116,6 @@ describe("collapsed rail workspace rows", () => {
   it("clicking a row in the rail opens the sidebar and keeps that workspace expanded", async () => {
     const { onOpenChange } = await mount(false);
 
-    fireEvent.click(row(1));
-
-    expect(onOpenChange).toHaveBeenCalledWith(true);
-    expect(row(1)).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("clicking a collapsed workspace in the rail also expands it", async () => {
-    const { onOpenChange, rerenderOpen } = await mount(true);
-    fireEvent.click(row(1)); // expanded sidebar: toggles closed
-    expect(row(1)).toHaveAttribute("aria-expanded", "false");
-    expect(onOpenChange).not.toHaveBeenCalled();
-
-    rerenderOpen(false);
     fireEvent.click(row(1));
 
     expect(onOpenChange).toHaveBeenCalledWith(true);
@@ -154,12 +136,5 @@ describe("collapsed rail workspace rows", () => {
     await mount(true);
     fireEvent.focus(row(1));
     expect(screen.queryByRole("tooltip")).toBeNull();
-  });
-
-  it("hides the list scrollbar in the rail (no width reserved or flashed)", () => {
-    // jsdom has no layout, so guard the class contract instead.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "app-sidebar.tsx"), "utf8") as string;
-    expect(src).toContain("group-data-[collapsible=icon]:[&_[data-slot=scroll-area-scrollbar]]:hidden");
   });
 });

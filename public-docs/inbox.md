@@ -29,7 +29,6 @@ The kinds of item:
 | **host_pair** | Another host asked to pair with this one and waits for you to approve it. Compare the code both hosts show, then approve or reject on the Hosts page (see [Hosts](hosts.md)). | When you approve or reject it. |
 | **host_refused** | A link to a paired host was refused: the host's key changed, or its smind version does not support what this link needs. The row carries the update guidance. | When the cause is fixed and the link comes up, or when you resolve it. |
 | **host_down** | A link to a paired host has been down for more than five minutes. A brief reconnect never shows here. | When the link comes back, or when you resolve it. |
-| **review** | A finished [Steward review](steward-review.md) of a task, labelled **Steward review**. The row carries the verdict as its chip, the pull request and head commit, and the gates that failed; a BLOCKED review is marked high attention. Open it for the review card. | When its head commit moves, a newer contract or review replaces it, or you resolve it. An open review with no verdict yet never shows. |
 | **run_failed** | A run that failed with a class that has a next step (`auth_expired`, `model_not_in_plan`, `plan_window_exhausted`, `rate_limited`, or a `transient_429` that is not already being retried). The row shows the next step (for example **Sign in again**, or the models the plan allows) as a button, and `auth_expired` and `model_not_in_plan` are marked high attention. `cli_exited` keeps the **Continue** button on the run instead. See [Why a run failed](usage-and-limits.md#why-a-run-failed-and-what-to-do). | When a later run of the task replaces it, or you resolve it. |
 | **plugin_notice** | A line a plugin with the `ui.notify` capability sent, titled `[plugin <id>] ...`. It is text only: it has no button and smind runs nothing because of it. See [What a plugin may call](plugins.md#what-a-plugin-may-call). | When you resolve it. |
 | **handoff_blocked** | A root task (no parent, nobody following it) whose latest handoff says it is blocked, or asks for a reopen or a dependency, and nobody has reviewed it. Marked high attention. | When a later handoff replaces it, a Lead reviews it, or you resolve it. |
@@ -47,8 +46,8 @@ On the web every kind has its own group, in this order: **Needs you now**
 (permissions), **Questions**, **Goal decisions**, **Daily digest**, **Runs that
 need you**, **Interrupted runs**, **Work stopped**, **Blocked tasks**,
 **Steward decisions**, **Ready to merge**, **Host pairing**, **Hosts
-refused**, **Hosts unreachable**, **Offline**, **Computer busy**, **Steward
-reviews**, **Validator verdicts**, **Stalled**, **Pull requests** and **Plugin
+refused**, **Hosts unreachable**, **Offline**, **Computer busy**,
+**Validator verdicts**, **Stalled**, **Pull requests** and **Plugin
 notices**. An item of a kind this version does not know, filed by a newer
 daemon, is never hidden: it appears under **Other**, last, and can be marked
 seen, snoozed and resolved like the rest. The badge counts every kind, so the

@@ -86,6 +86,12 @@ Every decision is recorded in an audit log that you can read with
 `smind policy audit` and that smind keeps for 90 days. Commands are shown with
 secrets masked and heredoc bodies left out.
 
+With `smind tools enable permission-answers`, an agent above the requesting
+task can allow once or deny a pending request. Explicit `ask` rules, including
+workspace permission scopes, still require a person. Agents cannot save grants
+or answer questions. The run history and policy audit identify the answering
+run as `run:<id>`.
+
 ## The floor
 
 The floor is compiled in. No rule in your file can override it, and a floor hit
@@ -199,4 +205,3 @@ and web fetches) are not checked. Only you can change these settings.
   the short version of this page.
 - [Inbox](inbox.md): the permission requests the policy asks about land here.
 - [Configuration reference](configuration.md): `steward.policy.enabled`.
-- [The Steward review seat](steward-review.md): the review engine that shares the `steward:` settings.

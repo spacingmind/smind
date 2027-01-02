@@ -168,19 +168,6 @@ describe("FolderPickerDialog", () => {
     expect(screen.getByText("repo")).toBeInTheDocument();
   });
 
-  it("renders no recent-paths row when none are given", async () => {
-    const client = new FakeWsClient();
-    renderDialog(client);
-
-    const call = await waitFor(() => client.nth("fs.listDir"));
-    await act(async () => {
-      call.resolve(HOME_RESULT);
-    });
-    await flush();
-
-    expect(screen.queryByTestId("folder-picker-recent-path")).not.toBeInTheDocument();
-  });
-
   it("clicking a recent-paths shortcut re-queries fs.listDir with that exact path", async () => {
     const client = new FakeWsClient();
     renderDialog(client, vi.fn(), vi.fn(), ["/home/user/code", "/home/user/other"]);

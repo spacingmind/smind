@@ -67,7 +67,7 @@ export function readPages(dir = DOCS_DIR) {
 // A page that is in no section lands in "More", so a new page never disappears;
 // the drift test fails until it is placed.
 export const SIDEBAR_GROUPS = [
-  { title: 'Get started', slugs: ['index', 'getting-started', 'workspaces-and-tasks', 'git-and-prs', 'inbox'] },
+  { title: 'Get started', slugs: ['index', 'getting-started', 'workspaces-and-tasks', 'git-and-prs', 'inbox', 'dictation'] },
   {
     title: 'Providers and runs',
     slugs: ['providers', 'provider-recipes', 'model-picker-gates', 'write-only-secrets', 'usage-and-limits', 'zai-usage-meter'],
@@ -86,15 +86,18 @@ export const SIDEBAR_GROUPS = [
       'providers/github-copilot',
       'providers/cline',
       'providers/goose',
+      'providers/omp',
+      'providers/mistral-vibe',
+      'providers/pi',
       'providers/compatible-endpoints',
     ],
   },
   {
     title: 'Agents',
-    slugs: ['orchestration', 'automations', 'validator-and-review', 'steward-review', 'permission-policy', 'browser', 'scripting-and-permissions', 'plugins', 'plugins-authoring'],
+    slugs: ['orchestration', 'automations', 'validator-and-review', 'permission-policy', 'browser', 'scripting-and-permissions', 'plugins', 'plugins-authoring'],
   },
   { title: 'Hosts and devices', slugs: ['hosts', 'mobile-and-relay'] },
-  { title: 'Operate and reference', slugs: ['running-the-daemon', 'troubleshooting', 'configuration', 'cli-reference'] },
+  { title: 'Operate and reference', slugs: ['running-the-daemon', 'troubleshooting', 'tools', 'configuration', 'cli-reference'] },
 ]
 
 export function sidebarGroups(pages) {

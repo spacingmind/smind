@@ -200,7 +200,7 @@ type RunStatus struct {
 	Dirty   *bool
 
 	// Purpose is "user" for ordinary runs (omitted on the wire) or the
-	// system purpose ("reflect", "curate") of a learning run (ADR-0026).
+	// purpose of a system run.
 	Purpose string `json:"purpose,omitempty"`
 
 	// Origin is who authored the run's prompt (human, orchestrator,

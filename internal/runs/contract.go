@@ -11,6 +11,7 @@ import (
 	"github.com/spacingmind/smind/internal/skills"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 var (
@@ -102,8 +103,15 @@ func stripFrontmatter(s string) string {
 // profile, a missing profile and an empty text add nothing. Nothing about
 // the text is logged.
 func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Context {
-	if r.profileID == 0 || r.purpose != "" {
+	if r.purpose != "" {
 		return ctx
+	}
+	extraEnv, validator := reg.runEnv(r.taskID)
+	if r.profileID == 0 {
+		if validator || !reg.agentToolsOn() {
+			return ctx
+		}
+		return taskrunner.WithRunContract(ctx, taskrunner.RunContract{Mcp: reg.agentToolsPolicy(r)})
 	}
 	p, err := reg.st.GetAgentProfile(r.profileID)
 	if err != nil {
@@ -129,8 +137,7 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 	}
 	c := taskrunner.RunContract{Instructions: text, DisallowedTools: disallow}
 	c.MaxTurns, c.MaxBudgetUSD = profileRunLimits(p)
-	extraEnv, validator := reg.runEnv(r.taskID)
-	if !validator && p.Name != goal.ChiefOfStaffSeat && !isDraftSeat(p) && text == "" && p.OrchestrationTools == nil && len(disallow) == 0 && c.MaxTurns == 0 && c.MaxBudgetUSD == 0 && len(p.Tools) == 0 && (p.CodeMode == nil || !*p.CodeMode) {
+	if !validator && p.Name != goal.ChiefOfStaffSeat && !isDraftSeat(p) && text == "" && p.OrchestrationTools == nil && !reg.agentToolsOn() && len(disallow) == 0 && c.MaxTurns == 0 && c.MaxBudgetUSD == 0 && len(p.Tools) == 0 && (p.CodeMode == nil || !*p.CodeMode) {
 		return ctx
 	}
 	if validator {
@@ -141,16 +148,6 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 		for k, v := range extraEnv {
 			c.Mcp.Env[k] = v
 		}
-		return taskrunner.WithRunContract(ctx, c)
-	}
-	if spec, ok := reg.seatSpec(r.taskID); ok {
-		// A daemon-owned seat (ADR-0047) gets the built-in entry plus its
-		// own env, and the provider-level deny list. Policy, never logged.
-		c.Mcp = &taskrunner.McpPolicy{Orchestration: true, Env: reg.mcpBaseEnv(r)}
-		for k, v := range spec.Env {
-			c.Mcp.Env[k] = v
-		}
-		c.DisallowedTools = append(append([]string(nil), disallow...), spec.DisallowedTools...)
 		return taskrunner.WithRunContract(ctx, c)
 	}
 	if p.Name == goal.ChiefOfStaffSeat {
@@ -174,8 +171,11 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 	// catalogue: the allowlist cannot widen, and those seats are not user-narrowed.
 	c.Tools = append([]string(nil), p.Tools...)
 	if p.OrchestrationTools != nil {
-		c.Mcp = &taskrunner.McpPolicy{Orchestration: *p.OrchestrationTools}
-		if *p.OrchestrationTools {
+		// Hiding the tools from a seat is a seat rule: while those are off, a
+		// profile is a preset and every agent has the tools.
+		tools := *p.OrchestrationTools || !reg.ToolOn(toolsets.SeatRules)
+		c.Mcp = &taskrunner.McpPolicy{Orchestration: tools}
+		if tools {
 			c.Mcp.Env = reg.mcpBaseEnv(r)
 		}
 		// #1296: a managed seat (a lead or a peer) gets the read-only fast
@@ -185,18 +185,30 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 			c.Mcp.FastTools = true
 			c.Mcp.FastEnv = map[string]string{"SMIND_HOME": reg.smindHomeDir(), "SMIND_RUN_ID": r.id}
 		}
+	} else if reg.agentToolsOn() {
+		c.Mcp = reg.agentToolsPolicy(r)
 	}
 	// #1695: opt-in Code Mode (smind-code) attaches across Claude Agent SDK,
 	// Codex, OpenCode, and ACP while keeping CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0
-	// pinned. For an unmanaged profile, mark BrowserOnly so strict MCP stays off.
+	// pinned.
 	if p.CodeMode != nil && *p.CodeMode {
 		if c.Mcp == nil {
-			c.Mcp = &taskrunner.McpPolicy{BrowserOnly: true}
+			c.Mcp = &taskrunner.McpPolicy{Additive: true}
 		}
 		c.Mcp.CodeMode = true
 		c.Mcp.CodeEnv = map[string]string{"SMIND_HOME": reg.smindHomeDir(), "SMIND_RUN_ID": r.id}
 	}
 	return taskrunner.WithRunContract(ctx, c)
+}
+
+// SetAgentTools says whether a run with no seat contract gets smind's agent
+// tools next to the person's own MCP servers (orchestration.agentTools).
+func (reg *Registry) SetAgentTools(on bool) { reg.agentTools.Store(on) }
+
+func (reg *Registry) agentToolsOn() bool { return reg.agentTools.Load() }
+
+func (reg *Registry) agentToolsPolicy(r *run) *taskrunner.McpPolicy {
+	return &taskrunner.McpPolicy{Additive: true, Orchestration: true, Env: reg.mcpBaseEnv(r)}
 }
 
 // mcpBaseEnv is the built-in MCP entry's base env: run identity plus the

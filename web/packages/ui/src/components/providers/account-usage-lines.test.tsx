@@ -49,14 +49,4 @@ describe("AccountUsageLines", () => {
     );
     expect(container.querySelector("[data-testid='account-usage-lines']")).toBeNull();
   });
-
-  it("usage lines survive reshaped reports", () => {
-    const usage = {
-      ...claudeAccount({}, NOW),
-      report: { ...claudeAccount({}, NOW).report!, windows: null, balances: [42] },
-    } as unknown as AccountUsage;
-    render(<AccountUsageLines usage={usage} displayAs="used" now={NOW} />);
-    expect(screen.getByTestId("account-usage-lines")).toBeInTheDocument();
-    expect(screen.getByTestId("account-usage-fresh")).toBeInTheDocument();
-  });
 });

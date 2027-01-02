@@ -371,6 +371,10 @@ func automationHandlers(h *automationHost) map[string]handlerFunc {
 		if err != nil {
 			return nil, automationErr("automation.update", err)
 		}
+		// A person's edit takes an agent's schedule over.
+		if err := h.db.SetAutomationCreator(a.ID, nil); err != nil {
+			return nil, automationErr("automation.update", err)
+		}
 		h.updated(a.ID)
 		return viewAutomation(a)
 	})

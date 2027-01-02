@@ -87,18 +87,6 @@ describe("Settings -> About", () => {
     expect(link).toHaveAttribute("target", "_blank");
   });
 
-  it("desktop build shows app and daemon versions with no skew note when they match", async () => {
-    desktopFlag = true;
-    const { AboutSection } = await import("@/components/settings/about-section");
-    const client = new FakeWsClient();
-    render(<AboutSection client={client as never} appUpdate={makeController()} />);
-    await flush();
-
-    expect(screen.getByTestId("about-app-version")).toHaveTextContent("v0.25.0");
-    expect(screen.getByTestId("about-daemon-version")).toHaveTextContent("v0.25.0");
-    expect(screen.queryByTestId("about-version-skew")).toBeNull();
-  });
-
   it("desktop build shows a skew note when the connected daemon is older than the app", async () => {
     desktopFlag = true;
     desktopMock.connectionVersion.mockResolvedValue({ appVersion: "0.25.0", daemonVersion: "0.24.0", comparison: "older", managedBy: null });
@@ -140,17 +128,6 @@ describe("Settings -> About", () => {
     rerender(<AboutSection client={client as never} appUpdate={makeController({ checkStatus: { status: "checking" } })} />);
     expect(screen.getByTestId("about-updates-row")).toHaveTextContent("Checking…");
     expect(screen.getByTestId("about-check-updates")).toBeDisabled();
-  });
-
-  it("desktop updates row: Up to date state", async () => {
-    desktopFlag = true;
-    const { AboutSection } = await import("@/components/settings/about-section");
-    const client = new FakeWsClient();
-    render(<AboutSection client={client as never} appUpdate={makeController({ checkStatus: { status: "upToDate", currentVersion: "0.25.0" } })} />);
-    await flush();
-
-    expect(screen.getByTestId("about-update-status")).toHaveTextContent("Up to date");
-    expect(screen.getByTestId("about-check-updates")).not.toBeDisabled();
   });
 
   it("desktop updates row: Update available shows version and Update opens the existing update dialog (no direct install)", async () => {

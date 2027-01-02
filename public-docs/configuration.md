@@ -41,10 +41,9 @@ Only these paths can be set:
 | `server.port` | A port from 1 to 65535. |
 | `server.listen` | `host:port` to bind. |
 | `server.hostnames` | Comma-separated host names. |
-| `providers.<id>.defaultModel` | A model name. `<id>` is any built-in provider id: `claude-native`, `codex-native`, `grok-native`, `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`, `cursor` or `antigravity`. |
+| `providers.<id>.defaultModel` | A model name. `<id>` is any built-in provider id: `claude-native`, `codex-native`, `grok-native`, `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`, `cursor`, `antigravity`, `omp` or `mistral-vibe`. |
 | `fleet.enabled` | `true` or `false`. Needs a restart. |
 | `plugins.enabled` | `true` or `false`. Applies on the next call. |
-| `learning.enabled` | `true` or `false`. Needs a restart. |
 | `automations.enabled` | `true` or `false`. Applies on the next engine tick. |
 | `automations.paused` | `true` or `false`. Applies on the next engine tick. |
 
@@ -57,9 +56,9 @@ its default settings, so check the log after you edit by hand.
 
 ## Changing switches from the app (config.get and config.set)
 
-Five global switches can be changed from the app as well as from the command
+Four global switches can be changed from the app as well as from the command
 line: `automations.enabled`, `automations.paused`, `plugins.enabled`,
-`fleet.enabled` and `learning.enabled`. Every other setting stays in
+and `fleet.enabled`. Every other setting stays in
 `config.yaml`. The app reads them with `config.get`, which reports each key's
 effective value, its default, where the value comes from (default, file or
 environment), whether a change needs a restart and whether this connection may
@@ -74,8 +73,8 @@ a network. The edit is the same comment-preserving write as `smind config set`.
 
 - A key that an environment variable overrides is refused with "overridden by
   `SMIND_x`, unset it first", because the file write would have no effect.
-- `fleet.enabled` and `learning.enabled` take effect after a daemon restart;
-  the other three apply live.
+- `fleet.enabled` takes effect after a daemon restart.
+  The other three apply live.
 - Every attempt, accepted or refused, is logged in `config-audit.jsonl` in the
   daemon home (owner-only, rotated by size), with the key, the old and new
   values, the outcome and the kind of caller.
@@ -111,9 +110,10 @@ The daemon refuses to start without one. The daemon always also listens on
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `orchestration.maxDepth` | `2` | How many ancestors a task may have. A root task is depth 0. |
-| `orchestration.maxConcurrentRunsPerTree` | `4` | Runs that may be active at once in one task tree. Must be 1 or more. |
+| `orchestration.maxDepth` | `0` | How many ancestors a task may have. A root task is depth 0. `0` means no limit. |
+| `orchestration.maxConcurrentRunsPerTree` | `0` | Runs that may be active at once in one task tree. `0` means no limit. |
 | `orchestration.notifyParent` | `true` | When a followed task goes quiet, queue one message on the follower chat (the parent, or the sender of a grant send). |
+| `orchestration.agentTools` | `true` | Give every agent sMind's own tools, so it can start and follow other agents. A profile with "Orchestration tools" off still hides them under Seat rules. |
 | `orchestration.follow.pendingLimitMinutes` | `30` | How long a follow stays silent while the target still has queued work or busy children. |
 | `orchestration.follow.onSend` | `true` | A non-parent agent send follows its own run. The parent always follows its children. |
 | `orchestration.notifyDebounceSeconds` | `20` | Hold a parent message so several finished children merge into one. `0` sends at once. |
@@ -314,74 +314,28 @@ See [Plugins](plugins.md).
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `steward.policy.enabled` | `false` | Turn on the standing permission policy in `~/.smind/steward/policy.yaml` (see [Scripting and permissions](scripting-and-permissions.md#a-standing-permission-policy-optional)). Read on every decision. |
-| `steward.enabled` | `false` | Turn on the [Steward review](steward-review.md) engine. Read on every decision. |
-| `steward.autoReview` | `[]` | Workspace titles (exact match) whose finished root Lead runs with a pushed branch are reviewed without being asked. |
-| `steward.annotate` | `false` | Let the review seat attach an advisory recommendation to an escalated permission request. |
-| `steward.budgetUsd` | `1.5` | Cost cap of one review. `0` means the default. |
-| `steward.maxBudgetUsd` | `5` | Ceiling for `budgetUsd`; at most 5. |
-| `steward.maxMinutes` | `20` | Time cap of one review, at most 60. |
-| `steward.maxReviewsPerHour` | `6` | Reviews across all tasks per hour, at most 24. |
-| `steward.maxReviewsPerTask` | `5` | Reviews per task. |
 
-### learning
+### tools
 
-Learning is on by default. Set `learning.enabled: false` to stop collection and
-delivery everywhere. Defaults for the other keys are tuned already; change
-them only if you know you need to.
+The optional tool sets. Each is off until you turn it on, here, with
+`smind tools enable <id>` or in Settings > Tools. A change applies without a
+restart. See [Optional tools](tools.md).
 
-| Key | Default |
-| --- | --- |
-| `learning.enabled` | `true` |
-| `learning.cadenceToolCalls` | `50` |
-| `learning.tailFlushPending` | `10` |
-| `learning.tailIdleMinutes` | `30` |
-| `learning.cooldownMinutes` | `30` |
-| `learning.windowKB` | `120` |
-| `learning.recordKB` | `4` |
-| `learning.inputKB` | `1` |
-| `learning.resultKB` | `1` |
-| `learning.failureResultKB` | `2` |
-| `learning.dailyBudgetUSD` | `0.25` |
-| `learning.dailyBudgetTokens` | `150000` |
-| `learning.skipSeats` | `[supervisor, steward]` |
-| `learning.probationRuns` | `25` |
-| `learning.capacity` | `30` |
-| `learning.curatorEveryLandings` | `5` |
-| `learning.curatorMinSkills` | `8` |
-| `learning.curatorMinIntervalDays` | `7` |
-| `learning.prefaceBudgetBytes` | `6144` |
-| `learning.claudeIndexPreface` | `false` |
-| `learning.similarity.duplicate` | `0.85` |
-| `learning.similarity.possible` | `0.6` |
-| `learning.reflectorModel` | `claude-haiku-5-5` |
-| `learning.curatorModel` | `claude-haiku-5-5` |
-| `learning.probe.prevalenceDays` | `30` |
-| `learning.probe.prevalenceMaxEvents` | `20000` |
-| `learning.probe.perProbeBudgetUSD` | `1.5` |
-| `learning.probe.dailyBudgetUSD` | `3` |
-| `learning.probe.quotaSkipPercent` | `80` |
-| `learning.probe.armTimeoutMinutes` | `15` |
-| `learning.probe.maxTurnsCap` | `80` |
-| `learning.probe.retentionDays` | `14` |
-| `learning.probe.outputCapKB` | `256` |
-
-Every number must be 1 or more. Budgets must be above 0, and
-`learning.probe.perProbeBudgetUSD` may not exceed `learning.probe.dailyBudgetUSD`.
-`learning.similarity` needs `0 < possible < duplicate <= 1`.
-
-A learned-skill probe compares its control and with-skill replays only. It never
-runs a command of yours (tests, lint) next to them: there is no `probeCheck`
-setting.
-
-The daily budget is a rolling 24-hour window, compared in real time (UTC)
-whatever the local timezone. `learning.dailyBudgetTokens` counts input, output
-and cache-write tokens at full weight and cache reads at 10% (a cache read costs
-about a tenth of fresh input). `learning.skipSeats` names the seats reflection
-never learns from, by role (`lead`, `peer`, `validator`, `supervisor`,
-`steward`) or exact profile name; supervisor and steward chats are skipped by
-default because they are orchestration and oversight, not work evidence.
-Among the other seats, reflection prefers lead, peer and validator chats that
-show failed runs, corrections (interrupted runs) or rework (repeated runs).
+| Key | Default | Set |
+| --- | --- | --- |
+| `tools.validation` | `false` | `validation` |
+| `tools.builderGate` | `false` | `builder-gate` |
+| `tools.autoEnqueue` | `false` | `auto-enqueue` |
+| `tools.handoffs` | `false` | `handoffs` |
+| `tools.goals` | `false` | `goals` |
+| `tools.supervision` | `false` | `supervision` |
+| `tools.memory` | `false` | `memory` |
+| `tools.knowledge` | `false` | `knowledge` |
+| `tools.treeChannel` | `false` | `tree-channel` |
+| `tools.seatRules` | `false` | `seat-rules` |
+| `tools.fullAuto` | `false` | `full-auto` (lifts a protection) |
+| `tools.anyWorkspace` | `false` | `any-workspace` (lifts a protection) |
+| `tools.autoContinue` | `false` | `auto-continue` (lifts a protection) |
 
 ## Environment variables
 
@@ -393,7 +347,6 @@ show failed runs, corrections (interrupted runs) or rework (repeated runs).
 | `SMIND_PASSWORD` | Password for remote clients, hashed in memory at start. It is never read from or written to `config.yaml`. Handy for containers. |
 | `SMIND_PUSH` | `0`, `false`, `off`, `no`, `n`, `f` or `disabled` turns push notifications off. |
 | `SMIND_EXPO_ACCESS_TOKEN` | Overrides `push.expoAccessToken`. |
-| `SMIND_LEARNING` | The same off values force `learning.enabled` off. |
 | `SMIND_RUN_HISTORY_BUDGET_MB` | A positive number overrides `runs.historyBudgetMB`. |
 | `SMIND_RUN_REBUILD_CACHE_MB` | A whole number of megabytes (0 or more) overrides `runs.rebuildCacheMB`. |
 | `SMIND_RUN_HISTORY_RETENTION_DAYS` | A whole number of days (0 or more) overrides `runs.historyRetentionDays`. |

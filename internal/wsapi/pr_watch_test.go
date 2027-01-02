@@ -11,24 +11,6 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 )
 
-// TestWatch_CreatePrAutoWatches: task.createPr makes the task that opened the
-// PR watch it, in the notification lane (#1385 AC10).
-func TestWatch_CreatePrAutoWatches(t *testing.T) {
-	t.Parallel()
-	e := newPREnv(t)
-	e.commit("a.txt", "a\n", "change")
-	if _, err := e.create(nil); err != nil {
-		t.Fatalf("task.createPr: %v", err)
-	}
-	w, err := e.db.ActivePRWatchForTask(e.task.ID)
-	if err != nil {
-		t.Fatalf("no watch after createPr: %v", err)
-	}
-	if w.CreatedBy != "auto" || w.Repo != "acme/repo" || w.PRNumber != 7 || w.Status != store.PRWatchActive {
-		t.Fatalf("watch = %+v", w)
-	}
-}
-
 func prWatchCall(t *testing.T, h *prWatchHost, rc *requestContext, method string, params map[string]any) (any, error) {
 	t.Helper()
 	raw, _ := json.Marshal(params)

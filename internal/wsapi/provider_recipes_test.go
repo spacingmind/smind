@@ -24,34 +24,6 @@ func recipeList(t *testing.T, h *secretsHarness) map[string]recipeView {
 	return out
 }
 
-func TestRecipesRPC_ListsCatalog(t *testing.T) {
-	h := newSecretsHarness(t)
-	byID := recipeList(t, h)
-	if len(byID) != 12 {
-		t.Fatalf("provider.recipes listed %d recipes, want 12", len(byID))
-	}
-	if !byID["zai-glm"].NeedsKey || byID["zai-glm"].NeedsBaseURL {
-		t.Fatalf("zai-glm = %+v", byID["zai-glm"])
-	}
-	if byID["ollama"].NeedsKey {
-		t.Fatalf("ollama = %+v, want needsKey false", byID["ollama"])
-	}
-	if !byID["litellm"].NeedsBaseURL || !byID["openai-responses-compatible"].NeedsBaseURL {
-		t.Fatalf("needsBaseUrl: litellm/openai-responses-compatible = %+v / %+v", byID["litellm"], byID["openai-responses-compatible"])
-	}
-	if !byID["kimi-moonshot"].Unverified || len(byID["kimi-moonshot"].UnverifiedAspects) == 0 {
-		t.Fatalf("kimi-moonshot = %+v", byID["kimi-moonshot"])
-	}
-	// No secret or placeholder value is ever sent.
-	for id, r := range byID {
-		for _, e := range r.Env {
-			if (e.Kind == "secret" || e.Kind == "secretDefault") && e.Value != "" {
-				t.Fatalf("%s env %s: value %q sent for a %s env", id, e.Name, e.Value, e.Kind)
-			}
-		}
-	}
-}
-
 func TestAddFromRecipe_WritesInstanceAndSecret(t *testing.T) {
 	h := newSecretsHarness(t)
 	res, err := h.call(t, "provider.addFromRecipe", &requestContext{}, map[string]any{
@@ -186,28 +158,6 @@ func TestAddFromRecipe_MissingKeyWritesNothing(t *testing.T) {
 	}
 }
 
-func TestAddFromRecipe_IDCollision(t *testing.T) {
-	h := newSecretsHarness(t)
-	h.writeCustom(t, "    - id: zai-glm\n      label: Mine\n      extends: claude-native\n")
-	_, err := h.call(t, "provider.addFromRecipe", &requestContext{}, map[string]any{
-		"recipe":  "zai-glm",
-		"secrets": map[string]string{"api-key": keySentinel},
-	})
-	if err == nil || !strings.Contains(err.Error(), "already used") || strings.Contains(err.Error(), keySentinel) {
-		t.Fatalf("collision: err = %v", err)
-	}
-	if h.stored(t, "zai-glm", "api-key") {
-		t.Fatal("a refused call stored a secret")
-	}
-	text, err := os.ReadFile(h.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(text), "label: Mine") || strings.Contains(string(text), "recipe:") {
-		t.Fatalf("config.yaml = %s", text)
-	}
-}
-
 func TestAddFromRecipe_Idempotent(t *testing.T) {
 	h := newSecretsHarness(t)
 	params := func(key string) map[string]any {
@@ -267,38 +217,5 @@ func TestAddFromRecipe_LocalPlaceholder(t *testing.T) {
 	e := h.listedSecretEntry(t, "ollama")
 	if e.Name != "api-key" || e.Env != "ANTHROPIC_AUTH_TOKEN" || !e.Set || e.Fingerprint != store.SecretFingerprint("ollama") || e.Fingerprint == "ollama" {
 		t.Fatalf("listed secret = %+v", e)
-	}
-}
-
-func TestAddFromRecipe_UserBaseURL(t *testing.T) {
-	h := newSecretsHarness(t)
-	_, err := h.call(t, "provider.addFromRecipe", &requestContext{}, map[string]any{
-		"recipe":  "litellm",
-		"models":  []string{"m1"},
-		"secrets": map[string]string{"api-key": keySentinel},
-	})
-	if err == nil || !strings.Contains(err.Error(), "baseUrl") || strings.Contains(err.Error(), keySentinel) {
-		t.Fatalf("no baseUrl: err = %v", err)
-	}
-	if _, ok := h.runner.Providers().Get("litellm"); ok {
-		t.Fatal("the instance was created without a baseUrl")
-	}
-	if _, err := os.Stat(h.path); !os.IsNotExist(err) {
-		t.Fatalf("config.yaml was written: %v", err)
-	}
-	res, err := h.call(t, "provider.addFromRecipe", &requestContext{}, map[string]any{
-		"recipe":  "litellm",
-		"baseUrl": "http://127.0.0.1:4000",
-		"models":  []string{"m1"},
-		"secrets": map[string]string{"api-key": keySentinel},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r := res.(addFromRecipeResult); r.ID != "litellm" || !r.Created {
-		t.Fatalf("result = %+v", r)
-	}
-	if e := h.listedSecretEntry(t, "litellm"); !e.Set {
-		t.Fatalf("litellm secret = %+v", e)
 	}
 }

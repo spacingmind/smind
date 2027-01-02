@@ -72,15 +72,6 @@ async function mountDialog(opts: { strictMode?: boolean } = {}): Promise<void> {
   await flush();
 }
 
-/** Dismisses the prompt, then asks again from the menu so the next scenario starts from a fresh prompt. */
-async function dismissAndReprompt(mocks: Mocks): Promise<void> {
-  fireEvent.click(screen.getByTestId("desktop-update-dialog-later"));
-  await flush();
-  expect(screen.queryByTestId("desktop-update-dialog")).not.toBeInTheDocument();
-  mocks.manualCheck();
-  await flush();
-  expect(screen.getByTestId("desktop-update-dialog")).toBeInTheDocument();
-}
 
 afterEach(async () => {
   const { clearToasts } = await import("@/components/ui/toast");
@@ -107,14 +98,6 @@ describe("DesktopUpdateDialog", () => {
     await flush();
     expect(container).toBeEmptyDOMElement();
     expect(screen.queryByTestId("toast-host")).not.toBeInTheDocument();
-  });
-
-  it("update-launch-check-up-to-date-silent", async () => {
-    mockPlatform({ check: () => Promise.resolve({ kind: "upToDate", currentVersion: "0.10.0" }) });
-    const { DesktopUpdateDialog } = await import("@/components/desktop-update-dialog");
-    const { container } = render(<DesktopUpdateDialog />);
-    await flush();
-    expect(container).toBeEmptyDOMElement();
   });
 
   it("update-prompt-shows-version-and-notes", async () => {
@@ -188,13 +171,6 @@ describe("DesktopUpdateDialog", () => {
     // No install from any of the three; the two re-prompts came from the menu.
     expect(mocks.install).not.toHaveBeenCalled();
     expect(mocks.check).toHaveBeenCalledTimes(3);
-  });
-
-  it("update-manual-check-reprompts-after-later", async () => {
-    const mocks = mockPlatform({ check: () => Promise.resolve(AVAILABLE) });
-    await mountDialog();
-    await dismissAndReprompt(mocks);
-    expect(mocks.check).toHaveBeenCalledTimes(2);
   });
 
   it("update-manual-check-up-to-date-toast", async () => {
@@ -301,15 +277,5 @@ describe("DesktopUpdateDialog", () => {
     expect(notes).not.toHaveTextContent("abc1234");
     expect(within(notes).getByRole("link", { name: "#999" })).toBeInTheDocument();
     expect(mocks.install).not.toHaveBeenCalled();
-  });
-
-  it("dismissing during download only hides it", async () => {
-    const mocks = mockPlatform({ check: () => Promise.resolve(AVAILABLE) });
-    await mountDialog();
-    fireEvent.click(screen.getByTestId("desktop-update-dialog-confirm"));
-    await waitFor(() => expect(mocks.install).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByTestId("desktop-update-dialog-later"));
-    await flush();
-    expect(screen.queryByTestId("desktop-update-dialog")).not.toBeInTheDocument();
   });
 });

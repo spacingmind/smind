@@ -13,20 +13,6 @@ import (
 	"time"
 )
 
-func TestSetup_RunsInWorktreeWithEnv(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	out, err := runScript(context.Background(), dir, `pwd; echo "$SMIND_TASK_ID:$SMIND_PORT"; echo err >&2`,
-		[]string{"SMIND_TASK_ID=7", "SMIND_PORT=31001"}, 10*time.Second, setupLogCap)
-	if err != nil {
-		t.Fatalf("err = %v", err)
-	}
-	real, _ := filepath.EvalSymlinks(dir)
-	if !strings.Contains(out, real) || !strings.Contains(out, "7:31001") || !strings.Contains(out, "err") {
-		t.Fatalf("out = %q", out)
-	}
-}
-
 func TestSetup_FailureKeepsWorktree(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

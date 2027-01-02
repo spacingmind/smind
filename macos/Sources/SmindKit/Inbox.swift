@@ -8,18 +8,10 @@ public struct InboxItem: Decodable, Identifiable, Equatable, Sendable {
         public var runId: String?
         public var permissionRequestId: String?
         public var questionRequestId: String?
-        public var reviewId: Int64?
         public var hostId: String?
         public var prNumber: Int?
     }
     public struct Option: Decodable, Identifiable, Equatable, Sendable { public var id: String; public var label: String }
-    public struct Axis: Decodable, Equatable, Sendable {
-        public var axis: String
-        public var verdict: String?
-        public var status: String?
-        public var reason: String?
-        public var state: StewardReview.Axis { .init(axis: axis, status: status ?? (verdict == nil ? "pending" : "done"), seatVerdict: verdict, blockedReason: reason) }
-    }
 
     public var key: String
     public var kind: String
@@ -31,7 +23,6 @@ public struct InboxItem: Decodable, Identifiable, Equatable, Sendable {
     public var links: Links
     public var validatorProfile: String?
     public var action: Lossy<FailureAction>?
-    public var axes: [Axis]?
     public var subKind: String?
     public var question: String?
     public var options: [Option]?
@@ -53,7 +44,7 @@ public struct InboxItem: Decodable, Identifiable, Equatable, Sendable {
     /// It is answered, and putting it away would hide a question that something waits on. The daemon refuses that too.
     public var isAnswered: Bool { ["permission", "question", "goal_decision"].contains(kind) }
     /// It holds more to look at here.
-    public var expands: Bool { ["permission", "question", "review"].contains(kind) }
+    public var expands: Bool { ["permission", "question"].contains(kind) }
     public var isAboutHost: Bool { kind.hasPrefix("host_") }
     public var text: String { kind == "goal_decision" ? question.nonEmpty ?? summary : summary }
 
@@ -84,7 +75,7 @@ public struct InboxItem: Decodable, Identifiable, Equatable, Sendable {
         case "pr": links.prNumber.map { "PR #\($0)" } ?? "Pull request"
         case "verdict": isUrgent ? "Needs a decision" : "Passed"
         default:
-            ["permission": "Permission", "question": "Question", "goal_digest": "Daily digest", "plugin_notice": "Plugin", "review": "Review",
+            ["permission": "Permission", "question": "Question", "goal_digest": "Daily digest", "plugin_notice": "Plugin",
              "stall": "Stalled", "host_pair": "Pairing", "host_refused": "Refused", "host_down": "Unreachable", "run_failed": "Run failed",
              "run_interrupted": "Interrupted", "handoff_blocked": "Blocked", "steward_decision": "Steward", "merge_ready": "Ready to merge",
              "line_stop": "Work stopped", "connectivity_down": "Offline", "host_pressure": "Computer busy"][kind] ?? "Notice"
@@ -95,7 +86,7 @@ public struct InboxItem: Decodable, Identifiable, Equatable, Sendable {
     static let groups: [(name: String, kinds: [String])] = [
         ("Needs you now", ["permission"]), ("Questions", ["question"]), ("Goal decisions", ["goal_decision"]), ("Daily digest", ["goal_digest"]),
         ("Runs that need you", ["run_failed", "run_interrupted", "line_stop"]), ("Blocked tasks", ["handoff_blocked"]), ("Steward decisions", ["steward_decision"]),
-        ("Host pairing", ["host_pair"]), ("Hosts refused", ["host_refused"]), ("Hosts unreachable", ["host_down"]), ("Steward reviews", ["review"]),
+        ("Host pairing", ["host_pair"]), ("Hosts refused", ["host_refused"]), ("Hosts unreachable", ["host_down"]),
         ("Validator verdicts", ["verdict"]), ("Stalled", ["stall"]), ("Pull requests", ["pr", "merge_ready"]), ("Plugin notices", ["plugin_notice"]),
     ]
 }
@@ -124,18 +115,13 @@ public enum Snooze: Double, CaseIterable, Sendable {
     }
 }
 
-/// What waits for the user anywhere, and the reviews it speaks of.
+/// What waits for the user anywhere.
 @MainActor
 @Observable
 public final class Inbox: DaemonModel {
     public private(set) var items: [InboxItem] = []
     public private(set) var hasLoaded = false
     public private(set) var error: String?
-    /// Reviews read so far, by id.
-    public private(set) var reviews: [Int64: StewardReview] = [:]
-    /// Goes up when the reviews that were read may have changed. They stay until read again, and so does what is typed below one.
-    public private(set) var reviewRound = 0
-    @ObservationIgnored private var fresh: Set<Int64> = []
     public var groups: [InboxGroup] { InboxGroup.all(items) }
     public var unseen: Int { items.count(where: \.isOpen) }
 
@@ -146,7 +132,6 @@ public final class Inbox: DaemonModel {
 
     public func connected(_ client: RPCClient) {
         self.client = client
-        doubtReviews()
         reload()
     }
 
@@ -157,17 +142,10 @@ public final class Inbox: DaemonModel {
     }
 
     public func forgetDaemon() {
-        (items, reviews, hasLoaded, error) = ([], [:], false, nil)
-        doubtReviews()
-    }
-
-    private func doubtReviews() {
-        fresh = []
-        reviewRound += 1
+        (items, hasLoaded, error) = ([], false, nil)
     }
 
     public func handle(_ n: DaemonNotification) {
-        if n.topic == "steward.updated" || n.meansRefetch { doubtReviews() }
         // The daemon coalesces inbox fingerprints: a request can appear and resolve
         // between checks. Follow its lifecycle too, so a row read in that window leaves.
         switch n.topic {
@@ -244,32 +222,5 @@ public final class Inbox: DaemonModel {
         let run = RunEntry(id: id)
         run.replace(Timeline(events: logs.events ?? []))
         return run
-    }
-
-    @discardableResult
-    public func review(_ id: Int64) async throws -> StewardReview {
-        struct Params: Encodable, Sendable { var reviewId: Int64 }
-        if fresh.contains(id), let known = reviews[id] { return known }
-        let round = reviewRound
-        let review: StewardReview = try await daemon().call("steward.get", Params(reviewId: id))
-        reviews[id] = review
-        if round == reviewRound { fresh.insert(id) }
-        return review
-    }
-
-    /// Keeps what the user thinks of a verdict. It changes nothing else.
-    public func label(_ review: StewardReview, agrees: Bool, reason: String) async throws {
-        struct Params: Encodable, Sendable { var reviewId: Int64; var label, reason: String }
-        let new: StewardReview = try await daemon().call("steward.label", Params(reviewId: review.id, label: agrees ? "agree" : "disagree", reason: reason))
-        reviews[review.id] = new
-    }
-
-    /// A picture the review looked at.
-    public func frame(_ name: String, of review: StewardReview) async throws -> Data {
-        struct Params: Encodable, Sendable { var reviewId: Int64; var name: String }
-        struct Reply: Decodable, Sendable { var contentType: String; var data: Data }
-        let reply: Reply = try await daemon().call("steward.frame", Params(reviewId: review.id, name: name))
-        guard reply.contentType == "image/png" else { throw ConnectError.unexpected("That is not a picture.") }
-        return reply.data
     }
 }

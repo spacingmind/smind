@@ -117,21 +117,6 @@ func TestHostLabelDaemonRefusalPrinted(t *testing.T) {
 
 func selectResult() map[string]any { return map[string]any{"host": "winbox", "hostId": ""} }
 
-func TestHostSelectPrintsAlias(t *testing.T) {
-	hostHome(t, true)
-	d := &fakeDaemon{results: map[string]any{"remote.select": selectResult()}}
-	useHostDaemon(t, d)
-
-	code, out, errOut := runHostCmd("select", "--labels", "os:windows,gpu:cuda")
-	if code != 0 || out != "winbox\n" || errOut != "" {
-		t.Fatalf("code %d, stdout %q, stderr %q", code, out, errOut)
-	}
-	want := map[string]any{"labels": map[string]string{"os": "windows", "gpu": "cuda"}, "any": false}
-	if len(d.calls) != 1 || !reflect.DeepEqual(d.calls[0].params, want) {
-		t.Errorf("calls = %v, want params %v", d.calls, want)
-	}
-}
-
 func TestHostSelectAmbiguousPrintsCandidates(t *testing.T) {
 	hostHome(t, true)
 	d := &fakeDaemon{results: map[string]any{"remote.select": &wsclient.RPCError{

@@ -73,6 +73,7 @@ func TestChildFailure_NotifiesParent_WhenHumanSent(t *testing.T) {
 		t.Fatalf("StartWhenBusy() error = %v", err)
 	}
 	waitForStatus(t, e.reg, out.RunID, StatusError, 10*time.Second)
+	waitForSettled(t, e.st, out.RunID)
 	evalFollows(t, e.reg, e.child.ID)
 	evalFollows(t, e.reg, e.child.ID) // a second pass must not notify again
 

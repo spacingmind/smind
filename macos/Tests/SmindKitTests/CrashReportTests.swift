@@ -104,7 +104,8 @@ struct CrashReportTests {
             consent.whileOn {
                 calls += 1
                 if calls == 2 {
-                    DispatchQueue.global().async { asking.signal(); consent.isOn = false; order.append("off"); done.signal() }
+                    // A thread of its own: other tests that wait for the same lock can hold every thread of the shared pool.
+                    Thread.detachNewThread { asking.signal(); consent.isOn = false; order.append("off"); done.signal() }
                     // The worker has started to ask. With no lock its "off" lands within a few milliseconds, so the wait ends early.
                     asking.wait()
                     for _ in 0..<30 where order.value.isEmpty { Thread.sleep(forTimeInterval: 0.01) }

@@ -31,27 +31,6 @@ func panelsTestManifest(mut func(m map[string]string)) string {
 	return "{" + strings.Join(parts, ",") + "}"
 }
 
-func TestManifest_Panels_Valid(t *testing.T) {
-	m, err := ParseManifest([]byte(panelsTestManifest(func(map[string]string) {})), "0.15.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(m.Contributes.Panels) != 2 || len(m.Contributes.Sidebar) != 1 {
-		t.Fatalf("panels %+v sidebar %+v", m.Contributes.Panels, m.Contributes.Sidebar)
-	}
-	tasks, notes := m.Contributes.Panels[0], m.Contributes.Panels[1]
-	if tasks.ID != "tasks" || tasks.Title != "Tasks" || tasks.Icon != "ListChecks" || tasks.Where != "task" || tasks.View.RPC != "render" || tasks.View.File != "" {
-		t.Fatalf("rpc panel: %+v", tasks)
-	}
-	// ui omitted reads as 0, the default level 1; an explicit 1 parses.
-	if tasks.UI != 0 || notes.UI != 1 || notes.View.File != "views/notes.json" || notes.View.RPC != "" {
-		t.Fatalf("file panel: %+v", notes)
-	}
-	if s := m.Contributes.Sidebar[0]; s.ID != "notes-item" || s.Title != "Notes" || s.Icon != "StickyNote" || s.Opens != "notes" {
-		t.Fatalf("sidebar: %+v", s)
-	}
-}
-
 func TestManifest_Panels_Invalid(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -141,23 +120,6 @@ func TestManifest_PanelUiLevelAbove1_Rejected(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("no ui-level error: %v", me.Fields())
-	}
-}
-
-func TestManifest_Panels_FileInDeclaredPaths(t *testing.T) {
-	m, err := ParseManifest([]byte(panelsTestManifest(func(map[string]string) {})), "0.15.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]bool{}
-	for _, p := range m.DeclaredPaths() {
-		seen[p] = true
-	}
-	if !seen["views/notes.json"] {
-		t.Fatalf("a panel's view file must be a declared path: %v", m.DeclaredPaths())
-	}
-	if seen[""] {
-		t.Fatal("an rpc panel must not add an empty path")
 	}
 }
 

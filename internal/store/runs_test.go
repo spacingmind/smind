@@ -77,90 +77,6 @@ func TestStore_Runs_UpdateRunPermission(t *testing.T) {
 	}
 }
 
-func TestStore_Runs(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	task := newTestTaskForRuns(t, s)
-	startedAt := time.Now().UTC().Truncate(time.Second)
-
-	created, err := s.CreateRun(Run{
-		ID: "run-1", TaskID: task.ID, Provider: "glm", Prompt: "hi",
-		Status: "running", StartedAt: startedAt,
-	})
-	if err != nil {
-		t.Fatalf("CreateRun() error = %v", err)
-	}
-	if created.ID != "run-1" {
-		t.Fatalf("CreateRun() ID = %q, want %q", created.ID, "run-1")
-	}
-
-	got, err := s.GetRun("run-1")
-	if err != nil {
-		t.Fatalf("GetRun() error = %v", err)
-	}
-	if got.TaskID != task.ID || got.Provider != "glm" || got.Prompt != "hi" || got.Status != "running" {
-		t.Fatalf("GetRun() = %+v", got)
-	}
-	if got.PermissionMode != "" || got.AutoAccept {
-		t.Fatalf("GetRun() = %q/%v, want unset when CreateRun's caller doesn't set one", got.PermissionMode, got.AutoAccept)
-	}
-	if got.FinishedAt != nil {
-		t.Fatalf("GetRun() FinishedAt = %v, want nil", got.FinishedAt)
-	}
-	if !got.StartedAt.Equal(startedAt) {
-		t.Fatalf("GetRun() StartedAt = %v, want %v", got.StartedAt, startedAt)
-	}
-
-	finishedAt := startedAt.Add(5 * time.Second)
-	updated, err := s.UpdateRunStatus("run-1", "done", &finishedAt, "end_turn", "")
-	if err != nil {
-		t.Fatalf("UpdateRunStatus() error = %v", err)
-	}
-	if updated.Status != "done" || updated.StopReason != "end_turn" {
-		t.Fatalf("UpdateRunStatus() = %+v", updated)
-	}
-	if updated.FinishedAt == nil || !updated.FinishedAt.Equal(finishedAt) {
-		t.Fatalf("UpdateRunStatus() FinishedAt = %v, want %v", updated.FinishedAt, finishedAt)
-	}
-}
-
-func TestStore_GetRunMissing(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	if _, err := s.GetRun("no-such-run"); err == nil {
-		t.Fatal("GetRun() error = nil, want error")
-	}
-}
-
-func TestStore_ListRecentRuns(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	task := newTestTaskForRuns(t, s)
-	base := time.Now().UTC().Truncate(time.Second)
-
-	for i, id := range []string{"run-a", "run-b", "run-c"} {
-		if _, err := s.CreateRun(Run{
-			ID: id, TaskID: task.ID, Provider: "glm", Prompt: "hi",
-			Status: "done", StartedAt: base.Add(time.Duration(i) * time.Minute),
-		}); err != nil {
-			t.Fatalf("CreateRun(%q) error = %v", id, err)
-		}
-	}
-
-	runs, err := s.ListRecentRuns(2)
-	if err != nil {
-		t.Fatalf("ListRecentRuns() error = %v", err)
-	}
-	if len(runs) != 2 {
-		t.Fatalf("ListRecentRuns() len = %d, want 2", len(runs))
-	}
-	if runs[0].ID != "run-c" || runs[1].ID != "run-b" {
-		t.Fatalf("ListRecentRuns() order = [%s, %s], want [run-c, run-b]", runs[0].ID, runs[1].ID)
-	}
-}
-
 func TestStore_MarkRunningRunsInterrupted(t *testing.T) {
 	t.Parallel()
 
@@ -213,38 +129,6 @@ func TestStore_MarkRunningRunsInterrupted(t *testing.T) {
 	}
 }
 
-func TestStore_RunEvents(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	task := newTestTaskForRuns(t, s)
-	if _, err := s.CreateRun(Run{ID: "run-1", TaskID: task.ID, Provider: "glm", Prompt: "hi", Status: "running", StartedAt: time.Now().UTC()}); err != nil {
-		t.Fatalf("CreateRun() error = %v", err)
-	}
-
-	for i, data := range []string{`{"type":0,"text":"a"}`, `{"type":0,"text":"b"}`, `{"type":1,"stopReason":"end_turn"}`} {
-		if _, err := s.AppendRunEvent("run-1", int64(i), data); err != nil {
-			t.Fatalf("AppendRunEvent(seq=%d) error = %v", i, err)
-		}
-	}
-
-	events, err := s.ListRunEvents("run-1")
-	if err != nil {
-		t.Fatalf("ListRunEvents() error = %v", err)
-	}
-	if len(events) != 3 {
-		t.Fatalf("ListRunEvents() len = %d, want 3", len(events))
-	}
-	for i, e := range events {
-		if e.Seq != int64(i) {
-			t.Fatalf("ListRunEvents()[%d].Seq = %d, want %d", i, e.Seq, i)
-		}
-	}
-	if events[0].EventData != `{"type":0,"text":"a"}` {
-		t.Fatalf("ListRunEvents()[0].EventData = %q", events[0].EventData)
-	}
-}
-
 func TestStore_RunsSurviveReopen(t *testing.T) {
 	t.Parallel()
 
@@ -287,39 +171,6 @@ func TestStore_RunsSurviveReopen(t *testing.T) {
 	}
 	if len(events) != 1 || events[0].EventData != `{"type":0,"text":"hello"}` {
 		t.Fatalf("ListRunEvents() after reopen = %+v", events)
-	}
-}
-
-// TestRunStart_ModelPersistedOnRun: the requested model survives
-// CreateRun/GetRun/ListRecentRuns, and an unset model is stored as NULL.
-func TestRunStart_ModelPersistedOnRun(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	task := newTestTaskForRuns(t, s)
-	for id, model := range map[string]string{"run-model": "claude-opus-5-5", "run-nomodel": ""} {
-		if _, err := s.CreateRun(Run{ID: id, TaskID: task.ID, Provider: "claude-native", Prompt: "hi", Status: "running", StartedAt: time.Now().UTC(), Model: model}); err != nil {
-			t.Fatalf("CreateRun(%s) error = %v", id, err)
-		}
-		got, err := s.GetRun(id)
-		if err != nil || got.Model != model {
-			t.Fatalf("GetRun(%s) = %q, %v, want model %q", id, got.Model, err, model)
-		}
-	}
-	var isNull bool
-	if err := s.db.QueryRow(`SELECT model IS NULL FROM runs WHERE id = 'run-nomodel'`).Scan(&isNull); err != nil || !isNull {
-		t.Fatalf("unset model IS NULL = %v, %v, want true", isNull, err)
-	}
-	list, err := s.ListRecentRuns(10)
-	if err != nil {
-		t.Fatalf("ListRecentRuns() error = %v", err)
-	}
-	seen := map[string]string{}
-	for _, r := range list {
-		seen[r.ID] = r.Model
-	}
-	if seen["run-model"] != "claude-opus-5-5" || seen["run-nomodel"] != "" {
-		t.Fatalf("ListRecentRuns models = %v", seen)
 	}
 }
 

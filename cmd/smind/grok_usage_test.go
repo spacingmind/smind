@@ -1,14 +1,7 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"github.com/spacingmind/smind/internal/accounts"
-	"github.com/spacingmind/smind/internal/auth"
-	"github.com/spacingmind/smind/internal/store"
-	"github.com/spacingmind/smind/internal/taskrunner"
-	"github.com/spacingmind/smind/internal/workspace"
-	"github.com/spacingmind/smind/internal/wsapi"
 	"io"
 	"net/http/httptest"
 	"os"
@@ -16,17 +9,14 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-)
 
-func TestGrokNativeRunUsageCell(t *testing.T) {
-	var r runSummaryRow
-	if err := json.Unmarshal([]byte(`{"Provider":"grok-native","usage":{"inputTokens":30,"cachedInputTokens":60,"outputTokens":7}}`), &r); err != nil {
-		t.Fatal(err)
-	}
-	if got := runUsageCell(r); got != "30/60/7 tok (in/cache/out)" {
-		t.Fatalf("usage cell %q", got)
-	}
-}
+	"github.com/spacingmind/smind/internal/accounts"
+	"github.com/spacingmind/smind/internal/auth"
+	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/workspace"
+	"github.com/spacingmind/smind/internal/wsapi"
+)
 
 // TestGrokNativeTaskRuns drives the runner, run storage, websocket run.list and
 // CLI table through a fake executable. Nothing looks up the installed grok.

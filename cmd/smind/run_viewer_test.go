@@ -31,14 +31,6 @@ func TestRunViewer_RawHiddenByDefault(t *testing.T) {
 	}
 }
 
-func TestRunViewer_RawVerbose(t *testing.T) {
-	v, buf := newTestViewer(viewOptions{verbose: true}, time.Hour)
-	v.raw(rawAvailableCommands)
-	if got, want := buf.String(), renderRaw(rawAvailableCommands); got != want {
-		t.Fatalf("verbose output = %q, want byte-identical %q", got, want)
-	}
-}
-
 func TestRunViewer_AutoAcceptOneLine(t *testing.T) {
 	v, buf := newTestViewer(viewOptions{autoAccept: true}, time.Hour)
 	v.permissionRequest("req-1", "Run command: go test ./...", []permissionOptionParams{{ID: "allow", Label: "Allow", Kind: "allow_once"}}, &permissionDetail{Kind: "execute", Command: "go test ./..."})

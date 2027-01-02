@@ -28,17 +28,16 @@ func TestReviewLabels_RecordReplaceAndList(t *testing.T) {
 	if got.Label != HandoffReviewRejected || got.Reason != "tests never ran" || got.TaskID != 3 || got.Judged != HandoffDelivered {
 		t.Fatalf("replaced label = %+v", got)
 	}
-	if _, err := s.RecordReviewLabel(ReviewLabel{Kind: ReviewLabelKindSteward, Subject: "9", TaskID: 4, Judged: "ACCEPTED", Label: ReviewLabelDisagree, Reason: "missed a race"}, t0.Add(2*time.Minute)); err != nil {
+	if _, err := s.RecordReviewLabel(ReviewLabel{Kind: ReviewLabelKindHandoff, Subject: "run-0", TaskID: 4, Label: HandoffReviewAccepted}, t0.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 
-	// The vocabulary is per kind: agree is not a handoff label, accepted is
-	// not a steward label, and an unknown kind takes nothing.
+	// The vocabulary is closed, a subject is required, and an unknown kind
+	// takes nothing.
 	for _, bad := range []ReviewLabel{
-		{Kind: ReviewLabelKindHandoff, Subject: "run-2", Label: ReviewLabelAgree},
-		{Kind: ReviewLabelKindSteward, Subject: "10", Label: HandoffReviewAccepted},
-		{Kind: "chat", Subject: "x", Label: ReviewLabelAgree},
-		{Kind: ReviewLabelKindSteward, Subject: "", Label: ReviewLabelAgree},
+		{Kind: ReviewLabelKindHandoff, Subject: "run-2", Label: "agree"},
+		{Kind: "chat", Subject: "x", Label: HandoffReviewAccepted},
+		{Kind: ReviewLabelKindHandoff, Subject: "", Label: HandoffReviewAccepted},
 	} {
 		if _, err := s.RecordReviewLabel(bad, t0); err == nil {
 			t.Fatalf("RecordReviewLabel(%+v) = nil, want a refusal", bad)
@@ -49,14 +48,10 @@ func TestReviewLabels_RecordReplaceAndList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 2 || all[0].Kind != ReviewLabelKindHandoff || all[1].Kind != ReviewLabelKindSteward {
-		t.Fatalf("ListReviewLabels(\"\") = %+v, want the handoff then the steward label", all)
+	if len(all) != 2 || all[0].Subject != "run-1" || all[1].Subject != "run-0" {
+		t.Fatalf("ListReviewLabels(\"\") = %+v, want both labels, oldest first", all)
 	}
-	steward, err := s.ListReviewLabels(ReviewLabelKindSteward)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(steward) != 1 || steward[0].Subject != "9" || steward[0].Label != ReviewLabelDisagree {
-		t.Fatalf("ListReviewLabels(steward) = %+v", steward)
+	if handoffs, err := s.ListReviewLabels(ReviewLabelKindHandoff); err != nil || len(handoffs) != 2 {
+		t.Fatalf("ListReviewLabels(handoff) = %+v, %v, want both", handoffs, err)
 	}
 }

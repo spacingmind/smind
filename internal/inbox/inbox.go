@@ -28,7 +28,6 @@ const (
 	KindPermission  = "permission"
 	KindQuestion    = "question"
 	KindVerdict     = "verdict"
-	KindReview      = "review"
 	KindStall       = "stall"
 	KindHostPair    = "host_pair"
 	KindHostDown    = "host_down"
@@ -112,11 +111,6 @@ type Item struct {
 	// Action is the next step of a run_failed item (failure.Action), omitted
 	// for every other kind.
 	Action *failure.Action `json:"action,omitempty"`
-	// Axes is a two-axis review's per-pass verdicts (ADR-0054), omitted for
-	// every other item, including a single-axis review. It carries only the
-	// axis name, the pass's seat verdict (an ACCEPTED|CHANGES|BLOCKED enum, checked
-	// when the seat submits it), its status and a daemon enum reason: never seat text.
-	Axes []ItemAxis `json:"axes,omitempty"`
 	// SubKind is a goal_decision's kind (plan_approval, budget, stalled,
 	// draft_approval); omitted for every other item.
 	SubKind string `json:"subKind,omitempty"`
@@ -146,16 +140,6 @@ type DigestLine struct {
 	DecisionKeys []string `json:"decisionKeys,omitempty"`
 }
 
-// ItemAxis is one pass of a two-axis review on a review item.
-type ItemAxis struct {
-	Axis    string `json:"axis"`
-	Verdict string `json:"verdict,omitempty"`
-	Status  string `json:"status"`
-	// Reason is the daemon-written blocked reason of a pass that did not run to
-	// a verdict (timeout, no_spec, not_run, ...): an enum, never seat text.
-	Reason string `json:"reason,omitempty"`
-}
-
 // Links point at what the item is about.
 type Links struct {
 	TaskID              int64  `json:"taskId,omitempty"`
@@ -163,7 +147,6 @@ type Links struct {
 	PermissionRequestID string `json:"permissionRequestId,omitempty"`
 	QuestionRequestID   string `json:"questionRequestId,omitempty"`
 	ValidationID        int64  `json:"validationId,omitempty"`
-	ReviewID            int64  `json:"reviewId,omitempty"`
 	HostID              string `json:"hostId,omitempty"`
 	WatchID             int64  `json:"watchId,omitempty"`
 	PRNumber            int    `json:"prNumber,omitempty"`
@@ -294,24 +277,6 @@ type HostAdvisory struct {
 	At      time.Time
 }
 
-// Review is a Steward review as the inbox sees it (ADR-0047 §5): its verdict,
-// staleness and failing gates. It carries no seat text; the summary is rebuilt
-// from the verdict, the head and the gate ids alone.
-type Review struct {
-	ID           int64
-	TaskID       int64
-	Verdict      string
-	Status       string
-	Stale        string
-	ValidationID int64
-	HeadSHA      string
-	PRNumber     int
-	FailingGates []string
-	CreatedAt    time.Time
-	// Axes is a two-axis review's passes (ADR-0054); nil for a single-axis review.
-	Axes []ItemAxis
-}
-
 // PRChange is the newest unacknowledged change of one watched PR as the inbox
 // sees it (#1385). The summary is built from ids and enums, never from review
 // or log text.
@@ -363,9 +328,6 @@ type Service struct {
 	ResolvedQuestions func() []runs.ResolvedQuestion
 	// Validations returns the newest validation view of every live task that has one.
 	Validations func() ([]validation.View, error)
-	// Reviews returns every task's current Steward review. Nil when steward
-	// is off: nothing is derived.
-	Reviews func() ([]Review, error)
 	// Stalls returns the currently stalled seats (task id -> stalled since).
 	Stalls func() map[int64]time.Time
 	// HostPairs lists peer hosts awaiting this human's approval. Nil when
@@ -563,22 +525,6 @@ func (s *Service) derive() ([]Item, error) {
 		}
 	}
 
-	// A current review replaces the task's verdict row: the review judged the
-	// same work the validator did, and one row is one decision.
-	reviewTasks := map[int64]bool{}
-	if s.Reviews != nil {
-		reviews, err := s.Reviews()
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range reviews {
-			if it, ok := reviewItem(r, s.title(r.TaskID)); ok {
-				items = append(items, it)
-				reviewTasks[r.TaskID] = true
-			}
-		}
-	}
-
 	// The merge_ready row supersedes the plain pass verdict row for the same
 	// validation: one row is one decision, and this one carries the action.
 	mergeReadyIDs := map[int64]bool{}
@@ -617,7 +563,7 @@ func (s *Service) derive() ([]Item, error) {
 			return nil, err
 		}
 		for _, v := range views {
-			if reviewTasks[v.TaskID] || mergeReadyIDs[v.ID] {
+			if mergeReadyIDs[v.ID] {
 				continue
 			}
 			if it, ok := verdictItem(v, s.title(v.TaskID)); ok {
@@ -901,56 +847,6 @@ func runInterruptedItem(ir InterruptedRun, title string) (Item, bool) {
 		Key: "runint:" + ir.RunID, Kind: KindRunInterrupted, TaskID: ir.TaskID, Title: title, Summary: clip(summary, MaxSummary),
 		CreatedAt: ir.FinishedAt, Attention: "high", Links: Links{TaskID: ir.TaskID, RunID: ir.RunID},
 	}, true
-}
-
-// reviewItem turns a Steward review into an inbox item, or reports that it is
-// not one: an open review has no verdict yet, and a stale one (the head moved,
-// the contract changed, a newer review superseded it) has dropped out. The
-// summary carries only the PR, the head and the failing gate ids: the verdict
-// is the chip's, and the seat's own text stays in the review card.
-func reviewItem(r Review, title string) (Item, bool) {
-	if r.Stale != "" {
-		return Item{}, false
-	}
-	switch r.Verdict {
-	case "ACCEPTED", "CHANGES", "BLOCKED":
-	default:
-		return Item{}, false
-	}
-	head := r.HeadSHA
-	if len(head) > 7 {
-		head = head[:7]
-	}
-	var parts []string
-	if r.PRNumber > 0 {
-		parts = append(parts, fmt.Sprintf("PR #%d", r.PRNumber))
-	}
-	if head != "" {
-		if len(parts) == 0 {
-			parts = append(parts, "At "+head)
-		} else {
-			parts = append(parts, "at "+head)
-		}
-	}
-	summary := strings.Join(parts, " ")
-	if len(r.FailingGates) > 0 {
-		gates := "failing " + strings.Join(r.FailingGates, ", ")
-		if summary == "" {
-			summary = gates
-		} else {
-			summary += ": " + gates
-		}
-	}
-	if summary == "" {
-		summary = "Review finished"
-	}
-	attention := "normal"
-	if r.Verdict == "BLOCKED" {
-		attention = "high"
-	}
-	return Item{Key: fmt.Sprintf("review:%d", r.ID), Kind: KindReview, TaskID: r.TaskID, Title: title, Summary: clip(summary, MaxSummary),
-		CreatedAt: r.CreatedAt, Attention: attention, Links: Links{TaskID: r.TaskID, ReviewID: r.ID, ValidationID: r.ValidationID},
-		Axes: append([]ItemAxis(nil), r.Axes...)}, true
 }
 
 // PermissionSummary builds the redacted line a permission item shows: the tool

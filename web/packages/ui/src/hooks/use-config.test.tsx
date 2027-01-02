@@ -47,7 +47,7 @@ describe("config hooks", () => {
     await waitFor(() => expect(view.getByTestId("v")).toHaveTextContent("true"));
     expect(queryClient.getQueryData<ConfigGetResult>(queryKeys.configGet())?.keys[0]?.value).toBe("true");
     const keys = spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
-    for (const k of [queryKeys.configGet(), queryKeys.automationList(), queryKeys.pluginList(), queryKeys.learningStatus(), queryKeys.fleetHosts()]) {
+    for (const k of [queryKeys.configGet(), queryKeys.automationList(), queryKeys.pluginList(), queryKeys.fleetHosts()]) {
       expect(keys).toContain(JSON.stringify(k));
     }
   });

@@ -1,17 +1,15 @@
 import SmindKit
 import SwiftUI
 
-/// What starts tasks without the user, and the workflows that run on them.
+/// What starts tasks without the user.
 struct AutomationsPage: View {
-    struct Value { var list: AutomationList; var profiles: [ProfileRecord]; var runs: [WorkflowRun]? }
+    struct Value { var list: AutomationList; var profiles: [ProfileRecord] }
 
     var body: some View {
-        DaemonPage(topics: ["automation.", "config.", "profile.", "workflow.", "run.status"]) { client in
+        DaemonPage(topics: ["automation.", "config.", "profile.", "run.status"]) { client in
             async let list = AutomationSettings(client).list()
             async let profiles = ProfileSettings(client).profiles()
-            // Not every daemon has workflows.
-            async let runs = Workflows(client).runs()
-            return try await Value(list: list, profiles: profiles, runs: try? runs)
+            return try await Value(list: list, profiles: profiles)
         } content: { AutomationsForm(value: $0, source: $1) }
     }
 }
@@ -47,7 +45,6 @@ struct AutomationsForm: View {
                 if value.list.automations.isEmpty { Text("None yet.").foregroundStyle(.secondary) }
                 Button("New Automation…") { sheet = .edit(nil) }.disabled(!value.list.enabled).help(value.list.enabled ? "" : "Automations are off")
             }
-            if let runs = value.runs { WorkflowSection(runs: runs, source: source) }
         }
         .formStyle(.grouped)
         .frame(maxWidth: 900)
@@ -170,7 +167,7 @@ struct AutomationEditor: View {
     private func text(_ path: WritableKeyPath<Automation.Definition, String?>) -> Binding<String> { Binding { draft[keyPath: path] ?? "" } set: { draft[keyPath: path] = $0 } }
 
     var body: some View {
-        ActionSheet(title: automation.map { "Edit \($0.definition.name)" } ?? "New automation", action: automation == nil ? "Create" : "Save", isEnabled: draft.problem == nil && budgetValid) {
+        ActionSheet(title: automation.map { "Edit \($0.definition.name)" } ?? "New automation", action: automation == nil ? "Create" : "Save", isEnabled: draft.problem == nil && budgetValid, width: 580) {
             try await AutomationSettings(source.client).save(draft, as: automation?.id)
             source.reload()
             return true
@@ -369,116 +366,6 @@ struct AutomationHistory: View {
     }
 }
 
-// MARK: - Workflows
-
-struct WorkflowSection: View {
-    @Environment(AppModel.self) private var app
-    let runs: [WorkflowRun]
-    let source: PageSource
-    @State private var project: Int64?
-    @State private var workflows: [Workflow]?
-    @State private var listed: Int64?
-    @State private var inputs: [Int64: String] = [:]
-    @State private var doing = Doing()
-    @State private var stopping: WorkflowRun?
-    @State private var open: Set<Int64> = []
-
-    var body: some View {
-        let projects = app.sidebar.sections.map(\.workspace)
-        let chosen = project ?? projects.first?.id
-        Section {
-            Picker("Project", selection: Binding { chosen } set: { project = $0 }) { ForEach(projects) { Text($0.title).tag(Int64?.some($0.id)) } }
-            ForEach(workflows ?? []) { flow in
-                HStack {
-                    Text(flow.name)
-                    Text(flow.steps == 1 ? "1 step" : "\(flow.steps) steps").foregroundStyle(.secondary)
-                    TextField("Input of \(flow.name)", text: Binding { inputs[flow.id] ?? "" } set: { inputs[flow.id] = $0 }, prompt: Text("Input, if it takes one")).labelsHidden()
-                    Button("Start") {
-                        act("start") {
-                            let run = try await Workflows(source.client).start(flow.id, input: inputs[flow.id] ?? "")
-                            inputs[flow.id] = nil
-                            open.insert(run.id)
-                        }
-                    }
-                    .disabled(doing.isBusy)
-                }
-            }
-            if workflows?.isEmpty == true { Text("None is saved in this project. Write one and keep it with `smind workflow save`.").foregroundStyle(.secondary) }
-            ErrorText(doing.errors["start"] ?? doing.errors["list"])
-        } header: {
-            Text("Workflows")
-                .task(id: "\(chosen ?? 0) \(app.hub.changes.count(["workflow."]))") {
-                    // Those of another project go at once. The same ones stay while they are read again, and so does what is typed beside them.
-                    if listed != chosen { (workflows, listed, inputs) = (nil, chosen, [:]) }
-                    guard let chosen else { return }
-                    if let now = await doing.read("list", { try await Workflows(source.client).list(in: chosen) }) { workflows = now }
-                }
-        } footer: {
-            Text("A workflow runs its steps one after another on one task.").foregroundStyle(.secondary)
-        }
-        Section {
-            ForEach(runs) { run in
-                DisclosureGroup(isExpanded: Binding { open.contains(run.id) } set: { if $0 { open.insert(run.id) } else { open.remove(run.id) } }) {
-                    WorkflowSteps(run: run, source: source)
-                } label: { row(run) }
-            }
-            if runs.isEmpty { Text("None yet.").foregroundStyle(.secondary) }
-            ErrorText(doing.errors["run"])
-        } header: {
-            Text("Workflow Runs")
-                .confirmationDialog(stopping.map { "Stop \($0.name)?" } ?? "", isPresented: Binding { stopping != nil } set: { if !$0 { stopping = nil } }, presenting: stopping) { run in
-                    Button("Stop", role: .destructive) { act("run") { try await Workflows(source.client).stop(run.id) } }
-                } message: { _ in Text("The step that runs now stops. You can go on from it later.") }
-        }
-    }
-
-    private func row(_ run: WorkflowRun) -> some View {
-        LabeledContent {
-            Pill(text: WorkflowRun.title(of: run.status), tone: run.status == "done" ? .good : run.status == "failed" ? .bad : run.status == "stopped" ? .warning : .calm)
-            if let id = run.taskId, id > 0, app.sidebar.task(id) != nil { Button("Open Task") { app.hub.open(task: id) } }
-            if run.canRetry { Button("Go On") { act("run") { try await Workflows(source.client).retry(run.id) } }.disabled(doing.isBusy).help("From the step that stopped it") }
-            if run.isRunning { Button("Stop…") { stopping = run }.disabled(doing.isBusy) }
-        } label: {
-            Text(run.name)
-            Text("Started \(run.startedAt.formatted(.relative(presentation: .named)))" + (run.origin == "automation" ? " by an automation" : run.origin == "agent" ? " by an agent" : "")
-                + (run.endedAt.map { ", ended \($0.formatted(.relative(presentation: .named)))" } ?? ""))
-            if let error = run.error, !error.isEmpty { Text(error).foregroundStyle(.trouble) }
-        }
-    }
-
-    private func act(_ name: String, _ work: @escaping @MainActor () async throws -> Void) {
-        Task { if await doing.run(name, work) { source.reload() } }
-    }
-}
-
-private struct WorkflowSteps: View {
-    @Environment(AppModel.self) private var app
-    let run: WorkflowRun
-    let source: PageSource
-    @State private var steps: [WorkflowRun.Step]?
-    @State private var doing = Doing()
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(steps ?? []) { step in
-                LabeledContent {
-                    Pill(text: WorkflowRun.title(of: step.status), tone: step.status == "done" ? .good : step.status == "failed" ? .bad : .calm)
-                    if let chat = step.chatId, chat > 0, let task = run.taskId, app.sidebar.task(task) != nil { Button("Open Chat") { app.hub.open(task: task, chat: chat) } }
-                } label: {
-                    Text("\(step.stepIndex + 1). \(step.stepId)" + (step.attempt > 1 ? ", try \(step.attempt)" : ""))
-                    if let text = [step.summary, step.note].compactMap({ $0 }).first(where: { !$0.isEmpty }) { Text(text).textSelection(.enabled) }
-                }
-            }
-            if steps?.isEmpty == true { Text("No step has started yet.").foregroundStyle(.secondary) }
-            ErrorText(doing.errors["read"])
-        }
-        // The run is another value with every change of it, and its agents' turns move the steps.
-        .task(id: "\(run.status) \(app.hub.changes.count(["workflow.", "run.status"]))") {
-            if let now = await doing.read("read", { try await Workflows(source.client).steps(of: run.id) }) { steps = now }
-        }
-    }
-}
-
 // MARK: - Follow-up of a pull request
 
 /// Under the watch of a pull request: sends its task a prompt when something changes there.
@@ -532,7 +419,7 @@ struct FollowUpSheet: View {
 
     var body: some View {
         let problem = draft.rails.maxRunsPerHour > FollowUp.mostRuns ? "At most \(FollowUp.mostRuns) starts in an hour." : draft.problem
-        ActionSheet(title: draft.template.titleTemplate, action: saved == nil ? "Create and Turn On" : "Save", isEnabled: problem == nil && budgetValid && (saved != nil || isWatched)) {
+        ActionSheet(title: draft.template.titleTemplate, action: saved == nil ? "Create and Turn On" : "Save", isEnabled: problem == nil && budgetValid && (saved != nil || isWatched), width: 540) {
             // Made but not turned on, it is not made again.
             let one = try await settings.save(draft, as: saved?.id ?? made)
             made = one.id

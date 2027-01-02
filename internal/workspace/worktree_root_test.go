@@ -186,27 +186,6 @@ func TestRemovalGuard_BrokenConfigStillAllowsDefaultRoot(t *testing.T) {
 	}
 }
 
-func TestWorktreePathFor_StoresResolvedRoot(t *testing.T) {
-	m, id, _ := rootEnv(t)
-	real := filepath.Join(t.TempDir(), "real")
-	if err := os.Mkdir(real, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(t.TempDir(), "link")
-	if err := os.Symlink(real, link); err != nil {
-		t.Fatal(err)
-	}
-	writeRootConfig(t, link)
-	p, err := m.worktreePathFor(id, "x")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, _ := filepath.EvalSymlinks(real)
-	if !strings.HasPrefix(p, want+string(filepath.Separator)) {
-		t.Fatalf("path %q is not under the resolved root %q", p, want)
-	}
-}
-
 func TestCreateTask_ExistingReadOnlyRootFails(t *testing.T) {
 	m, id, _ := rootEnv(t)
 	ro := filepath.Join(t.TempDir(), "wt")

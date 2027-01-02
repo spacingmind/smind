@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -166,17 +167,6 @@ func TestAdmission_ProfilesPolicyAllowsOnlyListedChildren(t *testing.T) {
 	child2 := childOfSeat(t, e.identEnv)
 	want := "profile " + itoa(c.ID) + " is not one of your child profiles (allowed: " + itoa(a.ID) + ", " + itoa(b.ID) + ")"
 	wantErr(t, callWS(t, ws, "run.start", launch(child2.ID, c, nil)), want)
-}
-
-func TestAdmission_RunStartRequiresProfileId(t *testing.T) {
-	t.Parallel()
-	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
-		return e.mkProfile(t, seatProfile("lead", "leaf"))
-	})
-	ws := e.identified(t)
-	child := childOfSeat(t, e.identEnv)
-	wantErr(t, callWS(t, ws, "run.start", map[string]any{"taskId": child.ID, "provider": "glm", "prompt": "x"}),
-		"a seat caller must pass profileId of a profile it may launch; raw provider, permissionMode and model are not allowed")
 }
 
 func TestAdmission_RawProviderModeModelRejected(t *testing.T) {
@@ -406,5 +396,19 @@ func TestAdmission_ErrorsDoNotLeakInstructions(t *testing.T) {
 	// profile.list never carries the other profile's text either.
 	if raw := callWS(t, ws, "profile.list", nil).Result; strings.Contains(string(raw), "SECRET-boss") {
 		t.Fatalf("profile.list leaked a non-child profile: %s", raw)
+	}
+}
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+func TestAdmission_LeadCannotLaunchStewardProfile(t *testing.T) {
+	t.Parallel()
+	no := false
+	seat := store.AgentProfile{ChildPolicy: "leaf"}
+	if mayLaunch(seat, store.AgentProfile{Name: profiles.StewardProfileName, OrchestrationTools: &no}) {
+		t.Fatal("a Lead must never launch the steward seat")
+	}
+	if !mayLaunch(seat, store.AgentProfile{Name: "peer-sonnet", OrchestrationTools: &no}) {
+		t.Fatal("a leaf Lead may launch a peer profile")
 	}
 }

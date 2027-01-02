@@ -391,3 +391,25 @@ func TestTreeBudgetCountsRemoteSpend(t *testing.T) {
 		t.Fatalf("CheckTreeBudget without the mirror error = %v, want nil", err)
 	}
 }
+
+// The budget holds however deep the tree is: task depth has no default limit.
+func TestBudgetAdmission_HoldsInAVeryDeepTree(t *testing.T) {
+	e := newTreeGuardEnv(t, 0, false)
+	parent := e.root.ID
+	for range 80 {
+		child, err := e.st.CreateTask(store.Task{WorkspaceID: e.root.WorkspaceID, ParentTaskID: &parent, Title: "deep"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		parent = child.ID
+	}
+	budget := 5.0
+	e.setBudget(t, &budget)
+	e.spend(t, parent, "deep-run", 6)
+	if _, ok := asBudgetExceeded(e.reg.CheckTreeBudget(parent, store.ChatQueueSourceAgent)); !ok {
+		t.Fatal("a task 80 levels down is not under its root's budget")
+	}
+	if escapes, err := e.reg.SpendEscapes(parent, 0); err != nil || !escapes {
+		t.Fatalf("SpendEscapes = %v, %v; want true", escapes, err)
+	}
+}

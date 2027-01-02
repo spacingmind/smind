@@ -32,20 +32,6 @@ const CHAT_TOPICS = ["chat.created", "chat.updated", "chat.archived", "chat.queu
 /** ADR-0015/0028's account topics: a created/renamed/re-credentialed account, a removal, and a fetched usage report. */
 const ACCOUNT_TOPICS = ["account.updated", "account.usage", "account.removed"];
 
-/**
- * ADR-0026's self-learning topics: a new proposal, any skill/proposal change, and a reflect/curate job's status;
- * ADR-0037's probe lifecycle (started, an arm changed, finished, failed).
- */
-const LEARNING_TOPICS = [
-  "learnedSkill.proposed",
-  "learnedSkill.changed",
-  "learning.job",
-  "learnedSkill.probe.started",
-  "learnedSkill.probe.arm",
-  "learnedSkill.probe.finished",
-  "learnedSkill.probe.failed",
-];
-
 /** ADR-0039's task git state: the daemon's recomputed `{taskId, git}` snapshot (the bridge patches the caches). */
 const GIT_TOPICS = ["task.git", "forge.status"];
 
@@ -63,9 +49,6 @@ const STALL_TOPICS = ["task.stalled"];
 
 /** `inbox.changed` {} (ADR-0045): the inbox's visible set or state changed; the bridge re-reads the count and the list. */
 const INBOX_TOPICS = ["inbox.changed"];
-
-/** `steward.updated` {taskId, reviewId, status} (ADR-0047): a review changed; the review reads and the inbox rows re-read. */
-const STEWARD_TOPICS = ["steward.updated"];
 
 /** `fleet.hosts.changed` {} (ADR-0048): a host was added, approved, revoked or removed, or a link or grant changed; the bridge re-reads the host list. */
 const FLEET_TOPICS = ["fleet.hosts.changed"];
@@ -88,14 +71,12 @@ const TOPICS = [
   ...MCP_TOPICS,
   ...CHAT_TOPICS,
   ...ACCOUNT_TOPICS,
-  ...LEARNING_TOPICS,
   ...GIT_TOPICS,
   ...PROVIDER_TOPICS,
   ...PLUGIN_TOPICS,
   ...AUTOMATION_TOPICS,
   ...STALL_TOPICS,
   ...INBOX_TOPICS,
-  ...STEWARD_TOPICS,
   ...FLEET_TOPICS,
   ...CONFIG_TOPICS,
   ...PR_WATCH_TOPICS,

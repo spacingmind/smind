@@ -22,7 +22,6 @@ import {
   AtSign,
   Bell,
   Blocks,
-  BookOpen,
   Boxes,
   Bot,
   Brain,
@@ -92,6 +91,7 @@ import {
   Mail,
   MessageSquare,
   MessageSquarePlus,
+  Mic,
   Minus,
   Monitor,
   Moon,
@@ -178,6 +178,8 @@ export const Icons = {
   download: Download,
   send: ArrowUp,
   stop: Square,
+  /** Speech into the prompt box. */
+  dictate: Mic,
   /** Interrupt the running turn and send now. */
   sendNow: Zap,
   sidebarToggle: PanelLeft,
@@ -282,8 +284,6 @@ export const Icons = {
   verdict: ClipboardCheck,
   /** Watching a pull request (#1385): the toggle on the PR chip and panel, and the inbox's Pull requests rows. */
   watch: Eye,
-  /** Learned skills (Settings -> Skills (learned)). */
-  skills: BookOpen,
 
   // --- usage
   /** Account / plan usage windows. */

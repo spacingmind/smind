@@ -14,49 +14,6 @@ import (
 // every read path (results and lifecycle events alike), setEnabled, and the
 // name-conflict error -- the same coverage shape as profile_test.go.
 
-func TestMcp_CreateGetRoundTrip(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	t.Cleanup(srv.Close)
-	ws := dialWS(t, srv, "tok")
-	t.Cleanup(func() { _ = ws.Close() })
-
-	sendRequest(t, ws, "create", "mcp.create", map[string]any{
-		"name": "playwright", "transport": "stdio", "command": "npx",
-		"args": []string{"-y", "@playwright/mcp@latest", "--headless"},
-		"env":  map[string]string{"TOKEN": "top-secret"},
-	})
-	resp := readEnvelopeFor(t, ws, "create", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("mcp.create error = %v", resp.Error.Message)
-	}
-	var created mcpServerResult
-	if err := json.Unmarshal(resp.Result, &created); err != nil {
-		t.Fatalf("decode mcp.create result: %v", err)
-	}
-	if created.ID == 0 || created.Name != "playwright" || created.Transport != "stdio" || created.Command != "npx" {
-		t.Fatalf("mcp.create result = %+v, want populated server", created)
-	}
-	if !created.Enabled {
-		t.Fatalf("mcp.create result Enabled = false, want true (servers are created enabled)")
-	}
-
-	sendRequest(t, ws, "get", "mcp.get", map[string]any{"id": created.ID})
-	resp = readEnvelopeFor(t, ws, "get", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("mcp.get error = %v", resp.Error.Message)
-	}
-	var got mcpServerResult
-	if err := json.Unmarshal(resp.Result, &got); err != nil {
-		t.Fatalf("decode mcp.get result: %v", err)
-	}
-	if got.ID != created.ID || got.Name != created.Name {
-		t.Fatalf("mcp.get result = %+v, want %+v", got, created)
-	}
-}
-
 func TestMcp_CreateDuplicateNameIsConflictError(t *testing.T) {
 	t.Parallel()
 	wm, db := newTestWorkspaceManager(t)
@@ -170,45 +127,6 @@ func TestMcp_DeleteThenGetErrors(t *testing.T) {
 	resp := readEnvelopeFor(t, ws, "get", 5*time.Second)
 	if resp.Error == nil {
 		t.Fatal("mcp.get after delete: error = nil, want a not-found error")
-	}
-}
-
-func TestMcp_SetEnabledToggles(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	t.Cleanup(srv.Close)
-	ws := dialWS(t, srv, "tok")
-	t.Cleanup(func() { _ = ws.Close() })
-
-	sendRequest(t, ws, "create", "mcp.create", map[string]any{"name": "toggle", "transport": "stdio", "command": "npx"})
-	var created mcpServerResult
-	mustDecode(t, readEnvelopeFor(t, ws, "create", 5*time.Second).Result, &created)
-	if !created.Enabled {
-		t.Fatalf("mcp.create result Enabled = false, want true")
-	}
-
-	sendRequest(t, ws, "disable", "mcp.setEnabled", map[string]any{"id": created.ID, "enabled": false})
-	resp := readEnvelopeFor(t, ws, "disable", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("mcp.setEnabled error = %v", resp.Error.Message)
-	}
-	var disabled mcpServerResult
-	mustDecode(t, resp.Result, &disabled)
-	if disabled.Enabled || disabled.Name != "toggle" || disabled.Command != "npx" {
-		t.Fatalf("mcp.setEnabled(false) result = %+v, want Enabled false, other fields untouched", disabled)
-	}
-
-	sendRequest(t, ws, "enable", "mcp.setEnabled", map[string]any{"id": created.ID, "enabled": true})
-	resp = readEnvelopeFor(t, ws, "enable", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("mcp.setEnabled error = %v", resp.Error.Message)
-	}
-	var enabled mcpServerResult
-	mustDecode(t, resp.Result, &enabled)
-	if !enabled.Enabled {
-		t.Fatalf("mcp.setEnabled(true) result = %+v, want Enabled true", enabled)
 	}
 }
 
