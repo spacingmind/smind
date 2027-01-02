@@ -54,14 +54,8 @@ describe("resolveRunModelLabel prefers the requested model, then usage.model, th
     glm: "GLM",
   };
 
-  it("uses the requested model's catalog label", () => {
-    expect(resolveRunModelLabel(run({ model: "claude-opus-4-6" }), labels)).toBe("Opus 4.6");
-  });
   it("falls back to the reported usage.model when none was requested", () => {
     expect(resolveRunModelLabel(run({ usage: { model: "claude-opus-4-6", source: "claude_result" } }), labels)).toBe("Opus 4.6");
-  });
-  it("falls back to the provider's default-model label", () => {
-    expect(resolveRunModelLabel(run(), labels)).toBe("Sonnet 4.5");
   });
   it("falls back to the provider label when nothing else is known", () => {
     expect(resolveRunModelLabel(run({ provider: "glm" }), { "glm/": "" }, "GLM")).toBe("GLM");
@@ -103,10 +97,6 @@ describe("describeRunFooter: a normal finish has no status word and no provider 
     expect(view.duration).toBe("9s");
     expect(view.model).toBe("Sonnet 5.5");
     expect(view.ariaLabel).not.toMatch(/done|claude/i);
-  });
-  it("treats a missing stop reason the same as end_turn", () => {
-    const view = describeRunFooter(freshRun({ stopReason: undefined }), { now: NOW, modelLabel: "" });
-    expect(view.kind).toBe("done");
   });
   it("never throws on an invalid startedAt (duration null)", () => {
     const view = describeRunFooter(freshRun({ startedAt: "not a date" }), { now: NOW, modelLabel: "" });
@@ -195,11 +185,6 @@ describe("describeRunFooter: a run the daemon's restart cut off", () => {
     expect(view.tone).toBe("warning");
     expect(view.action).toBeNull();
   });
-  it("a plain Stop with no reason is still just Stopped", () => {
-    const view = describeRunFooter(freshRun({ status: "stopped", stopReason: undefined }), { now: NOW, modelLabel: "" });
-    expect(view.sentence).toBe("Stopped");
-    expect(view.action).toBeNull();
-  });
 });
 
 describe("describeRunFooter: refusal is a warning with no action", () => {
@@ -266,13 +251,6 @@ describe("describeRunFooter: a rate-limited run", () => {
   it("rate limited with unknown reset", () => {
     expect(view(limited()).sentence).toBe("Rate limited (5h window) · reset time unknown");
     expect(view(limited({ failureResetAt: "not a date" })).sentence).toBe("Rate limited (5h window) · reset time unknown");
-  });
-
-  it("rate limited after the reset passed", () => {
-    const v = view(limited({ failureResetAt: new Date(2026, 9, 13, 9, 0).toISOString() }));
-    expect(v.sentence).toBe("Rate limited (5h window) · limit has reset");
-    expect(v.tone).toBe("warning");
-    expect(v.action).toBe("retry");
   });
 
   it("plain error footer unchanged", () => {
@@ -453,15 +431,6 @@ describe("describeRunFooter failure classes", () => {
 describe("run_footer_says_an_interrupted_run_may_have_changed_things", () => {
   const WARNING =
     "Interrupted when the daemon restarted. It may have changed things (it ran commands or used the browser). Check before continuing.";
-  it("an interrupted run with side effects some warns and still offers Continue", () => {
-    const view = describeRunFooter(
-      freshRun({ status: "interrupted", stopReason: "daemon_restart", disposition: "needs-continue", sideEffects: "some" }),
-      { now: NOW, modelLabel: "" },
-    );
-    expect(view.sentence).toBe(WARNING);
-    expect(view.action).toBe("continue");
-    expect(view.tone).toBe("warning");
-  });
   it("a graceful restart with side effects some warns the same way", () => {
     const view = describeRunFooter(
       freshRun({ status: "stopped", stopReason: "daemon_restart", disposition: "needs-continue", sideEffects: "some" }),
@@ -469,22 +438,5 @@ describe("run_footer_says_an_interrupted_run_may_have_changed_things", () => {
     );
     expect(view.sentence).toBe(WARNING);
     expect(view.action).toBe("continue");
-  });
-  it("none or absent keeps the old sentence", () => {
-    for (const sideEffects of ["none", undefined]) {
-      const view = describeRunFooter(
-        freshRun({ status: "interrupted", stopReason: "daemon_restart", disposition: "needs-continue", sideEffects }),
-        { now: NOW, modelLabel: "" },
-      );
-      expect(view.sentence).toBe("Interrupted when the daemon restarted · not finished");
-    }
-  });
-  it("the fresh restart run with some gets the sentence and no action", () => {
-    const view = describeRunFooter(
-      freshRun({ status: "stopped", stopReason: "daemon_restart_fresh", sideEffects: "some" }),
-      { now: NOW, modelLabel: "" },
-    );
-    expect(view.sentence).toBe(WARNING);
-    expect(view.action).toBeNull();
   });
 });

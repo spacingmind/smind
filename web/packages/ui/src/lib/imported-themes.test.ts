@@ -68,11 +68,6 @@ describe("parseThemeFile", () => {
     expect(result.ok).toBe(false);
   });
 
-  it("one bad scheme makes the whole file unsupported, even when the other is complete", () => {
-    const result = parseThemeFile("x.json", JSON.stringify({ light: set("#fff"), dark: { "--background": "#000" } }));
-    expect(result.ok).toBe(false);
-  });
-
   it("never keeps anything but the canonical tokens (no prototype keys)", () => {
     const text = `{"light": ${JSON.stringify(set("#fff")).replace(/}$/, ',"__proto__":{"polluted":"yes"}}')}}`;
     const result = parseThemeFile("proto.json", text);

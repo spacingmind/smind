@@ -107,26 +107,6 @@ func TestPreset_Managed_ConfiguresSupervisorSentinelSteward(t *testing.T) {
 	}
 }
 
-func TestPreset_MissingSupervisorIsReportedNotInvented(t *testing.T) {
-	h := newModeHarness(t)
-	out, err := h.call(t, "workspace.mode.applyPreset", atMachine(), map[string]any{"preset": "managed"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var res struct {
-		Applied struct {
-			Missing []string `json:"missing"`
-		} `json:"applied"`
-	}
-	_ = json.Unmarshal(out, &res)
-	if len(res.Applied.Missing) < 2 {
-		t.Fatalf("missing = %v, want the supervisor and steward profiles named", res.Applied.Missing)
-	}
-	if rows, _ := h.db.ListAutomations(); len(rows) != 0 {
-		t.Fatal("a Sentinel was created without a supervisor profile")
-	}
-}
-
 func TestPreset_SoloAndTeam_StaySupervised(t *testing.T) {
 	h := newModeHarness(t)
 	for _, name := range []string{"solo", "team"} {

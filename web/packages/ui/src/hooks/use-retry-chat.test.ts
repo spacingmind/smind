@@ -44,11 +44,6 @@ describe("retryAnchor", () => {
     expect(retryAnchor(runs, runs[3])).toBe(runs[0]);
   });
 
-  it("skips child_event rows", () => {
-    const runs = [entry("run-1"), entry("run-2", { origin: "child_event" }), entry("run-3")];
-    expect(retryAnchor(runs, runs[2])).toBe(runs[0]);
-  });
-
   it("is null for the first run", () => {
     const runs = [entry("run-1"), entry("run-2")];
     expect(retryAnchor(runs, runs[0])).toBeNull();

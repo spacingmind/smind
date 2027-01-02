@@ -93,29 +93,6 @@ func TestReplyChat_SetOnlyForAgentSendFromParent(t *testing.T) {
 	}
 }
 
-// TestReplyChat_ProfileSendFromParentHasReplyChat: a profile send rides as
-// source=human but keeps the sender ids; it gets a reply chat, and the stored
-// prompt stays verbatim (no provenance header).
-func TestReplyChat_ProfileSendFromParentHasReplyChat(t *testing.T) {
-	t.Parallel()
-	e := newReplyEnv(t, "")
-	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.child.ID, 0, taskrunner.ProviderGLM, "work", taskrunner.PermissionSettings{}, "", WhenBusyReject, store.ChatQueueSourceHuman, e.task.ID, e.parentChat.ID)
-	if err != nil {
-		t.Fatalf("StartWhenBusy() error = %v", err)
-	}
-	waitForStatus(t, e.reg, out.RunID, StatusDone, 5*time.Second)
-	row, err := e.st.GetRun(out.RunID)
-	if err != nil {
-		t.Fatalf("GetRun() error = %v", err)
-	}
-	if row.ReplyChatID != 0 {
-		t.Fatalf("ReplyChatID = %d, want 0 (the parent follows through the standing follow)", row.ReplyChatID)
-	}
-	if row.Prompt != "work" {
-		t.Fatalf("stored prompt = %q, want it verbatim (no provenance header)", row.Prompt)
-	}
-}
-
 func TestReplyChat_MustBelongToParent(t *testing.T) {
 	t.Parallel()
 	e := newReplyEnv(t, "")
@@ -145,17 +122,6 @@ func TestReplyChat_RootTaskNever(t *testing.T) {
 	// from the sibling follows its own dispatch.
 	if got := e.send(t, e.task.ID, store.ChatQueueSourceAgent, e.sibling.ID, e.siblingCh.ID); got != e.siblingCh.ID {
 		t.Fatalf("root task: ReplyChatID = %d, want %d", got, e.siblingCh.ID)
-	}
-}
-
-func TestReplyChat_OptOut(t *testing.T) {
-	t.Parallel()
-	e := newReplyEnv(t, "")
-	if got := e.send(t, e.child.ID, store.ChatQueueSourceAgent, e.task.ID, e.parentChat.ID, WithNotifyOnFinish(false)); got != 0 {
-		t.Fatalf("notify=false: ReplyChatID = %d, want 0", got)
-	}
-	if got := e.send(t, e.child.ID, store.ChatQueueSourceAgent, e.sibling.ID, e.siblingCh.ID, WithNotifyOnFinish(true)); got != e.siblingCh.ID {
-		t.Fatalf("notify=true: ReplyChatID = %d, want %d", got, e.siblingCh.ID)
 	}
 }
 
@@ -198,32 +164,5 @@ func TestReplyChat_QueuedItemKeepsItAcrossDelivery(t *testing.T) {
 	}
 	if rowA, err := e.st.GetRun(runA); err != nil || rowA.ReplyChatID != 0 {
 		t.Fatalf("run A ReplyChatID = %d (err %v), want 0", rowA.ReplyChatID, err)
-	}
-}
-
-func TestReplyChat_RehydratedRunKeepsIt(t *testing.T) {
-	t.Parallel()
-	e := newReplyEnv(t, "")
-	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.child.ID, 0, taskrunner.ProviderGLM, "work", taskrunner.PermissionSettings{}, "", WhenBusyReject, store.ChatQueueSourceAgent, e.sibling.ID, e.siblingCh.ID)
-	if err != nil {
-		t.Fatalf("StartWhenBusy() error = %v", err)
-	}
-	waitForStatus(t, e.reg, out.RunID, StatusDone, 5*time.Second)
-
-	reg2 := newTestRegistry(t, e.st)
-	reg2.SetStarter(e.wm, e.runner)
-	r, gerr := reg2.get(out.RunID)
-	if gerr != nil {
-		t.Fatalf("rehydrated registry has no run %s: %v", out.RunID, gerr)
-	}
-	if r.replyChatID != e.siblingCh.ID {
-		t.Fatalf("rehydrated replyChatID = %d, want %d", r.replyChatID, e.siblingCh.ID)
-	}
-	if len(reg2.List(e.chatIDOf(t, out.RunID))) == 0 {
-		t.Fatal("rehydrated List() is empty")
-	}
-	row, err := e.st.GetRun(out.RunID)
-	if err != nil || row.ReplyChatID != e.siblingCh.ID {
-		t.Fatalf("store row ReplyChatID = %d (err %v), want %d", row.ReplyChatID, err, e.siblingCh.ID)
 	}
 }

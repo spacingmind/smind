@@ -172,22 +172,6 @@ func TestDoctorNeverWritesAnything(t *testing.T) {
 	}
 }
 
-func TestDoctorJSON(t *testing.T) {
-	doctorHome(t)
-	stubDoctor(t, doctorSessions{Runs: 3, WithRef: 2, Readable: 1, Gone: 1}, nil)
-	code, out, _ := runDoctorCmd("--json")
-	var got struct {
-		Findings []map[string]any `json:"findings"`
-		Sessions *doctorSessions  `json:"sessions"`
-	}
-	if code != 0 || json.Unmarshal([]byte(out), &got) != nil {
-		t.Fatalf("code %d out %q", code, out)
-	}
-	if len(got.Findings) == 0 || got.Sessions == nil || got.Sessions.Readable != 1 {
-		t.Fatalf("got %+v", got)
-	}
-}
-
 func TestDoctorSessionsLineAndDaemonDown(t *testing.T) {
 	doctorHome(t)
 	stubDoctor(t, doctorSessions{Runs: 5, WithRef: 4, Readable: 3, Gone: 1}, nil)

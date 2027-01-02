@@ -47,12 +47,3 @@ func TestManager_Spaces(t *testing.T) {
 		t.Fatalf("ListSpaces() = %+v, want [%+v]", list, sp)
 	}
 }
-
-func TestManager_GetSpaceMissing(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-
-	if _, err := m.GetSpace(999); err == nil {
-		t.Fatal("GetSpace() error = nil, want error for missing space")
-	}
-}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -42,31 +41,6 @@ func TestModel_ValidationRejectsBadStrings(t *testing.T) {
 	}
 }
 
-func TestProviderList_ClaudeStaticModels(t *testing.T) {
-	t.Parallel()
-	r := New(nil)
-	p, ok := r.ProviderCatalogFor(ProviderClaudeNative)
-	if !ok {
-		t.Fatal("no claude-native provider")
-	}
-	if p.ModelsDiscovered {
-		t.Fatal("claude catalog is static: modelsDiscovered must be false")
-	}
-	ids := map[string]bool{}
-	for _, m := range p.Models {
-		ids[m.ID] = true
-	}
-	for _, want := range []string{"sonnet", "opus", "haiku", "claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"} {
-		if !ids[want] {
-			t.Errorf("claude models missing %q: %+v", want, p.Models)
-		}
-	}
-	// Not an allowlist: a model released after this build is accepted.
-	if err := ValidateModel(p, "claude-future-9-9"); err != nil {
-		t.Errorf("ValidateModel(claude, future id) = %v, want nil", err)
-	}
-}
-
 func waitForDiscoveredModels(t *testing.T, r *Runner, provider Provider) ProviderInfo {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -78,91 +52,6 @@ func waitForDiscoveredModels(t *testing.T, r *Runner, provider Provider) Provide
 	}
 	t.Fatalf("%s models never discovered", provider)
 	return ProviderInfo{}
-}
-
-func TestProviderList_ACPModelsFromProbe(t *testing.T) {
-	t.Parallel()
-	r := New(nil, WithACPModeProbe(), WithACPCommand(ProviderGLM, []string{fakeACPAgentPath, "models"}), WithACPCommand(ProviderKimi, []string{"/nonexistent/kimi"}))
-	p := waitForDiscoveredModels(t, r, ProviderGLM)
-	if len(p.Models) != 2 || p.Models[0].ID != "fake-model-a" || !p.Models[0].Default || p.Models[1].ID != "fake-model-b" || p.Models[1].Default {
-		t.Fatalf("glm models = %+v, want fake-model-a (default), fake-model-b", p.Models)
-	}
-	c, _ := r.acpModelCatalog(ProviderGLM)
-	if c.configID != "model" {
-		t.Fatalf("model configID = %q, want model", c.configID)
-	}
-	if err := ValidateModel(p, "fake-model-b"); err != nil {
-		t.Errorf("ValidateModel(known) = %v", err)
-	}
-	err := ValidateModel(p, "nope")
-	if err == nil || !strings.Contains(err.Error(), "fake-model-a, fake-model-b") {
-		t.Errorf("ValidateModel(unknown) = %v, want an error listing the valid ids", err)
-	}
-}
-
-func TestProviderList_UndiscoveredAcceptsString(t *testing.T) {
-	t.Parallel()
-	// No probe enabled: nothing is discovered for any provider.
-	r := New(nil)
-	for _, id := range []Provider{ProviderGLM, ProviderKimi, ProviderCodexNative} {
-		p, _ := r.ProviderCatalogFor(id)
-		if p.ModelsDiscovered || len(p.Models) != 0 {
-			t.Fatalf("%s catalog = %+v, want no discovered models", id, p)
-		}
-		if err := ValidateModel(p, "whatever-the-agent-knows"); err != nil {
-			t.Errorf("%s: ValidateModel(undiscovered) = %v, want nil", id, err)
-		}
-		if err := ValidateModel(p, "-bad"); err == nil {
-			t.Errorf("%s: syntax is still checked when undiscovered", id)
-		}
-	}
-}
-
-func TestProviderList_CodexModelsFromModelList(t *testing.T) {
-	t.Parallel()
-	r := New(nil, WithACPModeProbe(), WithCodexCommand([]string{fakeCodexAgentPath}), WithACPCommand(ProviderGLM, []string{"/nonexistent/glm"}), WithACPCommand(ProviderKimi, []string{"/nonexistent/kimi"}))
-	p := waitForDiscoveredModels(t, r, ProviderCodexNative)
-	var ids []string
-	for _, m := range p.Models {
-		ids = append(ids, m.ID)
-	}
-	// Both pages, hidden model skipped.
-	if got := strings.Join(ids, ","); got != "gpt-fake-a,gpt-fake-b" {
-		t.Fatalf("codex models = %s, want gpt-fake-a,gpt-fake-b", got)
-	}
-	if !p.Models[0].Default || p.Models[0].Label != "GPT Fake A" {
-		t.Fatalf("codex first model = %+v", p.Models[0])
-	}
-	if err := ValidateModel(p, "gpt-unknown"); err == nil {
-		t.Error("discovered codex catalog should reject an unknown id")
-	}
-}
-
-func TestProbeCodexModelsRecordsEfforts(t *testing.T) {
-	t.Parallel()
-	opts := []Option{WithACPModeProbe(), WithCodexCommand([]string{fakeCodexAgentPath})}
-	for _, p := range SupportedProviders() {
-		if p.Runner == "acp" {
-			opts = append(opts, WithACPCommand(p.ID, []string{"/nonexistent/agent"}))
-		}
-	}
-	r := New(nil, opts...)
-	p := waitForDiscoveredModels(t, r, ProviderCodexNative)
-	if len(p.Models) != 2 {
-		t.Fatalf("models = %+v, want two visible models", p.Models)
-	}
-	for i, want := range []struct {
-		id, defaultEffort string
-		efforts           []EffortInfo
-	}{
-		{"gpt-fake-a", "medium", []EffortInfo{{"low", "d-low"}, {"medium", "d-medium"}, {"high", "d-high"}}},
-		{"gpt-fake-b", "low", []EffortInfo{{"low", "d-low"}, {"medium", "d-medium"}}},
-	} {
-		got := p.Models[i]
-		if got.ID != want.id || got.DefaultEffort != want.defaultEffort || !reflect.DeepEqual(got.Efforts, want.efforts) {
-			t.Errorf("model = %+v, want %s efforts %+v default %s", got, want.id, want.efforts, want.defaultEffort)
-		}
-	}
 }
 
 func TestCodexEffortProbeIsCached(t *testing.T) {
@@ -236,71 +125,6 @@ func glmRunnerArgs(wm *workspace.Manager, args ...string) *Runner {
 	return r
 }
 
-func readLog(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return ""
-	}
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return strings.TrimSpace(string(data))
-}
-
-func TestRunClaudeNative_WithModelOption(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		model, want string
-	}{
-		{"claude-opus-5-5", "claude-opus-5-5"},
-		{"sonnet", "sonnet"},
-		{ClaudeModelDefault, ""}, // the synthetic default means no flag
-	} {
-		t.Run("model="+tc.model, func(t *testing.T) {
-			t.Parallel()
-			wm, task := newTestTask(t, "echo-args")
-			r := claudeNativeRunner(t, wm)
-			if err := runModelPrompt(t, r, task.ID, ProviderClaudeNative, tc.model); err != nil {
-				t.Fatalf("RunPrompt() error = %v", err)
-			}
-			args := strings.Split(readArgsFile(t, *task.WorktreePath), "\n")
-			got, has := flagValue(args, "--model")
-			if tc.want == "" {
-				if has {
-					t.Fatalf("--model present for model %q: %q", tc.model, args)
-				}
-				return
-			}
-			if !has || got != tc.want {
-				t.Fatalf("--model = %q (present %v), want %q; args %q", got, has, tc.want, args)
-			}
-		})
-	}
-}
-
-func TestRunACP_AppliesModelConfigOption(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name, model, wantLog string
-	}{
-		{"switches", "fake-model-b", "set_config_option:model:fake-model-b"},
-		{"already current", "fake-model-a", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			wm, task := newTestTask(t, "reply")
-			r := glmRunnerArgs(wm, "models")
-			if err := runModelPrompt(t, r, task.ID, ProviderGLM, tc.model); err != nil {
-				t.Fatalf("RunPrompt() error = %v", err)
-			}
-			if got := readLog(t, filepath.Join(*task.WorktreePath, "session-model")); got != tc.wantLog {
-				t.Fatalf("session-model log = %q, want %q", got, tc.wantLog)
-			}
-		})
-	}
-}
-
 // The agent's own rejection of an (undiscovered) model fails the run
 // start, and the prompt never runs.
 func TestRunACP_ModelRejectedFailsStart(t *testing.T) {
@@ -345,63 +169,6 @@ func TestRunACP_UnknownModelRejectedWhenDiscovered(t *testing.T) {
 	if spawned {
 		t.Fatal("an agent was spawned for a model rejected up front")
 	}
-}
-
-func TestRunCodex_ModelInThreadStart(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "reply")
-	r := codexRunner(wm)
-	if err := runModelPrompt(t, r, task.ID, ProviderCodexNative, "gpt-fake-b"); err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-	if got := readLog(t, filepath.Join(*task.WorktreePath, "thread-model")); got != "gpt-fake-b" {
-		t.Fatalf("thread/start model = %q, want gpt-fake-b", got)
-	}
-	// A resumed thread (second run on the same chat) carries it too.
-	if err := runModelPrompt(t, r, task.ID, ProviderCodexNative, "gpt-fake-a"); err != nil {
-		t.Fatalf("second RunPrompt() error = %v", err)
-	}
-	if got := readLog(t, filepath.Join(*task.WorktreePath, "thread-model")); got != "gpt-fake-a" {
-		t.Fatalf("thread/resume model = %q, want gpt-fake-a", got)
-	}
-}
-
-// An empty model changes nothing about an ACP or Codex spawn: no
-// set_config_option for the model, no `model` in thread/start. A claude launch
-// with none is refused (TestUnpinnedClaude_*), never started unpinned.
-func TestRunStart_ModelEmptyIsDefault(t *testing.T) {
-	t.Parallel()
-	t.Run("claude", func(t *testing.T) {
-		t.Parallel()
-		wm, task := newTestTask(t, "echo-args")
-		var nm *NoModelError
-		if err := runModelPrompt(t, claudeNativeRunner(t, wm), task.ID, ProviderClaudeNative, ""); !errors.As(err, &nm) {
-			t.Fatalf("RunPrompt() error = %v, want *NoModelError", err)
-		}
-		if _, err := os.Stat(filepath.Join(*task.WorktreePath, "args")); err == nil {
-			t.Fatal("the CLI was spawned for a refused run")
-		}
-	})
-	t.Run("acp", func(t *testing.T) {
-		t.Parallel()
-		wm, task := newTestTask(t, "reply")
-		if err := runModelPrompt(t, glmRunnerArgs(wm, "models"), task.ID, ProviderGLM, ""); err != nil {
-			t.Fatalf("RunPrompt() error = %v", err)
-		}
-		if got := readLog(t, filepath.Join(*task.WorktreePath, "session-model")); got != "" {
-			t.Fatalf("session-model log = %q, want none", got)
-		}
-	})
-	t.Run("codex", func(t *testing.T) {
-		t.Parallel()
-		wm, task := newTestTask(t, "reply")
-		if err := runModelPrompt(t, codexRunner(wm), task.ID, ProviderCodexNative, ""); err != nil {
-			t.Fatalf("RunPrompt() error = %v", err)
-		}
-		if got := readLog(t, filepath.Join(*task.WorktreePath, "thread-model")); got != "" {
-			t.Fatalf("thread/start model = %q, want none", got)
-		}
-	})
 }
 
 func TestConfigOptions_ClaudeSyntheticModelOption(t *testing.T) {

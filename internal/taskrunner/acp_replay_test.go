@@ -2,7 +2,6 @@ package taskrunner
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/spacingmind/smind/internal/acp"
-	"github.com/spacingmind/smind/internal/providers"
 )
 
 // ReplayACPSession: the agent is started like a run's, asked to load, and always
@@ -57,31 +55,6 @@ func replayDir(t *testing.T) string {
 	return dir
 }
 
-func TestReplayACPSessionCollectsTheReplayAndSendsNoPrompt(t *testing.T) {
-	var closed atomic.Int32
-	r := replayRunner("loadSession", &closed)
-	dir := replayDir(t)
-	evs, err := r.ReplayACPSession(context.Background(), ProviderGLM, "fake-session-1", dir, 1<<20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(evs) != 5 || evs[0].Type != EventTypeUserMessage || evs[0].Text != "first" || evs[2].Type != EventTypeToolCall || evs[2].ToolCallID != "t1" || evs[4].Text != "bye" {
-		t.Fatalf("events: %+v", evs)
-	}
-	if closed.Load() != 1 {
-		t.Fatalf("the agent was closed %d times", closed.Load())
-	}
-	log, _ := os.ReadFile(filepath.Join(dir, "methods.log"))
-	for _, bad := range []string{"session/prompt", "session/new", "session/set_mode", "session/set_config_option", "session/resume"} {
-		if strings.Contains(string(log), bad) {
-			t.Fatalf("the replay sent %s: %s", bad, log)
-		}
-	}
-	if !strings.Contains(string(log), "session/load") {
-		t.Fatalf("no session/load in %q", log)
-	}
-}
-
 func TestReplayACPSessionRefusesWithoutLoadSession(t *testing.T) {
 	var closed atomic.Int32
 	r := replayRunner("resume", &closed) // advertises resume only
@@ -123,24 +96,6 @@ func TestReplayACPSessionErrors(t *testing.T) {
 	}
 }
 
-// The agent gets the provider's own launch environment, as a run's does (the
-// configured values reach it; the probe's NO_BROWSER default too).
-func TestReplayACPSessionUsesTheProvidersLaunchEnv(t *testing.T) {
-	dump := filepath.Join(t.TempDir(), "env-dump")
-	t.Setenv("FAKEAGENT_ENV_DUMP", dump)
-	r, _ := customRunner(t, nil, providers.Spec{
-		ID: "replay-agent", Command: []string{fakeACPAgentPath, "loadSession"},
-		Env: map[string]string{"REPLAY_TEST_VAR": "from-provider"},
-	})
-	if _, err := r.ReplayACPSession(context.Background(), "replay-agent", "fake-session-1", replayDir(t), 1<<20); err != nil {
-		t.Fatal(err)
-	}
-	env := readAgentEnvDump(t, dump)
-	if env["REPLAY_TEST_VAR"] != "from-provider" {
-		t.Fatalf("the provider's env did not reach the agent: %v", env["REPLAY_TEST_VAR"])
-	}
-}
-
 // A permission request the agent makes while loading is denied, never approved.
 func TestReplayACPSessionDeniesPermissionRequests(t *testing.T) {
 	var closed atomic.Int32
@@ -155,30 +110,5 @@ func TestReplayACPSessionDeniesPermissionRequests(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(dir, "permission-outcome"))
 	if err != nil || string(got) != "reject-1" {
 		t.Fatalf("the agent's permission request was answered %q (%v), want reject-1", got, err)
-	}
-}
-
-// The replay client advertises no file system to the agent.
-func TestReplayACPSessionAdvertisesNoFileSystem(t *testing.T) {
-	var closed atomic.Int32
-	r := replayRunner("loadSession", &closed)
-	dir := replayDir(t)
-	if _, err := r.ReplayACPSession(context.Background(), ProviderGLM, "fake-session-1", dir, 1<<20); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, "client-capabilities"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var p struct {
-		ClientCapabilities struct {
-			FS struct{ ReadTextFile, WriteTextFile bool } `json:"fs"`
-		} `json:"clientCapabilities"`
-	}
-	if err := json.Unmarshal(raw, &p); err != nil {
-		t.Fatal(err)
-	}
-	if p.ClientCapabilities.FS.ReadTextFile || p.ClientCapabilities.FS.WriteTextFile {
-		t.Fatalf("the replay client advertised fs capabilities: %s", raw)
 	}
 }

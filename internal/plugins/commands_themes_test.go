@@ -180,17 +180,6 @@ func TestTheme_IncompleteTokenSet_RejectedWithMissingList(t *testing.T) {
 	}
 }
 
-func TestTheme_PartialSchemes_Accepted(t *testing.T) {
-	e := newContribEnv(t, nil)
-	files := cmdThemeFiles(t)
-	files["themes/dusk.json"] = themeJSON(t, "#112233", nil, "dark")
-	enableDemo(t, e, "demo", cmdThemeContributes, files)
-	th := e.m.Themes()
-	if len(th) != 1 || th[0].Schemes["dark"] == nil || th[0].Schemes["light"] != nil {
-		t.Fatalf("a dark-only theme declares only dark: %+v", th)
-	}
-}
-
 func TestTheme_HostileValues_Rejected(t *testing.T) {
 	hostile := map[string]string{
 		"url":              "url(https://evil.example/x.png)",

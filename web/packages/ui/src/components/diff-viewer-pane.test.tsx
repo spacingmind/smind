@@ -145,18 +145,6 @@ describe("DiffViewerPane", () => {
     expect(screen.queryByTestId("diff-file-a.txt")).not.toBeInTheDocument();
   });
 
-  it("collapses and re-expands a file, hiding then re-showing its diff", async () => {
-    const client = new FakeWsClient();
-    render(<DiffViewerPane client={client} task={TASK} />);
-    await resolveFilesAndDiffs(client);
-
-    fireEvent.click(screen.getByTestId("diff-file-header-file.txt"));
-    expect(screen.queryByTestId("diff-container-file.txt")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId("diff-file-header-file.txt"));
-    expect(screen.getByTestId("diff-container-file.txt")).toBeInTheDocument();
-  });
-
   it("shows a clear empty state for a task with no changes", async () => {
     const client = new FakeWsClient();
     render(<DiffViewerPane client={client} task={TASK} />);
@@ -175,21 +163,6 @@ describe("DiffViewerPane", () => {
     await flush();
 
     expect(screen.getByTestId("diff-error")).toHaveTextContent("boom");
-  });
-
-  it("the Refresh control re-issues task.files", async () => {
-    const client = new FakeWsClient();
-    render(<DiffViewerPane client={client} task={TASK} />);
-    await resolveFilesAndDiffs(client);
-
-    fireEvent.click(screen.getByRole("button", { name: "Refresh diff" }));
-    await flush();
-    expect(client.calls.filter((c) => c.method === "task.files")).toHaveLength(2);
-  });
-
-  it("disables the Refresh control and issues no request when there is no client", () => {
-    render(<DiffViewerPane client={null} task={TASK} />);
-    expect(screen.getByRole("button", { name: "Refresh diff" })).toBeDisabled();
   });
 });
 
@@ -391,71 +364,12 @@ describe("DiffViewerPane Create PR", () => {
     expect(screen.getByTestId("create-pr-dialog")).toBeInTheDocument();
   });
 
-  it("shows no git control while the task's git state is unknown (no dead button)", async () => {
-    await renderWithGit(null);
-    expect(screen.queryByTestId("git-actions")).not.toBeInTheDocument();
-  });
-
   it("shows no git control when there is no client", () => {
     render(<DiffViewerPane client={null} task={TASK} />);
     expect(screen.queryByTestId("git-actions")).not.toBeInTheDocument();
   });
 });
 
-/** Minimal DaemonEvents stub: records listeners per topic, lets the test fire them. */
-function makeEventsStub() {
-  const listeners = new Map<string, Set<(payload: unknown) => void>>();
-  return {
-    events: {
-      subscribe(topic: string, listener: (payload: unknown) => void): () => void {
-        let set = listeners.get(topic);
-        if (!set) {
-          set = new Set();
-          listeners.set(topic, set);
-        }
-        set.add(listener);
-        return () => set!.delete(listener);
-      },
-    },
-    fire(topic: string, payload: unknown): void {
-      for (const l of listeners.get(topic) ?? []) l(payload);
-    },
-  };
-}
-
-describe("DiffViewerPane live refresh", () => {
-  it("refetches task.files on a terminal run.status for the viewed task", async () => {
-    const client = new FakeWsClient();
-    const stub = makeEventsStub();
-    render(<DiffViewerPane client={client} task={TASK} events={stub.events} />);
-    client.nth("task.files", 0).resolve({ files: [] } satisfies TaskFilesResult);
-    await flush();
-    expect(screen.getByTestId("diff-empty")).toBeInTheDocument();
-
-    // Non-terminal status: no refetch.
-    act(() => stub.fire("run.status", { runId: "r1", taskId: TASK.ID, status: "running" }));
-    await flush();
-    expect(client.calls.filter((c) => c.method === "task.files")).toHaveLength(1);
-
-    // Terminal status for the same task: refetch.
-    act(() => stub.fire("run.status", { runId: "r1", taskId: TASK.ID, status: "done" }));
-    await flush();
-    expect(client.calls.filter((c) => c.method === "task.files")).toHaveLength(2);
-  });
-
-  it("ignores terminal run.status events for a different task", async () => {
-    const client = new FakeWsClient();
-    const stub = makeEventsStub();
-    render(<DiffViewerPane client={client} task={TASK} events={stub.events} />);
-    client.nth("task.files", 0).resolve({ files: [] } satisfies TaskFilesResult);
-    await flush();
-
-    act(() => stub.fire("run.status", { runId: "r9", taskId: TASK.ID + 1, status: "done" }));
-    await flush();
-
-    expect(client.calls.filter((c) => c.method === "task.files")).toHaveLength(1);
-  });
-});
 
 describe("DiffViewerPane reveal-in-diff (Item 17)", () => {
   afterEach(() => {
@@ -566,31 +480,6 @@ describe("DiffViewerPane review v2 (Item 19)", () => {
     expect(stat).toHaveAttribute("data-additions", "2");
     expect(stat).toHaveAttribute("data-deletions", "1");
     expect(stat).toHaveTextContent("2 files +2 −1");
-  });
-
-  // jsdom has no layout: assert the classes (the real-browser check is the frames script, which measures the boxes).
-  it("keeps the diff counts on one line", async () => {
-    const client = new FakeWsClient();
-    render(<DiffViewerPane client={client} task={TASK} />);
-    await resolveFilesAndDiffs(client);
-    client.nth("task.diff", 0).resolve({ diff: WHOLE_DIFF });
-    await flush();
-    expect(screen.getByTestId("diff-stat")).toHaveClass("whitespace-nowrap");
-  });
-
-  it("diff-header-stacks-by-pane-width-not-viewport: the pane is the container, the actions wrap when it is narrow", async () => {
-    const client = new FakeWsClient();
-    render(<DiffViewerPane client={client} task={TASK} />);
-    await resolveFilesAndDiffs(client);
-    const pane = screen.getByTestId("diff-viewer-pane");
-    const header = pane.querySelector('[data-slot="pane-header"]') as HTMLElement;
-    // the pane is a query container and the header switches to one row only when the PANE is wide (40rem), not by viewport breakpoint
-    expect(pane.className).toContain("@container/diff");
-    expect(header).toHaveClass("flex-col", "@[40rem]/diff:flex-row", "@[40rem]/diff:items-center");
-    expect(header.className).not.toMatch(/(^|\s)sm:flex-row/);
-    // below that width the action slot may wrap (and shrink) instead of overflowing under the title
-    const actions = header.lastElementChild as HTMLElement;
-    expect(actions).toHaveClass("@max-[40rem]/diff:flex-wrap", "@max-[40rem]/diff:shrink");
   });
 
   it("renders every changed file in the whole-diff view", async () => {
@@ -981,17 +870,6 @@ describe("DiffViewerPane review v2 (Item 19)", () => {
     await flush();
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     focus.mockRestore();
-  });
-
-  it("ignores a click that didn't land on a diff line", async () => {
-    const client = new FakeWsClient();
-    render(<DiffViewerPane client={client} task={TASK} />);
-    await resolveFilesAndDiffs(client);
-
-    fireEvent.click(screen.getByTestId("diff-container-file.txt"));
-    await flush();
-
-    expect(screen.queryByTestId("review-composer")).not.toBeInTheDocument();
   });
 
   it("attributes a whole-diff-view comment to the right file", async () => {

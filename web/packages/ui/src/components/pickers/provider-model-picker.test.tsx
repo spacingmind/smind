@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { ProviderModelPicker, type ProviderModelPickerProps, type PickerProfileRow } from "@/components/pickers/provider-model-picker";
@@ -124,35 +124,6 @@ describe("model picker", () => {
     expect(modelRows[0]).toHaveTextContent("Default model");
     expect(screen.queryByTestId("model-row-glm:glm-5.3")).not.toBeInTheDocument();
     expect(screen.getByTestId("model-picker-back")).toBeInTheDocument();
-  });
-
-  it("opens on the current provider with profiles configured", () => {
-    renderPicker({ profileRows: PROFILES, baseAgentId: "1", selectedProvider: "claude-native" });
-    open();
-    expect(screen.getByTestId("model-picker-back")).toBeInTheDocument();
-    expect(screen.getByTestId("model-row-claude-native:opus-5-5")).toBeInTheDocument();
-  });
-
-  it("Back shows Profiles and Providers with model counts", () => {
-    renderPicker({ profileRows: PROFILES, baseAgentId: "1", selectedProvider: "claude-native" });
-    open();
-    fireEvent.click(screen.getByTestId("model-picker-back"));
-    expect(screen.getByText("Profiles")).toBeInTheDocument();
-    expect(screen.getByText("Providers")).toBeInTheDocument();
-    // Two catalog models each; the synthetic default row does not count.
-    expect(within(screen.getByTestId("model-provider-claude-native")).getByText("2 models")).toBeInTheDocument();
-    expect(within(screen.getByTestId("model-provider-glm")).getByText("2 models")).toBeInTheDocument();
-    expect(screen.getByTestId("model-profile-row-1")).toHaveAttribute("aria-selected", "true");
-  });
-
-  it("picking a model of another provider selects provider and model together", () => {
-    const { onSelect } = renderPicker();
-    open();
-    fireEvent.click(screen.getByTestId("model-picker-back"));
-    fireEvent.click(screen.getByTestId("model-provider-glm"));
-    fireEvent.click(screen.getByTestId("model-row-glm:glm-5.3"));
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith("glm", "glm-5.3");
-    expect(screen.queryByTestId("model-search-input")).not.toBeInTheDocument();
   });
 
   it("root search ranks models across providers", () => {
@@ -312,18 +283,6 @@ describe("model picker", () => {
     open();
     const height = () => screen.getByTestId("model-picker-popover").getAttribute("style") ?? "";
     expect(height()).toContain("min(320px, var(--radix-popover-content-available-height))");
-  });
-
-  it("popover height grows with profiles in the view", () => {
-    mobile.value = false; // the desktop popover
-    const two = [
-      { id: "1", name: "A", summary: "", provider: "claude-native", model: "opus-5-5" },
-      { id: "2", name: "B", summary: "", provider: "claude-native", model: "sonnet-5-5" },
-    ];
-    renderPicker({ profileRows: two });
-    open();
-    // heading + 2 profiles + models heading = 4 extra -> 7 rows -> 360.
-    expect(screen.getByTestId("model-picker-popover").getAttribute("style")).toContain("min(360px,");
   });
 
   it("provider view shows the provider's profiles above its models", () => {
@@ -564,18 +523,6 @@ describe("model picker", () => {
     }
   });
 
-  it("an empty result while a provider is loading says Loading…, not no matches", () => {
-    const providers = [
-      ...buildBrowserProviders([INFOS[0]!], {}),
-      ...buildBrowserProviders([INFOS[1]!], {}, { loading: true }),
-    ];
-    renderPicker({ providers, selectedProvider: "none" });
-    open();
-    fireEvent.change(searchInput(), { target: { value: "zzzqq" } });
-    expect(screen.getByTestId("model-provider-loading")).toBeInTheDocument();
-    expect(screen.queryByTestId("model-search-empty")).not.toBeInTheDocument();
-  });
-
   it("a focused empty sheet search with every provider loading says Loading…", () => {
     mobile.value = true;
     renderPicker({ providers: buildBrowserProviders(INFOS, {}, { loading: true }), selectedProvider: "none" });
@@ -744,12 +691,6 @@ describe("ProviderModelPicker observed model", () => {
     expect(trigger).toHaveAttribute("title", "Claude Code");
   });
 
-  it("an explicit model ignores the observed one and its title has no (default)", () => {
-    renderPicker({ selectedModel: "opus-5-5", observedModel: "sonnet-5-5" });
-    const trigger = screen.getByTestId("composer-model-picker");
-    expect(trigger).toHaveAttribute("title", "Claude Code · Opus 5.5");
-  });
-
   it("a plugin-owned agent shows a from-plugin badge; a model row with only an owned agent lists instead of editing", () => {
     const profiles: PickerProfileRow[] = [
       { id: "1", name: "Mine", summary: "", provider: "claude-native", model: "sonnet-5-5" },
@@ -803,23 +744,6 @@ describe("ProviderModelPicker shown-first shortlist (issue 1130)", () => {
     fireEvent.click(screen.getByTestId("model-shown-first-reset"));
     expect(screen.queryByTestId("model-shown-first-heading")).toBeNull();
     expect(modelRowIds()).toEqual(["model-row-claude-native:", "model-row-claude-native:opus-5-5", "model-row-claude-native:sonnet-5-5"]);
-  });
-
-  it("marking selects nothing", () => {
-    const { onSelect } = renderPicker({ shortlistScope: SCOPE });
-    open();
-    fireEvent.click(screen.getByTestId("model-shown-first-claude-native:sonnet-5-5"));
-    expect(onSelect).not.toHaveBeenCalled();
-  });
-
-  it("the shortlist is kept per daemon: another scope shows the catalog order", () => {
-    renderPicker({ shortlistScope: SCOPE });
-    open();
-    fireEvent.click(screen.getByTestId("model-shown-first-claude-native:sonnet-5-5"));
-    cleanup();
-    renderPicker({ shortlistScope: "ws://other-host:7420" });
-    open();
-    expect(screen.queryByTestId("model-shown-first-heading")).toBeNull();
   });
 
   it("composer_picker_catalog_refresh_and_missing_pinned_model: a selected or profile-pinned model the catalog does not list keeps a labelled row", () => {

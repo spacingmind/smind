@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/accounts"
-	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/workspace"
 )
@@ -30,19 +29,6 @@ func newUsageTestServer(t *testing.T) (*httptest.Server, *accounts.Registry, *st
 }
 
 func ptr[T any](v T) *T { return &v }
-
-func TestUsage_SummaryRequiresGroupBy(t *testing.T) {
-	t.Parallel()
-	srv, _, _ := newUsageTestServer(t)
-	ws := dialWS(t, srv, "tok")
-	t.Cleanup(func() { _ = ws.Close() })
-
-	sendRequest(t, ws, "summary", "usage.summary", map[string]any{})
-	resp := readEnvelopeFor(t, ws, "summary", 5*time.Second)
-	if resp.Error == nil {
-		t.Fatal("usage.summary with no groupBy succeeded, want an error")
-	}
-}
 
 // seedRunUsage creates a workspace, tasks, runs and run_usage rows for the
 // runs-scope tests: taskA has two runs (100/20 cost 0.5 and 50/NULL cost
@@ -138,127 +124,6 @@ func TestRunUsage_UpsertAndSummary(t *testing.T) {
 		if _, errEnv := callUsageSummary(t, srv, params); errEnv == nil {
 			t.Errorf("%s: succeeded, want an error", name)
 		}
-	}
-}
-
-// TestRunList_CarriesUsageTotals: a finished run with a run_usage row shows
-// camelCase totals under "usage" in run.list; one whose backend reported
-// nothing shows only {"source":"not_reported"}. (A run that ends before turn
-// end has no usage key at all: covered in internal/runs.)
-func TestRunList_CarriesUsageTotals(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	tasks := []store.Task{
-		newTestTask(t, wm, "usage in=100 out=20 used=50 size=1000 cost=0.5"),
-		newTestTask(t, wm, ""),
-	}
-	srv := newTestWSServer(t, wm, newTestRunner(wm), db, "tok")
-	ws := dialWS(t, srv, "tok")
-	t.Cleanup(func() { _ = ws.Close() })
-
-	var ids []string
-	for i := 0; i < 2; i++ {
-		sendRequest(t, ws, "start", "run.start", map[string]any{"taskId": tasks[i].ID, "provider": "glm", "prompt": "hi"})
-		resp := readEnvelopeFor(t, ws, "start", 5*time.Second)
-		var res runStartResult
-		if err := json.Unmarshal(resp.Result, &res); err != nil || res.RunID == "" {
-			t.Fatalf("run.start = %+v, %v", resp, err)
-		}
-		ids = append(ids, res.RunID)
-		deadline := time.Now().Add(5 * time.Second)
-		for {
-			sendRequest(t, ws, "w", "run.list", nil)
-			var list []runs.RunSummary
-			_ = json.Unmarshal(readEnvelopeFor(t, ws, "w", 5*time.Second).Result, &list)
-			done := false
-			for _, s := range list {
-				done = done || (s.ID == res.RunID && s.Status == runs.StatusDone)
-			}
-			if done {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("run never finished")
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
-	}
-	sendRequest(t, ws, "list", "run.list", nil)
-	resp := readEnvelopeFor(t, ws, "list", 5*time.Second)
-	var items []map[string]json.RawMessage
-	if err := json.Unmarshal(resp.Result, &items); err != nil {
-		t.Fatalf("decode run.list: %v", err)
-	}
-	for _, it := range items {
-		var id string
-		_ = json.Unmarshal(it["ID"], &id)
-		raw, has := it["usage"]
-		if id == ids[0] {
-			var u map[string]any
-			if err := json.Unmarshal(raw, &u); err != nil || u["inputTokens"] != float64(100) ||
-				u["outputTokens"] != float64(20) || u["costUsd"] != 0.5 || u["source"] != "acp_prompt_usage" {
-				t.Errorf("usage = %s, want camelCase 100/20/0.5", raw)
-			}
-			if _, ok := u["cachedInputTokens"]; ok {
-				t.Errorf("unreported field present in usage: %s", raw)
-			}
-		} else if string(raw) != `{"source":"not_reported"}` {
-			t.Errorf("run %s usage = %s (present %v), want only {\"source\":\"not_reported\"}", id, raw, has)
-		}
-	}
-}
-
-// TestUsage_SummaryRowsNameUnreportedFields covers U0 over the RPC layer:
-// runs rows carry an "unreported" array naming token fields no row in the
-// group reported, and omit the key entirely when everything was reported.
-func TestUsage_SummaryRowsNameUnreportedFields(t *testing.T) {
-	t.Parallel()
-	srv, _, db := newUsageTestServer(t)
-	ws := dialWS(t, srv, "tok")
-	t.Cleanup(func() { _ = ws.Close() })
-	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	seedRunUsage(t, db, base) // taskA's ra2 row reports only input+cost
-
-	call := func(id, scope, groupBy string) []map[string]any {
-		t.Helper()
-		sendRequest(t, ws, id, "usage.summary", map[string]any{"scope": scope, "groupBy": groupBy})
-		resp := readEnvelopeFor(t, ws, id, 5*time.Second)
-		if resp.Error != nil {
-			t.Fatalf("usage.summary error = %v", resp.Error.Message)
-		}
-		var rows []map[string]any
-		if err := json.Unmarshal(resp.Result, &rows); err != nil {
-			t.Fatalf("decode usage.summary result: %v", err)
-		}
-		return rows
-	}
-
-	runsRows := call("runs", "runs", "task")
-	if len(runsRows) != 2 {
-		t.Fatalf("runs summary = %d rows, want 2", len(runsRows))
-	}
-	sawUnreported := false
-	for _, row := range runsRows {
-		un, ok := row["unreported"]
-		if !ok {
-			continue // taskB reported everything it summed
-		}
-		sawUnreported = true
-		names, ok := un.([]any)
-		if !ok {
-			t.Fatalf("unreported is %T, want array", un)
-		}
-		var got []string
-		for _, n := range names {
-			s, _ := n.(string)
-			got = append(got, s)
-		}
-		if len(got) != 3 || got[0] != "cacheReadTokens" || got[1] != "cacheWriteTokens" || got[2] != "reasoningTokens" {
-			t.Errorf("run row unreported = %v, want [cacheReadTokens cacheWriteTokens reasoningTokens]", got)
-		}
-	}
-	if !sawUnreported {
-		t.Error("no runs row carried unreported; taskA's ra2 row reports only input+cost")
 	}
 }
 

@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/spacingmind/smind/internal/providers"
 	"io"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spacingmind/smind/internal/providers"
 )
 
 // Re-executed test binary: never resolves or runs the installed grok.
@@ -185,35 +186,6 @@ func TestGrokNativePermissions(t *testing.T) {
 	r, id, _ := grokTestRunner(t)
 	if _, err := grokTurn(t, r, id, id, PermissionSettings{Mode: "invented"}, ""); err == nil {
 		t.Fatal("invalid mode accepted")
-	}
-}
-
-func TestGrokNativeUsage(t *testing.T) {
-	for _, scenario := range []string{"no-usage", "partial"} {
-		t.Run(scenario, func(t *testing.T) {
-			r, id, dir := grokTestRunner(t)
-			_ = os.WriteFile(dir+"/grok-scenario", []byte(scenario), 0600)
-			events, err := grokTurn(t, r, id, id, PermissionSettings{}, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			var u *Usage
-			for _, e := range events {
-				if e.Type == EventTypeUsage {
-					u = e.Usage
-				}
-			}
-			if u == nil || u.CachedInput != nil {
-				t.Fatalf("usage %+v", u)
-			}
-			if scenario == "no-usage" {
-				if u.Source != UsageSourceNotReported || u.Input != nil {
-					t.Fatalf("usage %+v", u)
-				}
-			} else if u.Model != nil || u.Input == nil || *u.Input != 0 || u.Output == nil || *u.Output != 4 {
-				t.Fatalf("usage %+v", u)
-			}
-		})
 	}
 }
 

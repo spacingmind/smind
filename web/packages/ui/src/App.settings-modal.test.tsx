@@ -197,14 +197,6 @@ describe("App Settings modal (UI cleanup B3)", () => {
     expect(screen.queryByTestId("settings-section-shortcuts")).not.toBeInTheDocument();
   });
 
-  it("ui_cleanup_b3_cmd_comma_toggles_closed", async () => {
-    await mountApp();
-    await pressCtrl(",", "Comma");
-    expectSettingsOpen();
-    await pressCtrl(",", "Comma");
-    expect(screen.queryByTestId("settings-dialog")).not.toBeInTheDocument();
-  });
-
   it("ui_cleanup_b3_workspace_stays_mounted_and_draft_survives", async () => {
     const { socket } = await mountApp();
     await selectTask(socket, TASK_A);

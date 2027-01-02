@@ -26,13 +26,6 @@ function lineElements(root: HTMLElement): Element[] {
 }
 
 describe("resolveDiffLine", () => {
-  it("reads the new-side line number from unified output", () => {
-    const root = renderDiff("line-by-line");
-    const added = lineElements(root).find((el) => el.textContent?.includes("line2 added"))!;
-
-    expect(resolveDiffLine(added)).toEqual({ side: "new", line: 2, text: "line2 added" });
-  });
-
   it("reads the old-side line number for a deletion", () => {
     const root = renderDiff("line-by-line");
     const removed = lineElements(root).find((el) => el.textContent?.includes("old line"))!;

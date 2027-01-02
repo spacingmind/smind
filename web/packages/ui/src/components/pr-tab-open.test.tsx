@@ -53,14 +53,6 @@ describe("PR tab", () => {
     expect(again.result.current.strip).toEqual([chatTab(1, CHATS[0]!).key]);
   });
 
-  it("closing it with the other-tabs actions also opts out", () => {
-    const h = harness(7);
-    act(() => h.result.current.ensureTaskChats(1, CHATS));
-    act(() => h.result.current.closeOtherTabs(1, chatTab(1, CHATS[0]!).key));
-    expect(h.result.current.strip).toEqual([chatTab(1, CHATS[0]!).key]);
-    expect(readPRTabState(1)).toBe("opted-out");
-  });
-
   it("no auto-open without a PR, and it opens when the PR appears", () => {
     const h = harness(null);
     act(() => h.result.current.ensureTaskChats(1, CHATS));

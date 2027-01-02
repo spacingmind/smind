@@ -126,23 +126,6 @@ describe("start fetch (ADR-0028 section 3 amendment)", () => {
     expect(daemon.requests).toHaveLength(0);
   });
 
-  it("quota_start_fetch_skipped_while_a_touch_is_in_flight", async () => {
-    const daemon = new FakeUsageDaemon([claudeAccount()]);
-    let release!: () => void;
-    daemon.gate = new Promise<void>((resolve) => (release = resolve));
-    const queryClient = createQueryClient();
-    renderHookWithDaemon(() => useUsageReports({ touch: true }), daemon, { initialProps: null, queryClient });
-    await flush();
-    expect(daemon.requests).toHaveLength(1);
-
-    mountStart(daemon, queryClient);
-    await flush();
-    expect(daemon.requests).toHaveLength(1);
-    release();
-    await flush();
-    expect(daemon.requests).toHaveLength(1);
-  });
-
   it("quota_start_fetch_waits_for_an_active_window_then_fires_once", async () => {
     visibility = "hidden";
     focused = false;

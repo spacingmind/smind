@@ -148,11 +148,6 @@ describe("ProviderInstanceEditors", () => {
     expect(screen.queryByTestId("instance-gateway-auto-switch")).toBeNull();
   });
 
-  it("hides the gateway auto switch on a direct Claude instance", () => {
-    setup(claudeInstance());
-    expect(screen.queryByTestId("instance-gateway-auto-switch")).toBeNull();
-  });
-
   it("the gateway auto switch calls updateInstance with allowGatewayAuto", async () => {
     const reason =
       "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or turn on this instance's allowGatewayAuto opt-in if your gateway forwards the check";

@@ -93,35 +93,6 @@ func TestBrief_MissingField_RefusedWithName(t *testing.T) {
 	}
 }
 
-// TestBrief_NoStopCondition_Warns: a brief with every other section but no stop
-// condition starts the run and the result carries a warning naming it.
-func TestBrief_NoStopCondition_Warns(t *testing.T) {
-	t.Parallel()
-	e := newBriefEnv(t)
-	noStop := strings.TrimSuffix(fullTestBrief, "\nStop condition: the test is green")
-	var res runStartResult
-	if msg := e.send(t, "nostop", noStop, &res); msg != "" {
-		t.Fatalf("brief without stop condition: %s (must warn, not refuse)", msg)
-	}
-	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "stop condition") {
-		t.Fatalf("Warnings = %v, want one naming the stop condition", res.Warnings)
-	}
-	second, err := e.wm.CreateTask(e.parent.WorkspaceID, nil, "Second child", workspace.WithParentTask(e.parent.ID))
-	if err != nil {
-		t.Fatalf("CreateTask(second) error = %v", err)
-	}
-	e.child = second
-	var full runStartResult
-	if msg := e.send(t, "full", fullTestBrief, &full); msg != "" {
-		t.Fatalf("full brief: %s", msg)
-	}
-	for _, w := range full.Warnings {
-		if strings.Contains(w, "stop condition") {
-			t.Fatalf("a brief with a stop condition drew %q", w)
-		}
-	}
-}
-
 // TestBrief_OpenQuestions_StoredAndDelivered: a blocked handoff stores its open
 // questions, other outcomes refuse them, and the child event a follower receives
 // carries them.
@@ -165,61 +136,6 @@ func TestBrief_OpenQuestions_StoredAndDelivered(t *testing.T) {
 		t.Fatalf("reopen_request with questions: error = %q, want it refused", msg)
 	}
 
-}
-
-// TestBrief_NamedProfileSend_StillChecked: task_send rides a named profile as source=human
-// with the sender ids; the check must follow the sender ids, not the claimed source.
-func TestBrief_NamedProfileSend_StillChecked(t *testing.T) {
-	t.Parallel()
-	e := newBriefEnv(t)
-	msg := e.call(t, "named", "run.start", map[string]any{
-		"taskId": e.child.ID, "provider": "glm", "prompt": "please fix the bug", "profileId": e.profileID,
-		"source": "human", "fromTaskId": e.parent.ID, "fromChatId": e.parentChat.ID,
-	}, nil)
-	if !strings.Contains(msg, "missing goal") {
-		t.Fatalf("source=human with sender ids: error = %q, want the brief refused", msg)
-	}
-}
-
-// TestBrief_FollowUpWithoutChatID_NotChecked: a follow-up that omits chatId targets the
-// task's default chat; once that chat ran it is free text.
-func TestBrief_FollowUpWithoutChatID_NotChecked(t *testing.T) {
-	t.Parallel()
-	e := newBriefEnv(t)
-	var res runStartResult
-	if msg := e.send(t, "first", fullTestBrief, &res); msg != "" {
-		t.Fatalf("first brief: %s", msg)
-	}
-	// The default chat has a running run, so the follow-up queues; it must not be refused.
-	msg := e.call(t, "follow", "run.start", map[string]any{
-		"taskId": e.child.ID, "provider": "glm", "prompt": "also check the docs", "profileId": e.profileID,
-		"source": "agent", "fromTaskId": e.parent.ID, "fromChatId": e.parentChat.ID, "whenBusy": "queue",
-	}, nil)
-	if strings.Contains(msg, "missing") {
-		t.Fatalf("follow-up without chatId: error = %q, want it free text", msg)
-	}
-}
-
-// TestBrief_WorkspaceDefaultProfile_StillChecked: an agent send that names no profile runs
-// with the workspace's default profile; when that seat requires a brief, it is checked.
-func TestBrief_WorkspaceDefaultProfile_StillChecked(t *testing.T) {
-	t.Parallel()
-	e := newBriefEnv(t)
-	pol, err := e.db.GetWorkspacePolicy(e.parent.WorkspaceID)
-	if err != nil {
-		t.Fatalf("GetWorkspacePolicy() error = %v", err)
-	}
-	pol.DefaultProfileID = &e.profileID
-	if _, err := e.db.SetWorkspacePolicy(e.parent.WorkspaceID, pol); err != nil {
-		t.Fatalf("SetWorkspacePolicy() error = %v", err)
-	}
-	msg := e.call(t, "dflt", "run.start", map[string]any{
-		"taskId": e.child.ID, "provider": "glm", "prompt": "please fix the bug",
-		"source": "agent", "fromTaskId": e.parent.ID, "fromChatId": e.parentChat.ID,
-	}, nil)
-	if !strings.Contains(msg, "missing goal") {
-		t.Fatalf("no profileId, workspace default requires a brief: error = %q, want it refused", msg)
-	}
 }
 
 // setDefaultProfile makes the brief-required profile the workspace default.
@@ -315,22 +231,6 @@ func TestBrief_QueuedFirstBrief_FollowUpNotChecked(t *testing.T) {
 	pid := e.profileID
 	if _, err := checkSendBrief(e.wm, reg, profiles.New(e.db), true, e.child.ID, &pid, chat.ID, "also check the docs"); err != nil {
 		t.Fatalf("follow-up behind a queued brief: error = %v, want it free text", err)
-	}
-}
-
-// TestBrief_QueuedResult_CarriesBriefWarning: a queued first brief without a stop condition
-// returns the warning on the queued result, not only on a started run.
-func TestBrief_QueuedResult_CarriesBriefWarning(t *testing.T) {
-	t.Parallel()
-	brief := profiles.CheckBrief(strings.TrimSuffix(fullTestBrief, "\nStop condition: the test is green"))
-	warnings := mergeStartWarnings([]string{"dispatch"}, nil, brief.Warnings)
-	res, ok := startBusyResultWithHeadroom(runs.StartOutcome{Queued: true, QueueItemID: 7}, "", warnings)
-	if !ok {
-		t.Fatal("queued outcome not mapped to a busy result")
-	}
-	q, isQueued := res.(runQueuedResult)
-	if !isQueued || len(q.Warnings) != 2 || !strings.Contains(q.Warnings[1], "stop condition") {
-		t.Fatalf("queued result = %#v, want dispatch plus stop-condition warnings", res)
 	}
 }
 

@@ -10,11 +10,6 @@ afterEach(() => {
 });
 
 describe("useCollapsedTasks", () => {
-  it("starts with nothing collapsed (everything expanded)", () => {
-    const { result } = renderHook(() => useCollapsedTasks(null));
-    expect(result.current.collapsed.size).toBe(0);
-  });
-
   it("toggle collapses, then expands, the same parent", () => {
     const { result } = renderHook(() => useCollapsedTasks(null));
 

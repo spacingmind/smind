@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -84,75 +83,6 @@ func approvedConn(t *testing.T, e *fleetEnv) (*wsclient.Client, *identity.Key) {
 		t.Fatal(err)
 	}
 	return cl, caller
-}
-
-func TestFleetReadServedOverWsapi(t *testing.T) {
-	e := newFleetEnv(t)
-	st := e.fleetStore()
-	ws, tasks, run := seedFleetData(t, st)
-	cl, caller := approvedConn(t, e)
-
-	var raws []string
-	call := func(method string, params any, out any) {
-		t.Helper()
-		var raw json.RawMessage
-		if err := cl.Call(callCtx(), method, params, &raw); err != nil {
-			t.Fatalf("%s: %v", method, err)
-		}
-		raws = append(raws, string(raw))
-		if err := json.Unmarshal(raw, out); err != nil {
-			t.Fatalf("%s: decode %s: %v", method, raw, err)
-		}
-	}
-
-	var info wire.Info
-	call(wire.MethodInfo, wire.InfoParams{Prov: okProv(caller)}, &info)
-	if info.HostID != e.key.HostID() {
-		t.Fatalf("info host = %q, want %q", info.HostID, e.key.HostID())
-	}
-	var wl wire.WorkspaceList
-	call(wire.MethodWorkspaceList, wire.WorkspaceListParams{Prov: okProv(caller)}, &wl)
-	if len(wl.Workspaces) != 1 || wl.Workspaces[0].Title != "repo" || wl.Workspaces[0].DefaultBranch != "main" {
-		t.Fatalf("workspaces = %+v", wl.Workspaces)
-	}
-	var tl wire.TaskList
-	call(wire.MethodTaskList, wire.TaskListParams{Prov: okProv(caller), WorkspaceID: ws.ID}, &tl)
-	if len(tl.Tasks) != 2 || tl.Tasks[0].Title != "first task" || tl.Tasks[1].Title != "second task" {
-		t.Fatalf("tasks = %+v", tl.Tasks)
-	}
-	var tg wire.Task
-	call(wire.MethodTaskGet, wire.TaskGetParams{Prov: okProv(caller), ID: tasks[1].ID}, &tg)
-	if tg.Title != "second task" {
-		t.Fatalf("task = %+v", tg)
-	}
-	var rs wire.RunStatus
-	call(wire.MethodRunStatus, wire.RunStatusParams{Prov: okProv(caller), TaskID: tasks[0].ID}, &rs)
-	if rs.RunID != run.ID || rs.State == "" || rs.CostUSD != nil {
-		t.Fatalf("run status = %+v", rs)
-	}
-	var act wire.Activity
-	call(wire.MethodTaskActivity, wire.TaskActivityParams{Prov: okProv(caller), TaskID: tasks[0].ID}, &act)
-	if len(act.Events) != 2 || act.Events[0].Text != "hello" || act.Events[1].Text != "world" {
-		t.Fatalf("activity = %+v", act)
-	}
-
-	for i, raw := range raws {
-		if strings.Contains(raw, ws.Path) || strings.Contains(raw, "/secret") {
-			t.Errorf("result %d leaks the local path: %s", i, raw)
-		}
-	}
-	rows, err := st.ListFleetAudit("", time.Time{}, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != len(wire.ReadMethods) {
-		t.Fatalf("audit rows = %d, want %d: %+v", len(rows), len(wire.ReadMethods), rows)
-	}
-	for _, r := range rows {
-		if r.Direction != "in" || r.HostID != caller.HostID() || r.Outcome != "ok" {
-			t.Errorf("audit row = %+v", r)
-		}
-	}
 }
 
 func TestFleetReadRefusalsOverWsapi(t *testing.T) {

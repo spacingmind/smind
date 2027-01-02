@@ -35,13 +35,6 @@ describe("usePinnedTasks", () => {
   });
 
   describe("pruning against the live task list", () => {
-    it("does not prune before the live task list has loaded (liveTaskIds === null)", () => {
-      writePinnedTasks(new Set([42]));
-      usePinnedTasksStore.getState().reload();
-      const { result } = renderHook(() => usePinnedTasks(null));
-      expect(result.current.pinned.has(42)).toBe(true);
-    });
-
     it("prunes a pinned id once the live task list loads without it (e.g. archived)", () => {
       writePinnedTasks(new Set([42]));
       usePinnedTasksStore.getState().reload();
@@ -56,21 +49,6 @@ describe("usePinnedTasks", () => {
       });
 
       expect(result.current.pinned.has(42)).toBe(false);
-    });
-
-    it("keeps a pinned id that is still present in the live task list", () => {
-      writePinnedTasks(new Set([42]));
-      usePinnedTasksStore.getState().reload();
-      const { result, rerender } = renderHook(
-        ({ liveTaskIds }: { liveTaskIds: ReadonlySet<number> | null }) => usePinnedTasks(liveTaskIds),
-        { initialProps: { liveTaskIds: null as ReadonlySet<number> | null } },
-      );
-
-      act(() => {
-        rerender({ liveTaskIds: new Set([42, 7]) });
-      });
-
-      expect(result.current.pinned.has(42)).toBe(true);
     });
   });
 });

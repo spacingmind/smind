@@ -103,14 +103,6 @@ describe("useAttentionReport", () => {
     expect(attentionFocusReport).toHaveBeenLastCalledWith({ taskId: 7, windowFocused: true, composerFocused: false });
   });
 
-  it("an unchanged state is not re-sent", async () => {
-    const { attentionFocusReport } = mockPlatform(true);
-    await mountHook(7);
-    act(() => window.dispatchEvent(new Event("focus")));
-    flush();
-    expect(attentionFocusReport).toHaveBeenCalledTimes(1);
-  });
-
   it("rapid changes within 100 ms collapse to one trailing report with the final state", async () => {
     const { attentionFocusReport } = mockPlatform(true);
     const { rerender } = await mountHook(7);

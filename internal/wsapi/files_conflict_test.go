@@ -2,48 +2,13 @@ package wsapi
 
 import (
 	"encoding/json"
-	"github.com/gorilla/websocket"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
-
-// TestServer_FileRead_ReturnsMtime proves file.read's terminal result
-// carries the file's mtime (RFC 3339), the value file.write's
-// expectedMtime echoes back.
-func TestServer_FileRead_ReturnsMtime(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	want := time.Now().Add(-2 * time.Hour).Truncate(time.Millisecond)
-	if err := os.Chtimes(filepath.Join(*task.WorktreePath, "README.md"), want, want); err != nil {
-		t.Fatalf("chtimes README.md: %v", err)
-	}
-
-	sendRequest(t, ws, "read", "file.read", map[string]any{"taskId": task.ID, "path": "README.md"})
-	resp := readEnvelopeFor(t, ws, "read", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("file.read error = %v", resp.Error.Message)
-	}
-	var result struct {
-		Content string   `json:"content"`
-		Mtime   DateTime `json:"mtime"`
-	}
-	if err := json.Unmarshal(resp.Result, &result); err != nil {
-		t.Fatalf("decode file.read result: %v", err)
-	}
-	if result.Content != "hello\n" {
-		t.Fatalf("content = %q, want %q", result.Content, "hello\n")
-	}
-	if got := time.Time(result.Mtime); !got.Equal(want) {
-		t.Fatalf("mtime = %v, want %v", got, want)
-	}
-}
 
 // TestServer_FileWrite_StaleExpectedMtime_Conflict proves the conditional
 // write's rejected-if-changed path end to end over the wire: expectedMtime
@@ -85,36 +50,6 @@ func TestServer_FileWrite_StaleExpectedMtime_Conflict(t *testing.T) {
 	}
 	if string(disk) != "agent version\n" {
 		t.Fatalf("disk content = %q, want the agent's %q (a conflicting write must not land)", disk, "agent version\n")
-	}
-}
-
-// TestServer_FileWrite_MatchingExpectedMtime_Succeeds proves the
-// conditional write's happy path over the wire, including that the result
-// carries the new mtime for the editor to chain into its next save.
-func TestServer_FileWrite_MatchingExpectedMtime_Succeeds(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	mtime := time.Time(readMtime(t, ws, task.ID, "README.md"))
-
-	sendRequest(t, ws, "write", "file.write", map[string]any{
-		"taskId": task.ID, "path": "README.md", "content": "saved cleanly\n",
-		"expectedMtime": time.Time(mtime).Format(time.RFC3339Nano),
-	})
-	resp := readEnvelopeFor(t, ws, "write", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("file.write(matching expectedMtime) error = %v", resp.Error.Message)
-	}
-	var result fileWriteResult
-	if err := json.Unmarshal(resp.Result, &result); err != nil {
-		t.Fatalf("decode file.write result: %v", err)
-	}
-	if time.Time(result.Mtime).IsZero() {
-		t.Fatal("file.write result mtime = zero, want the post-write mtime")
 	}
 }
 

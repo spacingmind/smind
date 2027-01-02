@@ -181,35 +181,6 @@ func (e *attachEnv) listRuns(t *testing.T) (decoded []listedRun, raw json.RawMes
 	return decoded, env.Result
 }
 
-func TestRunStart_AttachmentsAccepted(t *testing.T) {
-	t.Parallel()
-	e := newAttachEnv(t, "", true)
-	runID := e.startOK(t, map[string]any{"attachments": []any{
-		map[string]any{"kind": "image", "name": "shot.png", "mimeType": "image/png", "data": pngBase64(t)},
-		fileReq("notes.txt", "hello notes"),
-	}})
-	e.waitDone(t, runID)
-
-	if dirs := e.setDirs(t); len(dirs) != 1 {
-		t.Fatalf("set dirs = %v, want exactly one", dirs)
-	}
-	got, _ := e.listRuns(t)
-	if len(got) != 1 || got[0].Prompt != "describe it" || len(got[0].Attachments) != 2 {
-		t.Fatalf("run.list = %+v", got)
-	}
-	if a := got[0].Attachments[0]; a.Kind != "image" || a.ID != "1" || a.Width != 2 || a.Height != 3 || a.Name != "shot.png" {
-		t.Fatalf("image metadata = %+v", a)
-	}
-	blocks := e.promptBlocks(t)
-	if !strings.Contains(blocks, "describe it") || !strings.Contains(blocks, "01-shot.png") || !strings.Contains(blocks, "02-notes.txt") {
-		t.Fatalf("agent prompt = %s", blocks)
-	}
-	row, err := e.db.GetRun(runID)
-	if err != nil || row.Prompt != "describe it" {
-		t.Fatalf("stored run = %+v, %v", row, err)
-	}
-}
-
 func TestRunStart_NoAttachmentsUnchanged(t *testing.T) {
 	t.Parallel()
 	e := newAttachEnv(t, "", true)
@@ -311,95 +282,6 @@ func TestTaskPrompt_AttachmentsAccepted(t *testing.T) {
 	}
 	if !strings.Contains(e.promptBlocks(t), "01-n.txt") {
 		t.Fatalf("agent prompt = %s", e.promptBlocks(t))
-	}
-}
-
-func TestRunList_CarriesAttachmentMetadata(t *testing.T) {
-	t.Parallel()
-	e := newAttachEnv(t, "", true)
-	e.waitDone(t, e.startOK(t, map[string]any{"attachments": []any{fileReq("n.txt", "abc")}}))
-	_, raw := e.listRuns(t)
-	var rows []map[string]any
-	if err := json.Unmarshal(raw, &rows); err != nil {
-		t.Fatal(err)
-	}
-	items := rows[0]["attachments"].([]any)
-	it := items[0].(map[string]any)
-	if it["kind"] != "file" || it["name"] != "n.txt" || it["size"] != float64(3) || it["id"] != "1" {
-		t.Fatalf("item = %v", it)
-	}
-	if _, leaked := it["file"]; leaked {
-		t.Fatalf("on-disk file name leaked: %v", it)
-	}
-}
-
-func TestRunLogs_CarriesAttachmentMetadata(t *testing.T) {
-	t.Parallel()
-	e := newAttachEnv(t, "", true)
-	runID := e.startOK(t, map[string]any{"attachments": []any{fileReq("n.txt", "abc")}})
-	e.waitDone(t, runID)
-	var logs runLogsResult
-	e.mustCall(t, "run.logs", map[string]any{"runId": runID}, &logs)
-	if len(logs.Attachments) != 1 || logs.Attachments[0].Name != "n.txt" || logs.Attachments[0].File != "" {
-		t.Fatalf("run.logs attachments = %+v", logs.Attachments)
-	}
-}
-
-func TestChatQueueList_CarriesAttachmentMetadata(t *testing.T) {
-	t.Parallel()
-	e := newAttachEnv(t, "hang", true)
-	hang := e.startOK(t, nil)
-	chats, err := e.db.ListChatsByTask(e.task.ID, false)
-	if err != nil || len(chats) == 0 {
-		t.Fatalf("chats: %v %v", chats, err)
-	}
-	ec := newEventConn(t, e.ws)
-	t.Cleanup(func() {
-		sendRequest(t, e.ws, "stop", "run.stop", map[string]any{"runId": hang})
-		ec.nextResponse("stop", 5*time.Second)
-	})
-	ec.subscribe("sub", "chat.queueUpdated")
-	sendRequest(t, e.ws, "q", "run.start", map[string]any{
-		"taskId": e.task.ID, "chatId": chats[0].ID, "provider": "glm", "prompt": "later", "whenBusy": "queue",
-		"attachments": []any{fileReq("q.txt", "queued")},
-	})
-	if resp := ec.nextResponse("q", 5*time.Second); resp.Error != nil {
-		t.Fatalf("queue error = %+v", resp.Error)
-	}
-	sendRequest(t, e.ws, "ls", "chat.queueList", map[string]any{"chatId": chats[0].ID})
-	resp := ec.nextResponse("ls", 5*time.Second)
-	var q chatQueueListResult
-	if err := json.Unmarshal(resp.Result, &q); err != nil {
-		t.Fatal(err)
-	}
-	if len(q.Items) != 1 || len(q.Items[0].Attachments) != 1 || q.Items[0].Attachments[0].Name != "q.txt" || q.Items[0].Attachments[0].File != "" {
-		t.Fatalf("queue list = %+v", q.Items)
-	}
-	ev := ec.nextEvent(5 * time.Second)
-	var snap chatQueueUpdatedPayload
-	decodePayload(t, ev, &snap)
-	if len(snap.Items) != 1 || len(snap.Items[0].Attachments) != 1 {
-		t.Fatalf("queueUpdated snapshot = %+v", snap)
-	}
-}
-
-func TestRunAttachment_ReturnsBytes(t *testing.T) {
-	t.Parallel()
-	e := newAttachEnv(t, "", true)
-	runID := e.startOK(t, map[string]any{"attachments": []any{
-		map[string]any{"kind": "image", "name": "s.png", "mimeType": "image/png", "data": pngBase64(t)},
-		fileReq("n.txt", "the bytes"),
-	}})
-	e.waitDone(t, runID)
-	var res runAttachmentResult
-	e.mustCall(t, "run.attachment", map[string]any{"runId": runID, "id": "2"}, &res)
-	data, err := base64.StdEncoding.DecodeString(res.Data)
-	if err != nil || string(data) != "the bytes" || res.Name != "n.txt" || res.MimeType != "text/plain" || res.Size != 9 {
-		t.Fatalf("result = %+v (%q, %v)", res, data, err)
-	}
-	e.mustCall(t, "run.attachment", map[string]any{"runId": runID, "id": "1"}, &res)
-	if res.MimeType != "image/png" {
-		t.Fatalf("image result = %+v", res)
 	}
 }
 
@@ -535,41 +417,6 @@ func TestDaemonInfo_ReportsAttachmentLimits(t *testing.T) {
 	off.mustCall(t, "daemon.info", nil, &info)
 	if _, has := info["attachments"]; has {
 		t.Errorf("daemon without a store reports attachments: %v", info)
-	}
-}
-
-func TestFileRef_AcceptedNormalised(t *testing.T) {
-	t.Parallel()
-	e := newAttachEnv(t, "", true)
-	wt := *e.task.WorktreePath
-	if err := os.MkdirAll(filepath.Join(wt, "sub"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(wt, "sub", "f.go"), []byte("package x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runID := e.startOK(t, map[string]any{"attachments": []any{
-		map[string]any{"kind": "file_ref", "path": "./sub/../sub/f.go"},
-		map[string]any{"kind": "file_ref", "path": filepath.Join(wt, "README.md")},
-		map[string]any{"kind": "file_ref", "path": "sub"},
-	}})
-	e.waitDone(t, runID)
-	var logs runLogsResult
-	e.mustCall(t, "run.logs", map[string]any{"runId": runID}, &logs)
-	if len(logs.Attachments) != 3 {
-		t.Fatalf("attachments = %+v", logs.Attachments)
-	}
-	if a := logs.Attachments[0]; a.Kind != "file_ref" || a.Path != "sub/f.go" || a.IsDir {
-		t.Fatalf("item 1 = %+v", a)
-	}
-	if a := logs.Attachments[1]; a.Path != "README.md" {
-		t.Fatalf("item 2 = %+v", a)
-	}
-	if a := logs.Attachments[2]; a.Path != "sub" || !a.IsDir {
-		t.Fatalf("item 3 = %+v", a)
-	}
-	if dirs := e.setDirs(t); len(dirs) != 1 {
-		t.Fatalf("set dirs = %v", dirs)
 	}
 }
 

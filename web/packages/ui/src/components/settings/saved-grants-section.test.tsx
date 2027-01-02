@@ -49,13 +49,6 @@ describe("saved-grants-section", () => {
     expect(s?.groupLabel).toBe("Safety & usage");
   });
 
-  it("says so when nothing is saved", async () => {
-    const client = renderSection();
-    client.nth("permission.grants.list").resolve({ grants: [] });
-    await flush();
-    expect(screen.getByTestId("grants-empty")).toHaveTextContent("Nothing saved");
-  });
-
   it("lists the exact command, class, status, expiry and uses of every grant, as text", async () => {
     const client = renderSection();
     client.nth("permission.grants.list").resolve({

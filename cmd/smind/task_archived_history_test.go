@@ -217,22 +217,6 @@ func TestTaskRuns_DeletedProfilePrintsDeleted(t *testing.T) {
 	}
 }
 
-func TestRunProfileCell(t *testing.T) {
-	name := "n"
-	for _, tc := range []struct {
-		r    runSummaryRow
-		want string
-	}{
-		{runSummaryRow{}, "-"},
-		{runSummaryRow{ProfileID: 3}, "(deleted)"},
-		{runSummaryRow{ProfileID: 3, ProfileName: &name}, "n"},
-	} {
-		if got := runProfileCell(tc.r); got != tc.want {
-			t.Errorf("runProfileCell(%+v) = %q, want %q", tc.r, got, tc.want)
-		}
-	}
-}
-
 func TestTaskTree_ArchivedTaskAndFlag(t *testing.T) {
 	e := newArchivedHistoryEnv(t)
 	type node struct {

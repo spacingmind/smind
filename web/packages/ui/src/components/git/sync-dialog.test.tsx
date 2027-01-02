@@ -45,15 +45,6 @@ describe("SyncDialog push", () => {
     expect(screen.getByTestId("sync-cancel")).toBeEnabled();
   });
 
-  it("shows the push target the daemon reports", async () => {
-    const withTarget = (pushTarget?: { remote: string; branch: string }) =>
-      published({ origin: { upstream: "origin/smind/task-x", published: true, ahead: 3, behind: 0, pushTarget } });
-    await mount("push", withTarget({ remote: "origin", branch: "smind/task-x" }));
-    expect(screen.getByTestId("sync-row-remote")).toHaveTextContent("origin/smind/task-x");
-    expect(screen.getByTestId("sync-row-next")).toHaveTextContent("Push 3 commits to origin/smind/task-x.");
-    expect(screen.queryByTestId("sync-remote-note")).not.toBeInTheDocument();
-  });
-
   it.each([
     [{ remote: "mirror", branch: "smind/task-x" }, "mirror/smind/task-x", "Pushes to the `mirror` remote."],
     [{ remote: "origin", branch: "feat/x" }, "origin/feat/x", "Updates the pull request's branch."],

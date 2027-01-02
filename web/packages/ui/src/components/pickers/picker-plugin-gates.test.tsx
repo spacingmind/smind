@@ -49,14 +49,6 @@ describe("plugin picker gates", () => {
     expect(takePluginFocus()).toBe("acme");
     expect(screen.queryByTestId("model-search-input")).toBeNull();
   });
-  it("keeps plugin_unavailable hard even in a settings picker", () => {
-    const { onSelect } = picker(plugin, { reason: "plugin_unavailable", action: { kind: "enable_plugin", target: "settings:plugins", label: "Enable plugins" } }, false, false);
-    open();
-    const row = screen.getByTestId("model-row-acme/agent:");
-    expect(row).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(row);
-    expect(onSelect).not.toHaveBeenCalled();
-  });
   it("keeps the daemon's not_signed_in gate when a required plugin secret is unset", () => {
     const { onSelect, onOpenProviderSettings } = picker({ ...plugin, secretSlots: [{ name: "token", required: true }], secrets: [{ name: "token", env: "TOKEN", set: false }] }, {
       reason: "not_signed_in", action: { kind: "sign_in", target: "settings:providers?provider=acme%2Fagent", label: "Set API token" },

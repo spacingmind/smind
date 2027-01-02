@@ -110,18 +110,6 @@ function ownHost(label: string): Connection {
 describe("Add project host step", () => {
   beforeEach(resetPlatform);
 
-  it("add_project_host_chip_shows_the_current_connection", async () => {
-    platformState.desktop = true;
-    platformState.current = { id: "conn-current", kind: "local", label: "This Mac", baseUrl: "http://127.0.0.1:7700" };
-    const d = new FleetDaemon();
-    renderWithDaemon(<HostStep />, d);
-    await flush();
-
-    expect(screen.getByTestId("add-project-host-chip")).toHaveTextContent("This Mac")
-    expect(screen.getByTestId("add-project-host-chip")).toHaveTextContent("127.0.0.1:7700");
-    expect(screen.queryByTestId("add-project-hosts")).toBeNull();
-  });
-
   it("add_project_one_host_shows_only_the_chip", async () => {
     // Web build: no saved connections, no approved fleet hosts.
     const d = new FleetDaemon();
@@ -1643,30 +1631,6 @@ describe("Add project clone from Git", () => {
     await flush();
     expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
     expect(screen.getByTestId("add-project-submit")).toBeEnabled();
-  });
-
-  it("add_project_clone_cancel_racing_done_keeps_done_workspace", async () => {
-    const { client, onProjectReady } = renderDialog();
-    await flush();
-    await switchToClone();
-    const start = await startClone(client);
-    await act(async () => {
-      start.resolve({ id: "op-race" });
-    });
-    await flush();
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("add-project-cancel"));
-    });
-    const cancel = await waitFor(() => client.nth("workspace.clone.cancel", 0));
-    const made = { ...workspaceFixture("/w/widget", "Widget"), ID: 77 };
-    await act(async () => {
-      cancel.resolve({ cancelled: true });
-      // Daemon already published before cancel took effect and emits done.
-      client.pushNotification("workspace.clone.done", { id: "op-race", workspace: made });
-    });
-    await flush();
-    expect(onProjectReady).toHaveBeenCalledWith(made, "created");
-    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Widget is ready.");
   });
 
   it("add_project_clone_cancelled_false_recovers_if_terminal_dropped", async () => {

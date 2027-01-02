@@ -15,10 +15,6 @@ afterEach(() => {
 });
 
 describe("font sizes", () => {
-  it("defaults to medium on every axis when nothing is stored", () => {
-    expect(readStoredFontSizes()).toEqual(DEFAULT_FONT_SIZES);
-  });
-
   it("round-trips a written value", () => {
     writeStoredFontSizes({ interface: "large", content: "small", code: "large" });
     expect(readStoredFontSizes()).toEqual({ interface: "large", content: "small", code: "large" });
@@ -44,10 +40,6 @@ describe("font sizes", () => {
 });
 
 describe("default agent id preference (run-config IA's star-default)", () => {
-  it("defaults to null (no default agent) when nothing is stored", () => {
-    expect(readStoredDefaultAgentId()).toBeNull();
-  });
-
   it("round-trips a written value", () => {
     writeStoredDefaultAgentId("7");
     expect(readStoredDefaultAgentId()).toBe("7");

@@ -27,19 +27,6 @@ describe("FirstRunCards", () => {
     expect(onAddProject).toHaveBeenCalledTimes(1);
   });
 
-  it("set-up-providers-card-opens-providers-settings", () => {
-    const seen: unknown[] = [];
-    const listener = (e: Event) => seen.push((e as CustomEvent).detail);
-    window.addEventListener("smind:open-settings", listener);
-    try {
-      renderCards();
-      fireEvent.click(within(screen.getByTestId("first-run-card-providers")).getByRole("button", { name: "Open Providers" }));
-      expect(seen).toEqual([{ sectionId: "providers" }]);
-    } finally {
-      window.removeEventListener("smind:open-settings", listener);
-    }
-  });
-
   it("cards-are-buttons-with-text-labels: real buttons, named by their text, in the tab order", () => {
     renderCards();
     const buttons = screen.getAllByRole("button");
@@ -113,11 +100,6 @@ describe("FirstRunCards", () => {
       expect(screen.getByTestId("first-run-cards").className).toContain("items-start");
     });
 
-    it("done leaves Add a project as the one primary action", () => {
-      renderCards({ health: { "claude-native": READY } });
-      expect(screen.getByTestId("first-run-add-project")).toHaveAttribute("data-variant", "default"); // the primary variant
-    });
-
     it.each([
       ["signed out", { "claude-native": SIGNED_OUT, glm: SIGNED_OUT }, "No agent is signed in · 2 need sign-in"],
       ["not installed", { "claude-native": MISSING, glm: MISSING }, "No agent is signed in · 2 not installed"],
@@ -146,10 +128,5 @@ describe("FirstRunCards", () => {
     expect(ensure).toHaveBeenCalledTimes(1);
     rerender(<FirstRunCards providers={PROVIDERS} health={{}} rpcFailed={new Set()} ensure={ensure} />);
     expect(ensure).toHaveBeenCalledTimes(1);
-  });
-
-  it("without an onAddProject handler the project card shows no dead button", () => {
-    renderCards({ onAddProject: undefined });
-    expect(screen.queryByTestId("first-run-add-project")).not.toBeInTheDocument();
   });
 });

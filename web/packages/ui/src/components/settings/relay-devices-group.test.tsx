@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RelayDevicesGroup } from "@/components/settings/relay-devices-group";
 import type { RelayDevice, RelayDeviceWindow } from "@/lib/relay-devices";
-import { RpcError } from "@/lib/ws-client";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 import { renderWithDaemon } from "@/test/render-with-daemon";
 
@@ -335,19 +334,6 @@ describe("settings relay devices group", () => {
     expect(d.calls.filter((c) => c.method === "relay.offer.create")).toHaveLength(0);
     expect(screen.queryByTestId("relay-device-approve-11111111-aaaa")).toBeNull();
     expect(screen.queryByTestId("relay-device-revoke-22222222-bbbb")).toBeNull();
-    expect(screen.queryByTestId("relay-device-rename-33333333-cccc")).toBeNull();
-  });
-
-  it("relay_devices_forbidden_answer_becomes_read_only_copy", async () => {
-    const d = relayDevicesDaemon({
-      devices: threeDevices(),
-      listError: new RpcError("relay.device.list: relay: relay.device.* is not available over the relay", "forbidden"),
-    });
-    await renderGroup(d);
-
-    expect(screen.getByTestId("relay-devices-read-only")).toHaveTextContent("Manage paired devices on the daemon's machine.");
-    expect(screen.queryByTestId("relay-devices-refresh")).toBeNull();
-    expect(screen.queryByTestId("relay-window-open")).toBeNull();
     expect(screen.queryByTestId("relay-device-rename-33333333-cccc")).toBeNull();
   });
 

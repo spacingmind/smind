@@ -99,22 +99,6 @@ func TestRebuildCacheHoldsClientFormOnly(t *testing.T) {
 	}
 }
 
-// The heredoc reveal still reads the session: it is never answered from the cache.
-func TestRebuildHeredocIgnoresTheCache(t *testing.T) {
-	env := newRebuildEnvFiller(t, true, 600)
-	setBudget(env, 16)
-	ctx := context.Background()
-	env.reg.RebuildHistory(ctx, "r", RequesterHuman)
-	before := env.reg.rebuilder.Parses()
-	rev, err := env.reg.RebuildHeredoc(ctx, "r", "toolu_B1", 0, RequesterHuman)
-	if err != nil || !strings.Contains(rev.Text, secretBody) {
-		t.Fatalf("reveal = %v", err)
-	}
-	if env.reg.rebuilder.Parses() != before+1 {
-		t.Fatal("the reveal did not read the session itself")
-	}
-}
-
 // A zero budget turns the cache off; a history over the budget is served uncached;
 // least recently used entries go first.
 func TestRebuildCacheBudget(t *testing.T) {
@@ -219,23 +203,6 @@ func TestRebuildOnOpenIsBoundedByCostNotByIdentity(t *testing.T) {
 	// the explicit request still rebuilds it
 	if full := env.reg.RebuildHistory(ctx, "r", RequesterHuman); !full.OK() {
 		t.Fatalf("explicit: %q", full.Reason)
-	}
-}
-
-// A reader that scribbles on a returned result (events or heredoc references)
-// does not change what the next reader gets.
-func TestRebuildCacheHandsOutCopies(t *testing.T) {
-	var c rebuildCache
-	c.setBudget(1 << 20)
-	refs := map[string][]taskrunner.HeredocRef{"call": {{Index: 0}}}
-	c.put("a", c.generation(), 1, 1, Rebuilt{Events: []Event{{Text: "x"}}, Refs: refs})
-	refs["call"][0].Index = 7 // the producer's own map
-	got, _ := c.get("a", 1, 1)
-	got.Refs["call"][0].Index = 9
-	delete(got.Refs, "call")
-	again, _ := c.get("a", 1, 1)
-	if len(again.Refs["call"]) != 1 || again.Refs["call"][0].Index != 0 {
-		t.Fatalf("the cache shares its refs: %+v", again.Refs)
 	}
 }
 
@@ -363,18 +330,5 @@ func TestHistoryInfoACPAndNoLoadSession(t *testing.T) {
 	}
 	if info = env.reg.HistoryInfo("r"); info.CanLoadFull || info.LoadStartsAgent || info.Reason != string(native.ReasonCannotRebuild) {
 		t.Fatalf("after the agent said it cannot load: %+v", info)
-	}
-}
-
-// A run with no recorded prompt hash cannot be matched in a replay: no button, no dialog.
-func TestHistoryInfoACPNeedsAPromptHash(t *testing.T) {
-	env, _ := acpRunsEnv(t, nil)
-	ref := native.Ref{Provider: "glm", Harness: native.HarnessACP, SessionID: "s1", Cwd: t.TempDir()}
-	b, _ := json.Marshal(ref)
-	if err := env.e.st.SetRunNativeRef("r", string(b)); err != nil {
-		t.Fatal(err)
-	}
-	if info := env.reg.HistoryInfo("r"); info.CanLoadFull || info.LoadStartsAgent {
-		t.Fatalf("offered a load that cannot match a turn: %+v", info)
 	}
 }

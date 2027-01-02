@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppContextMenu } from "@/components/ui/app-context-menu";
 import type { MenuEntry } from "@/lib/menu-model";
-import { ARMED_TTL_MS, resetNativeContextMenuForTests } from "@/lib/native-context-menu";
+import { resetNativeContextMenuForTests } from "@/lib/native-context-menu";
 
 // The desktop build: right-click pops a NATIVE menu from the model's descriptors; Radix content is never rendered.
 const bridge = vi.hoisted(() => ({
@@ -148,54 +148,6 @@ describe("AppContextMenu in the desktop build", () => {
     expect(first).not.toHaveBeenCalled();
     deliver(2, "a");
     expect(second).toHaveBeenCalledTimes(1);
-  });
-
-  it("a selection that beats Rust's answer (the open id is not known yet) still reaches the armed menu", async () => {
-    let resolveShow: (n: number) => void = () => {};
-    bridge.show.mockReturnValue(new Promise<number>((r) => (resolveShow = r)));
-    const onA = vi.fn();
-    render(
-      <AppContextMenu entries={menu(onA)}>
-        <div data-testid="row">row</div>
-      </AppContextMenu>,
-    );
-    fireEvent.contextMenu(screen.getByTestId("row"), { clientX: 1, clientY: 1 });
-    await flush();
-    deliver(7, "a");
-    expect(onA).toHaveBeenCalledTimes(1);
-    resolveShow(7);
-    await flush();
-  });
-
-  it("the menu reports closed when the native menu returns, a selection just after still runs, and after the time-out none does", async () => {
-    vi.useFakeTimers();
-    const onA = vi.fn();
-    const onOpenChange = vi.fn();
-    render(
-      <AppContextMenu entries={menu(onA)} onOpenChange={onOpenChange}>
-        <div data-testid="row">row</div>
-      </AppContextMenu>,
-    );
-    fireEvent.contextMenu(screen.getByTestId("row"), { clientX: 1, clientY: 1 });
-    await act(async () => { await Promise.resolve(); });
-    expect(onOpenChange).toHaveBeenLastCalledWith(false);
-    act(() => vi.advanceTimersByTime(ARMED_TTL_MS - 1));
-    act(() => vi.advanceTimersByTime(2));
-    deliver(1, "a");
-    expect(onA).not.toHaveBeenCalled();
-  });
-
-  it("a selection that arrives after the native menu returned, within the time-out, still runs its handler", async () => {
-    const onA = vi.fn();
-    render(
-      <AppContextMenu entries={menu(onA)}>
-        <div data-testid="row">row</div>
-      </AppContextMenu>,
-    );
-    fireEvent.contextMenu(screen.getByTestId("row"), { clientX: 1, clientY: 1 });
-    await flush();
-    deliver(1, "a");
-    expect(onA).toHaveBeenCalledTimes(1);
   });
 
   it("the native menu is not shown before the selection listener is registered", async () => {

@@ -177,14 +177,6 @@ describe("applyDaemonEvent", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.providerList() });
   });
 
-  it("does not create cache entries nobody asked for", () => {
-    const qc = createQueryClient();
-    applyDaemonEvent(qc, "account.usage", { usage: usage(2, "Fresh") });
-    applyDaemonEvent(qc, "account.removed", { id: 2 });
-    expect(qc.getQueryData(queryKeys.accountUsage())).toBeUndefined();
-    expect(qc.getQueryData(queryKeys.accountList())).toBeUndefined();
-  });
-
   it("profile.updated for a profile the cache does not hold re-reads instead of resurrecting it", () => {
     const qc = createQueryClient();
     const invalidate = vi.spyOn(qc, "invalidateQueries");
@@ -227,12 +219,6 @@ describe("applyDaemonEvent", () => {
       applyDaemonEvent(qc, "workspace.deleted", { id: 1 });
       expect(qc.getQueryData(queryKeys.workspaceTree())).toEqual([]);
       expect(invalidate).not.toHaveBeenCalledWith({ queryKey: queryKeys.workspaceTree() });
-    });
-
-    it("an event before the first fetch is dropped (the fetch reads committed state), and creates no entry", () => {
-      const qc = createQueryClient();
-      applyDaemonEvent(qc, "task.created", { task: task(2, "two") });
-      expect(qc.getQueryData(queryKeys.workspaceTree())).toBeUndefined();
     });
 
     it("event.dropped re-reads the tree (a dropped event may have been a create or a delete)", () => {

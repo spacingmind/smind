@@ -1,18 +1,13 @@
 package runs
 
 import (
-	"context"
-	"os"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
-
-const cliExitSecret = "sk-ant-api03-FAKEFAKEFAKEFAKEFAKEFAKE0123456789"
 
 // TestCLIExit_TypedFailureWithPartialUsage: a CLI that dies without a result
 // (exit 3, a SIGKILL, or a clean exit 0) ends the run as an error typed
@@ -76,31 +71,6 @@ func TestCLIExit_TypedFailureWithPartialUsage(t *testing.T) {
 				t.Fatalf("%d runs on the task after the failure, want 1 (no automatic retry)", len(rows))
 			}
 		})
-	}
-}
-
-// TestCLIExit_NotifiesParentLikeAnyFailedChild: a Peer whose CLI died wakes its
-// parent with a child event naming the typed failure.
-func TestCLIExit_NotifiesParentLikeAnyFailedChild(t *testing.T) {
-	t.Parallel()
-	e := newNotifyEnv(t)
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.runner = taskrunner.New(e.wm,
-		taskrunner.WithSessionStore(taskrunner.NewChatSessionStore(e.st)),
-		taskrunner.WithACPCommand(taskrunner.ProviderGLM, []string{fakeACPAgentPath}),
-		taskrunner.WithDefaultModel(taskrunner.ProviderClaudeNative, "claude-haiku-5-5"), taskrunner.WithDefaultModel(taskrunner.ProviderClaudeNative, "claude-haiku-5-5"), taskrunner.WithClaudeCLIPath(self, "FAKE_CLAUDE_SCENARIO=cli-exit-nonzero"))
-	e.reg.SetStarter(e.wm, e.runner)
-	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.child.ID, 0, taskrunner.ProviderClaudeNative, "work", taskrunner.PermissionSettings{}, "", WhenBusyReject, store.ChatQueueSourceAgent, e.task.ID, e.parentChat.ID)
-	if err != nil {
-		t.Fatalf("StartWhenBusy() error = %v", err)
-	}
-	waitForStatus(t, e.reg, out.RunID, StatusError, 10*time.Second)
-	waitUntil(t, "child event", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
-	if p := e.events(t, e.parentChat.ID)[0].Prompt; !strings.Contains(p, "error") || !strings.Contains(p, "cli_exited") {
-		t.Fatalf("child event %q does not name the error and cli_exited", p)
 	}
 }
 

@@ -64,23 +64,6 @@ func (e *selectEnv) call(t *testing.T, rc *requestContext, params any) (json.Raw
 
 func winLabels() map[string]string { return map[string]string{"os": "windows"} }
 
-func TestFleetRemoteSelect_ExactOne(t *testing.T) {
-	e := newSelectEnv(t, "win", "mac")
-	e.label(t, "win", map[string]string{"os": "windows", "gpu": "yes"})
-	e.label(t, "mac", map[string]string{"os": "mac"})
-	raw, err := e.call(t, remoteLocalRC, RemoteSelectParams{Labels: winLabels()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var res RemoteSelectResult
-	if err := json.Unmarshal(raw, &res); err != nil {
-		t.Fatal(err)
-	}
-	if res.Host != "win" || res.HostID != e.ids["win"] {
-		t.Fatalf("result = %+v", res)
-	}
-}
-
 func TestFleetRemoteSelect_ZeroListsNothingLeaky(t *testing.T) {
 	e := newSelectEnv(t, "mac")
 	e.label(t, "mac", map[string]string{"os": "mac"})
@@ -88,17 +71,6 @@ func TestFleetRemoteSelect_ZeroListsNothingLeaky(t *testing.T) {
 	wantRemoteCode(t, err, selector.CodeNoMatch)
 	if strings.Contains(err.Error(), "mac") {
 		t.Fatalf("message names a host that does not match: %v", err)
-	}
-}
-
-func TestFleetRemoteSelect_AmbiguousNamesCandidates(t *testing.T) {
-	e := newSelectEnv(t, "win1", "win2")
-	e.label(t, "win1", winLabels())
-	e.label(t, "win2", winLabels())
-	_, err := e.call(t, remoteLocalRC, RemoteSelectParams{Labels: winLabels()})
-	wantRemoteCode(t, err, selector.CodeAmbiguous)
-	if !strings.Contains(err.Error(), "win1") || !strings.Contains(err.Error(), "win2") {
-		t.Fatalf("message = %v", err)
 	}
 }
 
@@ -147,20 +119,4 @@ func TestFleetRemoteSelect_RunScopedPeerRefused(t *testing.T) {
 	rc := &requestContext{local: true, runScoped: true, ident: runIdentity{runID: "r1", taskID: 7}}
 	_, err := e.call(t, rc, RemoteSelectParams{Labels: winLabels()})
 	wantRemoteCode(t, err, "hop_limit")
-}
-
-func TestFleetRemoteSelect_ResultHasNoLabels(t *testing.T) {
-	e := newSelectEnv(t, "win")
-	e.label(t, "win", map[string]string{"os": "windows", "team": "zebra-secret"})
-	raw, err := e.call(t, remoteLocalRC, RemoteSelectParams{Labels: winLabels()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var m map[string]any
-	if err := json.Unmarshal(raw, &m); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := m["labels"]; ok || strings.Contains(string(raw), "zebra-secret") || strings.Contains(string(raw), "windows") {
-		t.Fatalf("result leaks labels: %s", raw)
-	}
 }

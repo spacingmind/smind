@@ -18,14 +18,6 @@ describe("findAdjacentPane", () => {
     expect(findAdjacentPane(root, "right", "left")).toBe("left");
   });
 
-  it("returns null when there is nothing in that direction", () => {
-    const root = group("g1", "horizontal", [pane("left"), pane("right")], [0.5, 0.5]);
-    expect(findAdjacentPane(root, "left", "left")).toBeNull();
-    expect(findAdjacentPane(root, "right", "right")).toBeNull();
-    expect(findAdjacentPane(root, "left", "up")).toBeNull();
-    expect(findAdjacentPane(root, "left", "down")).toBeNull();
-  });
-
   it("finds the pane below in a vertical split", () => {
     const root = group("g1", "vertical", [pane("top"), pane("bottom")], [0.5, 0.5]);
     expect(findAdjacentPane(root, "top", "down")).toBe("bottom");

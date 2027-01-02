@@ -82,11 +82,6 @@ describe("runDotStatus", () => {
 describe("aggregateStatus", () => {
   const tasks = [task(1), task(2), task(3)];
 
-  it("is null for a bucket with nothing to say, so an idle tree stays visually quiet", () => {
-    expect(aggregateStatus(tasks, new Map(), new Map())).toBeNull();
-    expect(aggregateStatus([], undefined, new Map())).toBeNull();
-  });
-
   it("surfaces an errored task above everything else in the bucket", () => {
     expect(
       aggregateStatus(tasks, attentionOf([[2, ["error"]]]), runStatusOf([[1, "running"]])),

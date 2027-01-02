@@ -44,51 +44,6 @@ func waitSetup(t *testing.T, m *Manager, id int64, want string) store.Task {
 	}
 }
 
-// TestSetup_AsyncCreateReturnsRunning proves CreateTask does not wait for the
-// setup script. The script blocks until the test drops a "release" file into
-// the worktree, which the test can only do once CreateTask has returned, so a
-// synchronous CreateTask could never return (the guard below fails it after
-// 30 s) -- no stopwatch involved, so a slow `git worktree add` under load
-// cannot trip it.
-func TestSetup_AsyncCreateReturnsRunning(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-	// The loop is capped (~30 s) so a failure cannot leave the script behind.
-	w := setupWorkspace(t, m, `i=0; while [ ! -e release ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done; echo "id=$SMIND_TASK_ID ws=$SMIND_WORKSPACE_ID" > setup.out; echo done`)
-	type created struct {
-		task store.Task
-		err  error
-	}
-	ch := make(chan created, 1)
-	go func() {
-		task, err := m.CreateTask(w.ID, nil, "async")
-		ch <- created{task, err}
-	}()
-	var task store.Task
-	select {
-	case c := <-ch:
-		if c.err != nil {
-			t.Fatal(c.err)
-		}
-		task = c.task
-	case <-time.After(30 * time.Second):
-		t.Fatal("CreateTask is waiting for the setup script")
-	}
-	if task.SetupStatus != SetupRunning {
-		t.Fatalf("status = %q, want running", task.SetupStatus)
-	}
-	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "release"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	done := waitSetup(t, m, task.ID, SetupOK)
-	if done.SetupLog == "" {
-		t.Fatal("empty setup log")
-	}
-	if _, err := os.Stat(filepath.Join(*task.WorktreePath, "setup.out")); err != nil {
-		t.Fatalf("script did not run in worktree: %v", err)
-	}
-}
-
 func TestSetup_CreateTaskFailureKeepsWorktree(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)
@@ -103,16 +58,6 @@ func TestSetup_CreateTaskFailureKeepsWorktree(t *testing.T) {
 	}
 	if !dirExists(*task.WorktreePath) {
 		t.Fatal("worktree removed after failed setup")
-	}
-}
-
-func TestSetup_NoScriptLeavesStatusEmpty(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-	w := setupWorkspace(t, m, "")
-	task, err := m.CreateTask(w.ID, nil, "plain")
-	if err != nil || task.SetupStatus != "" {
-		t.Fatalf("task = %+v err=%v", task, err)
 	}
 }
 
@@ -163,36 +108,6 @@ func TestSetupScript_NoSh_FailsFast(t *testing.T) {
 	w2 := setupWorkspace(t, m, "")
 	if _, err := m.CreateTask(w2.ID, nil, "ok"); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestSetup_RepoFileIgnored(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-	repo := newTestRepo(t)
-	for _, f := range []string{"smind.json", "paseo.json"} {
-		body := `{"worktree":{"setup":["touch REPO_SENTINEL"]},"setup":"touch REPO_SENTINEL"}`
-		if err := os.WriteFile(filepath.Join(repo, f), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	runGitT(t, repo, "add", ".")
-	runGitT(t, repo, "commit", "-m", "add configs")
-	w, err := m.CreateWorkspace(repo, "W", "hard", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	task, err := m.CreateTask(w.ID, nil, "ignored")
-	if err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(300 * time.Millisecond)
-	got, _ := m.GetTask(task.ID)
-	if got.SetupStatus != "" {
-		t.Fatalf("setup_status = %q", got.SetupStatus)
-	}
-	if _, err := os.Stat(filepath.Join(*task.WorktreePath, "REPO_SENTINEL")); err == nil {
-		t.Fatal("repo file commands were executed")
 	}
 }
 

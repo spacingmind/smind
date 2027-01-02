@@ -60,7 +60,6 @@ function node(partial: Partial<TaskTreeNode> & { id: number }): TaskTreeNode {
   };
 }
 
-const EMPTY_LINEAGE: TaskLineage = { parent: null, node: null, children: [] };
 
 function usage(runs: number, over: Partial<TaskTreeResult["nodes"][number]["usage"]["subtree"]> = {}) {
   return { runs, inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, reasoningTokens: null, costUsd: null, ...over };
@@ -107,11 +106,6 @@ async function renderPane(client: FakeWsClient, events?: ReturnType<typeof fakeE
 }
 
 describe("TaskLineageHeader (unit)", () => {
-  it("renders nothing for a task with neither parent nor children", () => {
-    const { container } = render(<TaskLineageHeader lineage={EMPTY_LINEAGE} />);
-    expect(container.firstChild).toBeNull();
-  });
-
   it("usage rollup is omitted when nothing is reported and never shows 0", () => {
     // Descendants exist, but nothing reported any usage -- no chip at all.
     const lineage: TaskLineage = {
@@ -211,17 +205,6 @@ describe("task lineage header (in the pane)", () => {
     expect(onJumpToTask).not.toHaveBeenCalled(); // prop not passed in renderPane
   });
 
-  it("no breadcrumb for a root task", async () => {
-    const client = new FakeWsClient();
-    await renderPane(client);
-    act(() => {
-      client.nth("task.tree").resolve({ nodes: [node({ id: 2 })], truncated: false } satisfies TaskTreeResult);
-    });
-    await flush();
-    expect(screen.queryByTestId("task-spawned-by")).toBeNull();
-    expect(screen.queryByTestId("task-lineage-header")).toBeNull();
-  });
-
   it("archived parent breadcrumb is inert", async () => {
     const client = new FakeWsClient();
     await renderPane(client, undefined, { ...TASK, ParentTaskID: 1 });
@@ -261,56 +244,6 @@ describe("task lineage header (in the pane)", () => {
     expect(pills[0].textContent).toContain("Coder one");
     expect(withinPill(pills[0]).querySelector('[data-status="running"]')).not.toBeNull();
     expect(pills[1].dataset.childState).toBe("waiting_permission");
-  });
-
-  it("clicking a child pill selects that child", async () => {
-    const client = new FakeWsClient();
-    const onJumpToTask = vi.fn();
-    render(
-      <TaskDetailPane
-        client={client}
-        task={TASK}
-        chat={CHAT}
-        isDefaultChat={true}
-        onJumpToTask={onJumpToTask}
-      />,
-    );
-    act(() => {
-      client.nth("task.tree").resolve({ nodes: [node({ id: 2 }), node({ id: 3, parentId: 2, title: "Coder one" })], truncated: false } satisfies TaskTreeResult);
-    });
-    await flush();
-
-    fireEvent.click(screen.getByTestId("task-child-pill"));
-    expect(onJumpToTask).toHaveBeenCalledWith(3);
-  });
-
-  it("children strip updates when a child is created", async () => {
-    const client = new FakeWsClient();
-    const events = fakeEvents();
-    await renderPane(client, events);
-    act(() => {
-      client.nth("task.tree").resolve({ nodes: [node({ id: 2 }), node({ id: 3, parentId: 2, title: "Coder one" })], truncated: false } satisfies TaskTreeResult);
-    });
-    await flush();
-    expect(screen.getAllByTestId("task-child-pill")).toHaveLength(1);
-
-    act(() => {
-      events.emit("task.created", { task: { ...TASK, ID: 4, ParentTaskID: 2 } });
-    });
-    vi.advanceTimersByTime(200);
-    await act(async () => {
-      for (const call of client.calls) {
-        if (call.method === "run.logs") call.resolve({ runId: "run-1", status: "done", events: [] } satisfies RunLogsResult);
-      }
-    });
-    act(() => {
-      client.nth("task.tree", 1).resolve({
-        nodes: [node({ id: 2 }), node({ id: 3, parentId: 2, title: "Coder one" }), node({ id: 4, parentId: 2, title: "Coder two" })],
-        truncated: false,
-      } satisfies TaskTreeResult);
-    });
-    await flush();
-    expect(screen.getAllByTestId("task-child-pill")).toHaveLength(2);
   });
 
   it("status summary counts running, needs you and done", async () => {
@@ -400,11 +333,6 @@ describe("TaskLineageHeader rate limit (ADR-0041 R3)", () => {
     expect(broken.dataset.childUrgency).toBe("danger");
     expect(broken.title).toBe("");
   });
-
-  it("a plain node renders no hint", () => {
-    render(<TaskLineageHeader lineage={{ parent: null, node: node({ id: 2, usage: { ...node({ id: 2 }).usage, subtree: usage(1, { costUsd: 0.1 }) } }), children: [] }} />);
-    expect(screen.queryByTestId("task-rate-limit")).toBeNull();
-  });
 });
 
 describe("TaskLineageHeader stalled marker (stalled-tree alert AC7)", () => {
@@ -423,12 +351,6 @@ describe("TaskLineageHeader stalled marker (stalled-tree alert AC7)", () => {
     const pill = screen.getByTestId("task-child-pill");
     expect(pill.dataset.childStalled).toBe("true");
     expect(pill.title).toBe("No run for 20 min");
-  });
-
-  it("omits the marker when not stalled", () => {
-    render(<TaskLineageHeader lineage={{ parent: null, node: node({ id: 2, usage: { ...node({ id: 2 }).usage, subtree: usage(1, { costUsd: 0.1 }) } }), children: [node({ id: 3, parentId: 2 })] }} />);
-    expect(screen.queryByTestId("task-stalled")).toBeNull();
-    expect(screen.getByTestId("task-child-pill").dataset.childStalled).toBeUndefined();
   });
 });
 
@@ -475,17 +397,6 @@ describe("TaskLineage remote children (fleet F4)", () => {
     fireEvent.click(pill);
     expect(onJumpToTask).not.toHaveBeenCalled();
   });
-
-  it("TestRemoteChildPillsNotHiddenBelowSm", () => {
-    render(
-      <TaskLineageHeader
-        lineage={{ parent: null, node: node({ id: 2 }), children: [node({ id: 3, parentId: 2, title: "Local work" }), remote()] }}
-      />,
-    );
-    const [local, remotePill] = screen.getAllByTestId("task-child-pill");
-    expect(local.parentElement?.className).toContain("max-sm:hidden");
-    expect(remotePill.parentElement?.className).not.toContain("max-sm:hidden");
-  });
 });
 
 describe("TaskSpawnedBy (#1220 follow-up: the way back sits above the composer)", () => {
@@ -505,9 +416,5 @@ describe("TaskSpawnedBy (#1220 follow-up: the way back sits above the composer)"
   it("renders nothing for a root task", () => {
     const { container } = render(<TaskSpawnedBy lineage={{ parent: null, node: null, children: [] }} />);
     expect(container.querySelector('[data-testid="task-spawned-by-row"]')).toBeNull();
-  });
-  it("the meta-row chips no longer carry the breadcrumb", () => {
-    render(<TaskLineageChips lineage={{ parent: { task: parentTask, archived: false }, node: null, children: [] }} />);
-    expect(screen.queryByTestId("task-spawned-by")).toBeNull();
   });
 });

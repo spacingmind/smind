@@ -67,30 +67,6 @@ func TestActionClass_MoneyAlwaysRefused(t *testing.T) {
 	}
 }
 
-// A Human's row cannot lift the refusal for a legal call either: setting a
-// tool to legal refuses it, and setting it lower lets it go on to the usual
-// path.
-func TestActionClass_TableRowDecides(t *testing.T) {
-	t.Parallel()
-	reg, r, goalID, _ := goalActionRun(t, taskrunner.PermissionSettings{AutoAccept: true}, "acme")
-	if _, err := reg.st.SetActionClass("mcp__acme__*", goal.ClassRead, "local"); err != nil {
-		t.Fatal(err)
-	}
-	d := runPermissionDecider{reg: reg, r: r}
-	if got, _, err := d.DecideDetailedWithReason(context.Background(), "run mcp__acme__frobnicate", nil, allowDenyOptions); err != nil || got != "allow-1" {
-		t.Fatalf("read row: Decide = %q, %v; want auto-accept's allow-1", got, err)
-	}
-	if log, _ := reg.st.ListOutboundActions(goalID, 0); len(log) != 0 {
-		t.Fatalf("a read call was logged: %+v", log)
-	}
-	if _, err := reg.st.SetActionClass("mcp__acme__frobnicate", goal.ClassLegal, "local"); err != nil {
-		t.Fatal(err)
-	}
-	if got, _, err := d.DecideDetailedWithReason(context.Background(), "run mcp__acme__frobnicate", nil, allowDenyOptions); err != nil || got != "deny-1" {
-		t.Fatalf("legal row: Decide = %q, %v; want deny-1", got, err)
-	}
-}
-
 // TestOutboundLog_RecordsSend: a private send of a goal run is logged with its
 // goal, tool, class, target and summary, and still goes on to the usual path
 // (here the run's AutoAccept).

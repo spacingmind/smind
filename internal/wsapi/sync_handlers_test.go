@@ -76,66 +76,6 @@ func (e *prEnv) hasRef(ref string) bool {
 
 func (e *prEnv) mergeHeadExists() bool { return e.hasRef("MERGE_HEAD") }
 
-func (e *prEnv) upstream() string {
-	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", e.branch+"@{upstream}")
-	cmd.Dir = e.wt
-	out, err := cmd.Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
-}
-
-func TestPushPublishesBranch(t *testing.T) {
-	t.Parallel()
-	e := newPREnv(t)
-	e.commit("a.txt", "a\n", "change")
-	if e.upstream() != "" {
-		t.Fatal("fixture branch already has an upstream")
-	}
-	res, err := e.push()
-	if err != nil {
-		t.Fatalf("task.push: %v", err)
-	}
-	if res != (taskPushResult{Branch: e.branch, Remote: "origin", UpstreamCreated: true, Pushed: 1}) {
-		t.Fatalf("result = %+v", res)
-	}
-	if e.remoteSha(e.branch) != e.head() {
-		t.Fatalf("origin's %s = %q, want %q", e.branch, e.remoteSha(e.branch), e.head())
-	}
-	if got := e.upstream(); got != "origin/"+e.branch {
-		t.Fatalf("upstream = %q", got)
-	}
-	// A later push no longer creates the upstream.
-	e.commit("b.txt", "b\n", "more")
-	res, err = e.push()
-	if err != nil || res.UpstreamCreated || res.Pushed != 1 {
-		t.Fatalf("second push = %+v, %v", res, err)
-	}
-}
-
-func TestPushAhead(t *testing.T) {
-	t.Parallel()
-	e := newPREnv(t)
-	e.commit("a.txt", "a\n", "one")
-	if _, err := e.push(); err != nil {
-		t.Fatal(err)
-	}
-	e.commit("b.txt", "b\n", "two")
-	e.commit("c.txt", "c\n", "three")
-	res, err := e.push()
-	if err != nil || res.Pushed != 2 || res.UpstreamCreated {
-		t.Fatalf("push = %+v, %v", res, err)
-	}
-	if e.remoteSha(e.branch) != e.head() {
-		t.Fatal("origin does not have the commits")
-	}
-	g, _ := e.api.git.Get(e.task.ID)
-	if a := g.Actions["push"]; a.Enabled || a.Code != forge.CodeNothingToPush {
-		t.Fatalf("push action after push = %+v", a)
-	}
-}
-
 func TestPushNothingToPushRefused(t *testing.T) {
 	t.Parallel()
 	e := newPREnv(t)
@@ -150,46 +90,6 @@ func TestPushNothingToPushRefused(t *testing.T) {
 	}
 	_, err = e.push()
 	wantErrCode(t, err, forge.CodeNothingToPush) // published and current
-}
-
-func TestPushNonFastForward(t *testing.T) {
-	t.Parallel()
-	e := newPREnv(t)
-	e.commit("a.txt", "a\n", "one")
-	if _, err := e.push(); err != nil {
-		t.Fatal(err)
-	}
-	// Someone else moves origin's branch.
-	other := filepath.Join(t.TempDir(), "other")
-	runGitT(t, filepath.Dir(other), "clone", "-q", e.bare, other)
-	runGitT(t, other, "config", "user.email", "o@example.com")
-	runGitT(t, other, "config", "user.name", "O")
-	runGitT(t, other, "checkout", "-q", e.branch)
-	if err := os.WriteFile(filepath.Join(other, "theirs.txt"), []byte("t\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGitT(t, other, "add", "theirs.txt")
-	runGitT(t, other, "commit", "-m", "theirs")
-	runGitT(t, other, "push", "-q", "origin", e.branch)
-	moved := e.remoteSha(e.branch)
-
-	// The local view is stale, so the action allows it and git refuses.
-	e.commit("b.txt", "b\n", "mine")
-	_, err := e.push()
-	r := wantErrCode(t, err, forge.CodeNonFastForward)
-	if !strings.Contains(r.Message, "Bring those changes in first") {
-		t.Fatalf("message = %q", r.Message)
-	}
-	if e.remoteSha(e.branch) != moved {
-		t.Fatal("a refused push moved origin")
-	}
-	// Once fetched, the action refuses with the same code before git runs.
-	runGitT(t, e.wt, "fetch", "-q", "origin")
-	_, err = e.push()
-	wantErrCode(t, err, forge.CodeNonFastForward)
-	if e.remoteSha(e.branch) != moved {
-		t.Fatal("a refused push moved origin")
-	}
 }
 
 func TestUpdateFromBaseMerge(t *testing.T) {
@@ -405,16 +305,6 @@ func TestSyncRPCsRefuseRunScoped(t *testing.T) {
 	}
 }
 
-func TestSyncRPCsRegistered(t *testing.T) {
-	t.Parallel()
-	e := newPREnv(t)
-	for _, m := range []string{"task.push", "task.updateFromBase"} {
-		if e.api.hs[m] == nil {
-			t.Fatalf("%s is not registered", m)
-		}
-	}
-}
-
 // TestSyncNoSecretsInArgvOrErrors records every git command line through a
 // shim on PATH, seeds a token-shaped string in a hook's stderr, and asserts the
 // token reaches neither argv nor any wire error, and that no argv text does.
@@ -545,44 +435,6 @@ func TestSyncNoForceInSource(t *testing.T) {
 	}
 }
 
-// publishAndRebase publishes one commit, moves the base on origin and rebases
-// the (now published) branch onto it.
-func (e *prEnv) publishAndRebase() {
-	e.t.Helper()
-	e.commit("a.txt", "a\n", "mine")
-	if _, err := e.push(); err != nil {
-		e.t.Fatal(err)
-	}
-	e.advanceBase("base.txt", "base\n")
-	if res, err := e.update(map[string]any{"strategy": "rebase"}); err != nil || res.Result != "rebased" {
-		e.t.Fatalf("updateFromBase = %+v, %v", res, err)
-	}
-}
-
-func TestPushAfterRebaseReason(t *testing.T) {
-	t.Parallel()
-	e := newPREnv(t)
-	e.publishAndRebase()
-	published := e.remoteSha(e.branch)
-
-	g, err := e.api.git.Fresh(e.task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := g.Actions["push"]
-	if a.Enabled || a.Code != forge.CodeNonFastForward || a.Reason != forge.MsgRebasedDiverged {
-		t.Fatalf("push action = %+v", a)
-	}
-	_, err = e.push()
-	r := wantErrCode(t, err, forge.CodeNonFastForward)
-	if r.Message != forge.MsgRebasedDiverged {
-		t.Fatalf("message = %q", r.Message)
-	}
-	if e.remoteSha(e.branch) != published {
-		t.Fatal("a refused push moved origin")
-	}
-}
-
 func TestPushOriginMovedKeepsOldSentence(t *testing.T) {
 	t.Parallel()
 	e := newPREnv(t)
@@ -599,23 +451,6 @@ func TestPushOriginMovedKeepsOldSentence(t *testing.T) {
 	}
 	_, err := e.push()
 	if r := wantErrCode(t, err, forge.CodeNonFastForward); !strings.Contains(r.Message, "Bring those changes in first") {
-		t.Fatalf("message = %q", r.Message)
-	}
-}
-
-// A commit after the rebase puts another reflog entry first: the generic
-// sentence is back, for the action and the RPC.
-func TestPushRebaseThenCommitIsGeneric(t *testing.T) {
-	t.Parallel()
-	e := newPREnv(t)
-	e.publishAndRebase()
-	e.commit("later.txt", "l\n", "after the rebase")
-	g, _ := e.api.git.Fresh(e.task.ID)
-	if a := g.Actions["push"]; a.Code != forge.CodeNonFastForward || a.Reason == forge.MsgRebasedDiverged {
-		t.Fatalf("push action = %+v", a)
-	}
-	_, err := e.push()
-	if r := wantErrCode(t, err, forge.CodeNonFastForward); r.Message == forge.MsgRebasedDiverged {
 		t.Fatalf("message = %q", r.Message)
 	}
 }

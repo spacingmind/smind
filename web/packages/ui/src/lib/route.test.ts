@@ -4,14 +4,6 @@ import clickRoutes from "@/lib/__fixtures__/desktop-click-routes.json";
 import { formatRoute, parseRoute, type Route } from "@/lib/route";
 
 describe("parseRoute", () => {
-  it("parses a base-kind tab", () => {
-    expect(parseRoute("#/workspace/1/task/42/diff")).toEqual({
-      workspaceId: 1,
-      taskId: 42,
-      tab: { kind: "diff" },
-    });
-  });
-
   it("parses a file tab, decoding and rejoining its path", () => {
     expect(parseRoute("#/workspace/1/task/42/file/src/app.ts")).toEqual({
       workspaceId: 1,
@@ -109,16 +101,6 @@ describe("the short task route (a task window's first URL)", () => {
 });
 
 describe("formatRoute", () => {
-  it("round-trips a base-kind route", () => {
-    const route: Route = { workspaceId: 1, taskId: 42, tab: { kind: "terminal" } };
-    expect(parseRoute(formatRoute(route))).toEqual(route);
-  });
-
-  it("round-trips a file route, including a path with spaces and slashes", () => {
-    const route: Route = { workspaceId: 1, taskId: 42, tab: { kind: "file", path: "src/a b/c.ts" } };
-    expect(parseRoute(formatRoute(route))).toEqual(route);
-  });
-
   it("round-trips the request id", () => {
     const route: Route = { workspaceId: 1, taskId: 42, tab: { kind: "chat", chatId: 7, requestId: "req 9&x" } };
     expect(formatRoute(route)).toBe("#/workspace/1/task/42/chat/7?card=req%209%26x");

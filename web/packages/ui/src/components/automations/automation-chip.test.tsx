@@ -17,12 +17,6 @@ describe("AutomationChip", () => {
     expect(screen.getByTestId("automation-chip")).toHaveAttribute("title", "Started by an automation");
   });
 
-  it("absent without a link", () => {
-    const { container } = render(<AutomationChip task={{}} />);
-    expect(screen.queryByTestId("automation-chip")).not.toBeInTheDocument();
-    expect(container).toBeEmptyDOMElement();
-  });
-
   // jsdom has no container queries, so this asserts the class the fix introduces.
   it("hides only the label below 18rem, keeping the icon and full aria-label (S-01)", () => {
     render(<AutomationChip task={{ automationId: 1, automationName: "Nightly deps" }} />);

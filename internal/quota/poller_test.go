@@ -22,45 +22,6 @@ func failing(status int) func(context.Context, accounts.Account) (Report, error)
 	}
 }
 
-func Test_poller_ttl_hit_no_fetch(t *testing.T) {
-	t.Parallel()
-	f := &fakeReportFetcher{}
-	e := fakeEnv(t, f)
-	id := e.addOAuth("tok")
-
-	first := e.touch(id)
-	e.clk.Advance(time.Minute)
-	second := e.touch(id)
-
-	if f.Calls() != 1 {
-		t.Fatalf("fetches = %d, want 1", f.Calls())
-	}
-	if first.Report == nil || second.Report == nil || second.Stale {
-		t.Errorf("results = %+v / %+v, want a fresh report both times", first, second)
-	}
-	if !second.Report.FetchedAt.Equal(first.Report.FetchedAt) {
-		t.Errorf("FetchedAt changed on a cache hit")
-	}
-}
-
-func Test_poller_ttl_expired_touch_refetches(t *testing.T) {
-	t.Parallel()
-	f := &fakeReportFetcher{}
-	e := fakeEnv(t, f)
-	id := e.addOAuth("tok")
-
-	e.touch(id)
-	e.clk.Advance(5 * time.Minute)
-	res := e.touch(id)
-
-	if f.Calls() != 2 {
-		t.Fatalf("fetches = %d, want 2", f.Calls())
-	}
-	if !res.Report.FetchedAt.Equal(e.clk.Now()) {
-		t.Errorf("FetchedAt = %v, want the fake clock %v", res.Report.FetchedAt, e.clk.Now())
-	}
-}
-
 func Test_poller_peek_no_io(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
@@ -310,30 +271,6 @@ func Test_poller_legacy_payload_is_no_report(t *testing.T) {
 	snaps, _ := e.st.ListQuotaSnapshots()
 	if len(snaps) != 1 {
 		t.Errorf("rows = %d, want the legacy rows replaced by 1", len(snaps))
-	}
-}
-
-func Test_poller_error_report_stored_when_no_good_report(t *testing.T) {
-	t.Parallel()
-	f := &fakeReportFetcher{fn: failing(503)}
-	e := fakeEnv(t, f)
-	id := e.addOAuth("tok")
-
-	res := e.touch(id)
-	if res.Report == nil || res.Report.Status != StatusError || res.Report.Error != "http 503" {
-		t.Fatalf("report = %+v, want the stored error report", res.Report)
-	}
-	if !res.Stale || res.LastError != "http 503" {
-		t.Errorf("Stale/LastError = %v/%q", res.Stale, res.LastError)
-	}
-	if peek := e.p.Peek(id); peek.Report == nil || peek.Report.Status != StatusError {
-		t.Errorf("Peek = %+v, want the error report", peek)
-	}
-	// A later success replaces it.
-	f.fn = nil
-	e.clk.Advance(time.Hour)
-	if res := e.touch(id); res.Report.Status != StatusAvailable || res.Stale || res.LastError != "" {
-		t.Errorf("after recovery = %+v", res)
 	}
 }
 

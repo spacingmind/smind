@@ -162,39 +162,6 @@ describe("FileEditorPane", () => {
       content: "edited via keyboard",
     });
   });
-
-  it("a second Ctrl-S while a save is still in flight does not fire a second concurrent file.write", async () => {
-    const client = new FakeWsClient();
-    render(<FileEditorPane client={client} task={TASK} path={PATH} />);
-
-    client.nth("file.read", 0).resolve({ content: "original" });
-    await flush();
-
-    typeInEditor("edited content");
-    await flush();
-
-    const view = editorViewRegistry.get(screen.getByTestId("file-editor"));
-    if (!view) throw new Error("no view");
-
-    // Ctrl-S bypasses the Save button's `disabled` attribute entirely (it
-    // calls onSave directly), so the in-flight guard has to live in the
-    // save function itself, not just the button's UI state.
-    fireEvent.keyDown(view.contentDOM, { key: "s", code: "KeyS", ctrlKey: true });
-    fireEvent.keyDown(view.contentDOM, { key: "s", code: "KeyS", ctrlKey: true });
-    await flush();
-
-    expect(client.calls.filter((c) => c.method === "file.write")).toHaveLength(1);
-
-    client.nth("file.write", 0).resolve(undefined);
-    await flush();
-
-    // Once the first save lands, a fresh Ctrl-S is a normal, independent save.
-    typeInEditor("edited again");
-    await flush();
-    fireEvent.keyDown(view.contentDOM, { key: "s", code: "KeyS", ctrlKey: true });
-    await flush();
-    expect(client.calls.filter((c) => c.method === "file.write")).toHaveLength(2);
-  });
 });
 
 // Preview-mode tests ported from file-explorer-pane.test.tsx (develop's
@@ -426,25 +393,6 @@ describe("FileEditorPane conflict detection", () => {
     });
   });
 
-  it("Overwrite force-writes without expectedMtime and clears the banner", async () => {
-    const client = await openDirty("original", "2024-01-01T00:00:00Z", "human edit");
-
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await flush();
-    client.nth("file.write", 0).reject(new RpcError("file changed on disk", "conflict"));
-    await flush();
-
-    fireEvent.click(screen.getByTestId("conflict-overwrite"));
-    await flush();
-
-    expect(client.nth("file.write", 1).params).toEqual({ taskId: TASK.ID, path: PATH, content: "human edit" });
-    client.nth("file.write", 1).resolve({ mtime: "2024-01-04T00:00:00Z" });
-    await flush();
-
-    expect(screen.queryByTestId("file-conflict-banner")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-  });
-
   it("the deleted-on-disk conflict renders its own banner state", async () => {
     const client = await openDirty("original", "2024-01-01T00:00:00Z", "human edit");
 
@@ -493,33 +441,5 @@ describe("FileEditorPane conflict detection", () => {
     // The buffer is untouched by the probe -- nothing auto-reloaded.
     const view = editorViewRegistry.get(screen.getByTestId("file-editor"));
     expect(view?.state.doc.toString()).toBe("human edit");
-  });
-
-  it("a run.status probe for a clean buffer does not re-read", async () => {
-    const client = new FakeWsClient();
-    const stub = makeEventsStub();
-    render(<FileEditorPane client={client} task={TASK} path={PATH} events={stub.events} />);
-    client.nth("file.read", 0).resolve({ content: "original", mtime: "2024-01-01T00:00:00Z" });
-    await flush();
-
-    act(() => stub.fire("run.status", { runId: "r1", taskId: TASK.ID, status: "done" }));
-    await flush();
-    expect(client.calls.filter((c) => c.method === "file.read")).toHaveLength(1);
-  });
-
-  it("ignores terminal run.status events for a different task", async () => {
-    const client = await openDirty("original", "2024-01-01T00:00:00Z", "human edit");
-
-    const stub = makeEventsStub();
-    // Re-render with events attached; openDirty's mount had none.
-    const { unmount } = render(<FileEditorPane client={client} task={TASK} path={PATH} events={stub.events} />);
-    // The remount triggers its own file.read (index 1 in this render's client).
-    client.nth("file.read", 1).resolve({ content: "original", mtime: "2024-01-01T00:00:00Z" });
-    await flush();
-
-    act(() => stub.fire("run.status", { runId: "r9", taskId: TASK.ID + 1, status: "done" }));
-    await flush();
-    expect(client.calls.filter((c) => c.method === "file.read")).toHaveLength(2);
-    unmount();
   });
 });

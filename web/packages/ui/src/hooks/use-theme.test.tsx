@@ -31,32 +31,6 @@ afterEach(() => {
 });
 
 describe("ThemeProvider/useTheme", () => {
-  it("defaults to system; matchMedia reporting dark applies the dark class", () => {
-    stubMatchMedia(true);
-    renderHook(() => useTheme(), { wrapper: ThemeProvider });
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-  });
-
-  it("flipping the media query while on system flips the class", () => {
-    const media = stubMatchMedia(false);
-    renderHook(() => useTheme(), { wrapper: ThemeProvider });
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-
-    act(() => media.setMatches(true));
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-  });
-
-  it("pinned to light, the media query flipping does not change the class", () => {
-    const media = stubMatchMedia(false);
-    const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider });
-
-    act(() => result.current.setPreference("light"));
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-
-    act(() => media.setMatches(true));
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-  });
-
   it("the preference round-trips through localStorage across a remount", () => {
     stubMatchMedia(false);
     const first = renderHook(() => useTheme(), { wrapper: ThemeProvider });

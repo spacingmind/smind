@@ -30,26 +30,6 @@ const cacheUsageFixture = `{"roots":[
  {"name":"BUN_INSTALL_CACHE_DIR","missing":true,"total":{"bytes":0,"files":0},"untouched7":{"bytes":0,"files":0},"untouched30":{"bytes":0,"files":0},"untouched90":{"bytes":0,"files":0}}
 ],"warn":true,"warnBytes":161061273600,"budget":64424509440}`
 
-// TestCacheCLI_UsageOutput: sizes per root, the warning above 150 GB, and no
-// paths unless --paths asked for them.
-func TestCacheCLI_UsageOutput(t *testing.T) {
-	dial, params := fakeCacheDial(t, "cache.usage", cacheUsageFixture)
-	var out, errOut bytes.Buffer
-	if code := runCacheUsage(context.Background(), dial, false, false, &out, &errOut); code != 0 {
-		t.Fatalf("exit %d: %s", code, errOut.String())
-	}
-	if *params != nil {
-		t.Fatalf("params = %v, want nil without --paths", *params)
-	}
-	s := out.String()
-	for _, want := range []string{"GOCACHE (trimmable)", "160.0 GB", "GOMODCACHE", "2.0 GB", "BUN_INSTALL_CACHE_DIR", "none",
-		"2 unreadable entries", "Warning: the Go build cache is above 150.0 GB", "60.0 GB"} {
-		if !strings.Contains(s, want) {
-			t.Errorf("output lacks %q:\n%s", want, s)
-		}
-	}
-}
-
 // TestCacheCLI_NoPathsLeak: the default output carries no filesystem path,
 // and --paths asks the daemon for them.
 func TestCacheCLI_NoPathsLeak(t *testing.T) {

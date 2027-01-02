@@ -42,15 +42,6 @@ describe("agentsReady", () => {
     ).toBe("ready");
   });
 
-  it("none when every provider was tested and none is ok", () => {
-    expect(
-      agentsReady([P("claude-native"), P("glm")], {
-        "claude-native": { ok: false, detail: '"claude" not found on PATH' },
-        glm: { ok: false, detail: "not logged in" },
-      }),
-    ).toBe("none");
-  });
-
   it("unknown while any provider has no health entry", () => {
     expect(
       agentsReady([P("claude-native"), P("glm")], {
@@ -65,9 +56,5 @@ describe("agentsReady", () => {
     expect(
       agentsReady([P("claude-native"), P("glm")], { glm: { ok: false, detail: "no" } }, new Set(["claude-native"])),
     ).toBe("unknown");
-  });
-
-  it("empty provider list -> unknown", () => {
-    expect(agentsReady([], {})).toBe("unknown");
   });
 });

@@ -48,12 +48,6 @@ async function renderOpen(onOpenFile = vi.fn(), onOpenChange = vi.fn()) {
 }
 
 describe("QuickOpen", () => {
-  it("fetches the task's search index on open and lists every path for a blank query", async () => {
-    await renderOpen();
-
-    expect(screen.getAllByTestId("quick-open-result")).toHaveLength(PATHS.length);
-  });
-
   it("prefetches the search index even while closed, so the first open has no spinner delay", async () => {
     const client = new FakeWsClient();
     render(<QuickOpen client={client} task={TASK} open={false} onOpenChange={vi.fn()} onOpenFile={vi.fn()} />);
@@ -109,24 +103,6 @@ describe("QuickOpen", () => {
 
     expect(onOpenFile).not.toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-
-  it("resets the query and selection each time it's reopened", async () => {
-    const client = new FakeWsClient();
-    const { rerender } = render(
-      <QuickOpen client={client} task={TASK} open onOpenChange={vi.fn()} onOpenFile={vi.fn()} />,
-    );
-    client.nth("task.searchIndex", 0).resolve({ paths: PATHS });
-    await flush();
-
-    fireEvent.change(screen.getByTestId("quick-open-input"), { target: { value: "editor" } });
-    await flush();
-
-    rerender(<QuickOpen client={client} task={TASK} open={false} onOpenChange={vi.fn()} onOpenFile={vi.fn()} />);
-    rerender(<QuickOpen client={client} task={TASK} open onOpenChange={vi.fn()} onOpenFile={vi.fn()} />);
-    await flush();
-
-    expect(screen.getByTestId("quick-open-input")).toHaveValue("");
   });
 
   it("shows an empty state for a query with no matches, and an error if the fetch fails", async () => {

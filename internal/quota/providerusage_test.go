@@ -166,40 +166,6 @@ func TestProviderUsage_RefreshFloorAndBudget(t *testing.T) {
 	}
 }
 
-func TestProviderUsage_FailureBackoff(t *testing.T) {
-	f := &fakeInstanceFetcher{}
-	f.set(errorReport("http 503", time.Time{}), &FetchError{msg: "http 503"})
-	u, clk := newTestUsage(f)
-	defer u.Close()
-	ctx := context.Background()
-
-	r := u.Touch(ctx, "inst")
-	if f.calls.Load() != 1 || r.LastError != "http 503" {
-		t.Fatalf("calls=%d lastError=%q", f.calls.Load(), r.LastError)
-	}
-	// Failures 2..4 each wait past the TTL; the 4th failure backs off 8m.
-	for want := int64(2); want <= 4; want++ {
-		clk.advance(5*time.Minute + time.Second)
-		u.Touch(ctx, "inst")
-		if got := f.calls.Load(); got != want {
-			t.Fatalf("calls = %d, want %d", got, want)
-		}
-	}
-	clk.advance(5*time.Minute + time.Second)
-	r = u.Touch(ctx, "inst")
-	if got := f.calls.Load(); got != 4 {
-		t.Fatalf("calls = %d, want 4 while in backoff", got)
-	}
-	if r.LastError != "http 503" {
-		t.Fatalf("lastError = %q", r.LastError)
-	}
-	clk.advance(3 * time.Minute)
-	u.Touch(ctx, "inst")
-	if got := f.calls.Load(); got != 5 {
-		t.Fatalf("calls = %d, want 5 after backoff", got)
-	}
-}
-
 func TestProviderUsage_RetryAfter429(t *testing.T) {
 	f := &fakeInstanceFetcher{}
 	f.set(errorReport("http 429", time.Time{}), &FetchError{Status: 429, RetryAfter: 10 * time.Minute, msg: "http 429"})

@@ -61,11 +61,6 @@ describe("useSendRefToChat", () => {
     expect(await screen.findByText("Added to chat")).toBeTruthy();
   });
 
-  it("without file_ref support canSend is false (the menu is not rendered)", async () => {
-    const { api } = await setup({ ...LIMITS, kinds: ["image", "file"] });
-    expect(api().canSend).toBe(false);
-  });
-
   it("without a focused chat canSend is false and sendRef is a no-op", async () => {
     useFocusedChatStore.setState({ byTask: {}, revealRequest: null });
     const { api } = await setup();

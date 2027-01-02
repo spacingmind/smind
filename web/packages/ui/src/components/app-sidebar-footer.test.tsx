@@ -83,15 +83,6 @@ describe("sidebar footer", () => {
     expect(screen.queryByTestId("sidebar-footer-add-workspace")).not.toBeInTheDocument();
   });
 
-  it("the sidebar footer no longer carries add workspace; the quick action does", () => {
-    render(
-      <SidebarProvider>
-        <AppSidebar client={new FakeWsClient() as never} selectedTaskId={null} />
-      </SidebarProvider>,
-    );
-    expect(screen.queryByTestId("sidebar-footer-add-workspace")).not.toBeInTheDocument();
-  });
-
   it("host popover is about the connection and this daemon only: no Providers or Profiles rows", () => {
     renderFooter({ connectionStatusText: "Connected to 127.0.0.1" });
     openHost();

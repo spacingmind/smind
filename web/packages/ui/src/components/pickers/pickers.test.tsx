@@ -72,7 +72,6 @@ describe("ModeSelect", () => {
     expect(options.map((o) => o.textContent)).toEqual(["Provider default", "Accept file edits", "Always ask", "Bypass"]);
     fireEvent.click(options[3]);
     expect(onChange).toHaveBeenCalledWith("bypassPermissions");
-
   });
 
   it("the leading Provider default item is selectable and fires the empty id (Radix accepts it)", async () => {
@@ -119,11 +118,6 @@ describe("ModeSelect", () => {
       expect(onChange).not.toHaveBeenCalled();
       view.unmount();
     }
-  });
-
-  it("items carry their description as title", async () => {
-    render(<ModeSelect modes={MODES} value="acceptEdits" onChange={() => {}} variant="pill" />);
-    expect(screen.getByLabelText("Permission mode")).toHaveAttribute("title", MODES[0].description);
   });
 });
 

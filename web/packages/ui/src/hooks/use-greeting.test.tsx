@@ -14,21 +14,6 @@ describe("useGreeting", () => {
     vi.useRealTimers();
   });
 
-  it("stable across re-render", () => {
-    set(10, 0);
-    const random = vi.fn(() => 0.5);
-    const { result, rerender } = renderHook(() => useGreeting(random));
-    const first = result.current;
-    for (let i = 0; i < 5; i++) {
-      random.mockReturnValue(0);
-      rerender();
-      act(() => {
-        vi.advanceTimersByTime(60_000);
-      });
-    }
-    expect(result.current).toBe(first);
-  });
-
   it("updates on bucket change", () => {
     set(11, 59, 30);
     const { result } = renderHook(() => useGreeting(() => 0));

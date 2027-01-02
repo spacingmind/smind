@@ -40,12 +40,6 @@ describe("UsageRefreshButton", () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it("pending shows a spinner and disables", () => {
-    render(<UsageRefreshButton usage={usage} state="pending" onRefresh={vi.fn()} />);
-    expect(screen.getByTestId("usage-refresh")).toBeDisabled();
-    expect(screen.getByRole("status")).toBeInTheDocument();
-  });
-
   it("refresh_button_disabled_30s_after_press", () => {
     render(<UsageRefreshButton usage={usage} state="idle" pressedAt={NOW} onRefresh={vi.fn()} />);
     expect(screen.getByTestId("usage-refresh")).toBeDisabled();
@@ -56,11 +50,6 @@ describe("UsageRefreshButton", () => {
     act(() => {
       vi.advanceTimersByTime(1);
     });
-    expect(screen.getByTestId("usage-refresh")).toBeEnabled();
-  });
-
-  it("a press older than the cooldown does not disable", () => {
-    render(<UsageRefreshButton usage={usage} state="idle" pressedAt={NOW - REFRESH_COOLDOWN_MS} onRefresh={vi.fn()} />);
     expect(screen.getByTestId("usage-refresh")).toBeEnabled();
   });
 

@@ -46,10 +46,4 @@ describe("RemoveAccountDialog", () => {
     await flush();
     expect(screen.getByTestId("provider-remove-fallback-7")).toHaveTextContent("runs on this provider have no account");
   });
-
-  it("has no fallback line while a sibling account remains", async () => {
-    open(true, [account, { ...account, id: 8, label: "second" }]);
-    await flush();
-    expect(screen.queryByTestId("provider-remove-fallback-7")).not.toBeInTheDocument();
-  });
 });

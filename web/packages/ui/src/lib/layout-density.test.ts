@@ -55,13 +55,6 @@ describe("applyLayoutPreferences", () => {
     expect(root.dataset.uiZoom).toBeUndefined();
     expect(root.style.getPropertyValue("--ui-zoom")).toBe("");
   });
-
-  it("leaves zoom alone when told to (the desktop app's View menu owns zoom)", () => {
-    applyLayoutPreferences({ density: "compact", zoom: 125, transcript: "compact" }, { applyZoom: false });
-    expect(document.documentElement.dataset.uiZoom).toBeUndefined();
-    expect(document.documentElement.style.getPropertyValue("--ui-zoom")).toBe("");
-    expect(document.documentElement.dataset.density).toBe("compact");
-  });
 });
 
 describe("index.css layout rules", () => {

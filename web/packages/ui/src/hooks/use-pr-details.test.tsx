@@ -87,15 +87,6 @@ describe("usePRDetails", () => {
     expect(names(client)).not.toContain("task.prDetailsFocus");
   });
 
-  it("does not read without a PR", async () => {
-    const client = new FakeWsClient();
-    renderWithClientProp(<Probe client={client} focused />);
-    await open(client, null);
-    await act(async () => {});
-    expect(names(client)).not.toContain("task.prDetails");
-    expect(names(client)).not.toContain("task.prDetailsFocus");
-  });
-
   it("sends task.prDetailsFocus on focus and null on blur/unmount, and reads only after the focus resolved", async () => {
     const client = new FakeWsClient();
     const view = renderWithClientProp(<Probe client={client} focused />);

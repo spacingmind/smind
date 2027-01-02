@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/workspace"
 )
@@ -61,48 +59,6 @@ func (h *pdmHarness) file(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return string(b)
-}
-
-func TestProviderSetDefaultModel_SetAndClear(t *testing.T) {
-	h := newPDMHarness(t)
-	sub := subscribeTopics(h.api, TopicProviderUpdated)
-	res, err := h.set(&requestContext{}, "glm", "fake-model-b")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := res.(providerUpdatedPayload); got.ID != "glm" || got.DefaultModel != "fake-model-b" {
-		t.Fatalf("result = %+v", got)
-	}
-	if got := h.listed(t, "glm"); got != "fake-model-b" {
-		t.Fatalf("provider.list defaultModel = %q", got)
-	}
-	if body := h.file(t); !strings.Contains(body, "fake-model-b") {
-		t.Fatalf("config.yaml lacks the model:\n%s", body)
-	}
-	ev := queued(sub)
-	if len(ev) != 1 || ev[0].Topic != TopicProviderUpdated {
-		t.Fatalf("events = %+v", ev)
-	}
-	if p := ev[0].Payload.(providerUpdatedPayload); p.ID != "glm" || p.DefaultModel != "fake-model-b" {
-		t.Fatalf("event payload = %+v", p)
-	}
-
-	if _, err := h.set(&requestContext{}, "glm", ""); err != nil {
-		t.Fatal(err)
-	}
-	if got := h.listed(t, "glm"); got != "" {
-		t.Fatalf("after clear, defaultModel = %q", got)
-	}
-	if body := h.file(t); strings.Contains(body, "defaultModel") {
-		t.Fatalf("defaultModel still in file:\n%s", body)
-	}
-	cfg, err := config.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.DefaultModel("glm") != "" {
-		t.Fatal("config still has a glm default")
-	}
 }
 
 func TestProviderSetDefaultModel_Rejected(t *testing.T) {

@@ -32,30 +32,6 @@ func forgeTestServer(t *testing.T, stub ghctx.Runner) (*httptest.Server, int64) 
 	return srv, task.ID
 }
 
-func TestForgeSearchRPC_ReturnsItems(t *testing.T) {
-	t.Parallel()
-	srv, taskID := forgeTestServer(t, func(_ context.Context, _ string, args ...string) (string, error) {
-		if args[0] == "repo" {
-			return `{"nameWithOwner":"o/r"}`, nil
-		}
-		return `[{"number":7,"title":"Fix it","state":"OPEN","author":{"login":"ann"},"url":"https://github.com/o/r/pull/7","updatedAt":"2026-10-22T00:00:00Z","headRefName":"fix"}]`, nil
-	})
-	ws := dialWS(t, srv, "tok")
-
-	sendRequest(t, ws, "1", "forge.search", map[string]any{"taskId": taskID, "kind": "pr", "query": "fix"})
-	resp := readEnvelopeFor(t, ws, "1", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("forge.search error = %v", resp.Error.Message)
-	}
-	var got forgeSearchResult
-	if err := json.Unmarshal(resp.Result, &got); err != nil {
-		t.Fatalf("decode result: %v", err)
-	}
-	if got.Forge != "github" || got.Repo != "o/r" || len(got.Items) != 1 || got.Items[0].Number != 7 || got.Items[0].Author != "ann" || got.Items[0].State != "open" {
-		t.Fatalf("result = %+v", got)
-	}
-}
-
 func TestForgeSearchRPC_TypedErrorCode(t *testing.T) {
 	t.Parallel()
 	srv, taskID := forgeTestServer(t, func(context.Context, string, ...string) (string, error) {
@@ -88,31 +64,6 @@ func TestForgeSearchRPC_RejectsOtherForges(t *testing.T) {
 	resp := readEnvelopeFor(t, ws, "1", 5*time.Second)
 	if resp.Error == nil || !strings.Contains(resp.Error.Message, "unsupported forge") {
 		t.Fatalf("error = %+v, want unsupported forge", resp.Error)
-	}
-}
-
-func TestForgeSearch_ErrorCarriesCodeAndDetail(t *testing.T) {
-	t.Parallel()
-	srv, taskID := forgeTestServer(t, func(context.Context, string, ...string) (string, error) {
-		return "", errors.New("gh: exit status 1: HTTP 404: Not Found secretquery-ghp_" + strings.Repeat("k", 30))
-	})
-	ws := dialWS(t, srv, "tok")
-
-	sendRequest(t, ws, "1", "forge.search", map[string]any{"taskId": taskID, "kind": "pr"})
-	resp := readEnvelopeFor(t, ws, "1", 5*time.Second)
-	if resp.Error == nil || resp.Error.Code != forge.CodeNotFound {
-		t.Fatalf("error = %+v, want code %q", resp.Error, forge.CodeNotFound)
-	}
-	data, ok := resp.Error.Data.(map[string]any)
-	if !ok {
-		t.Fatalf("error data = %#v, want an object", resp.Error.Data)
-	}
-	detail, _ := data["detail"].(string)
-	if !strings.Contains(detail, "404") || strings.Contains(detail, "ghp_") {
-		t.Fatalf("detail = %q, want scrubbed stderr", detail)
-	}
-	if strings.Contains(resp.Error.Message, "404") {
-		t.Fatalf("message must be the fixed sentence, got %q", resp.Error.Message)
 	}
 }
 

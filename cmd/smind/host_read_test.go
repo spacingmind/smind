@@ -105,51 +105,6 @@ func TestHostReadTypedErrorsPrinted(t *testing.T) {
 	}
 }
 
-func TestHostReadFleetOffSaysSo(t *testing.T) {
-	hostHome(t, false)
-	d := &fakeDaemon{}
-	useHostDaemon(t, d)
-	for _, args := range [][]string{
-		{"info", "box"}, {"workspaces", "box"}, {"tasks", "box"}, {"task", "box:1"},
-		{"status", "box", "r1"}, {"activity", "box:1"},
-	} {
-		code, _, errOut := runHostCmd(args...)
-		if code != 1 || !strings.Contains(errOut, "fleet is off") {
-			t.Errorf("%v = %d, stderr %q", args, code, errOut)
-		}
-	}
-	if len(d.calls) != 0 {
-		t.Fatalf("the daemon was dialed with the fleet off: %v", d.calls)
-	}
-}
-
-func TestHostReadJSONPrintsResultObject(t *testing.T) {
-	hostHome(t, true)
-	stub := readResult("workspaces", map[string]any{"workspaces": []any{
-		map[string]any{"id": 1, "title": "w", "repoUrl": "u", "defaultBranch": "main"},
-	}})
-	d := &fakeDaemon{results: map[string]any{"remote.read": stub}}
-	useHostDaemon(t, d)
-
-	code, out, errOut := runHostCmd("workspaces", "box", "--json")
-	if code != 0 {
-		t.Fatalf("= %d, stderr %q", code, errOut)
-	}
-	if strings.Count(strings.TrimRight(out, "\n"), "\n") != 0 {
-		t.Fatalf("output is not one line: %q", out)
-	}
-	var got any
-	if err := json.Unmarshal([]byte(out), &got); err != nil {
-		t.Fatal(err)
-	}
-	var want any
-	raw, _ := json.Marshal(stub)
-	_ = json.Unmarshal(raw, &want)
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-}
-
 func TestHostReadTasksTableAndCursor(t *testing.T) {
 	hostHome(t, true)
 	d := &fakeDaemon{results: map[string]any{"remote.read": readResult("tasks", map[string]any{

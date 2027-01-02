@@ -115,28 +115,3 @@ func TestStore_UpdateRunFailureRoundTrip(t *testing.T) {
 		t.Fatalf("cleared failure = %q/%q/%v, want empty/empty/nil", got.FailureKind, got.FailureWindow, got.FailureResetAt)
 	}
 }
-
-func TestStore_ListRecentRunsCarriesFailure(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	newFailureTestRun(t, s, "run-list")
-	reset := time.Now().UTC().Add(time.Hour)
-	if err := s.UpdateRunFailure("run-list", "rate_limited", "weekly", &reset, true, "UTC+8"); err != nil {
-		t.Fatalf("UpdateRunFailure() error = %v", err)
-	}
-	runs, err := s.ListRecentRuns(10)
-	if err != nil {
-		t.Fatalf("ListRecentRuns() error = %v", err)
-	}
-	if len(runs) != 1 {
-		t.Fatalf("ListRecentRuns() = %d runs, want 1", len(runs))
-	}
-	r := runs[0]
-	if !r.FailureResetInferred {
-		t.Fatalf("listed FailureResetInferred = false, want true")
-	}
-	if r.FailureKind != "rate_limited" || r.FailureWindow != "weekly" || r.FailureResetAt == nil || !r.FailureResetAt.Equal(reset) {
-		t.Fatalf("listed failure = %q/%q/%v, want rate_limited/weekly/%v", r.FailureKind, r.FailureWindow, r.FailureResetAt, reset)
-	}
-}

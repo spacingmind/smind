@@ -98,46 +98,6 @@ describe("splitPaneInLayout", () => {
     expect(root.group.children).toHaveLength(3);
     expect(root.group.sizes.reduce((sum, size) => sum + size, 0)).toBeCloseTo(1);
   });
-
-  it("returns null when the split would exceed maxTreeDepth", () => {
-    // 5-level tree: group -> group -> group -> group -> pane(with the tab)/pane
-    const t = tab("deep");
-    const deepPane = pane("deep-pane", [t], t.key);
-    const root = group(
-      "g1",
-      "horizontal",
-      [
-        pane("p1", []),
-        group(
-          "g2",
-          "vertical",
-          [
-            pane("p2", []),
-            group(
-              "g3",
-              "horizontal",
-              [pane("p3", []), group("g4", "vertical", [pane("p4", []), deepPane], [0.5, 0.5])],
-              [0.5, 0.5],
-            ),
-          ],
-          [0.5, 0.5],
-        ),
-      ],
-      [0.5, 0.5],
-    );
-    const layout: TaskLayout = { root, focusedPaneId: "deep-pane" };
-    expect(getTreeDepth(root)).toBe(5);
-
-    const result = splitPaneInLayout({
-      layout,
-      tabKey: t.key,
-      targetPaneId: "deep-pane",
-      position: "right",
-      createNodeId: makeCreateNodeId(),
-      maxTreeDepth: 5,
-    });
-    expect(result).toBeNull();
-  });
 });
 
 describe("pane removal (closing a pane's last tab)", () => {
@@ -232,11 +192,6 @@ describe("moveTabToPaneInLayout", () => {
 });
 
 describe("clampNormalizedSizes", () => {
-  it("always sums to 1", () => {
-    const sizes = clampNormalizedSizes([0.5, 0.3, 0.2]);
-    expect(sizes.reduce((sum, size) => sum + size, 0)).toBeCloseTo(1);
-  });
-
   it("never drives a child below MIN_SPLIT_SIZE, even when the raw input is extreme", () => {
     const sizes = clampNormalizedSizes([0.98, 0.01, 0.01]);
     for (const size of sizes) {

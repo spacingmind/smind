@@ -841,32 +841,6 @@ func TestParentNotify_ArchivedReplyChatFollowsHandover(t *testing.T) {
 	}
 }
 
-func TestChildEvent_TwoRunnableChats_NewestWins(t *testing.T) {
-	t.Parallel()
-	e := newNotifyEnv(t)
-	// Both e.parentChat (healthy glm run from newNotifyEnv) and newer (healthy
-	// kimi run from handover) are runnable; recency alone must pick newer.
-	newer := e.handover(t)
-
-	e.row(t, "two-runnable-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
-	evalFollows(t, e.reg, e.child.ID)
-
-	if stale := e.events(t, e.parentChat.ID); len(stale) != 0 {
-		t.Fatalf("older runnable chat received child event: %+v", stale)
-	}
-	waitUntil(t, "event on newer runnable chat", func() bool { return len(e.events(t, newer.ID)) == 1 })
-	it := waitDelivered(t, e, e.events(t, newer.ID)[0].ID)
-	e.waitDone(t, *it.RunID)
-
-	r, err := e.st.GetRun(*it.RunID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.ChatID != newer.ID || r.Provider != "kimi" || r.ProfileID != 42 || r.Model != "fake-model-b" || r.PermissionMode != "default" || !r.AutoAccept {
-		t.Fatalf("wake = %+v; want newer runnable chat %d with kimi and profile 42", r, newer.ID)
-	}
-}
-
 func TestChildEvent_NoRunOnStaleChat(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)

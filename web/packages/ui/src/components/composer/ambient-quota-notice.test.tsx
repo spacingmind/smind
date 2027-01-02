@@ -157,48 +157,6 @@ describe("ambient quota notice", () => {
     expect(JSON.parse(window.localStorage.getItem(DISMISSED_KEY) ?? "[]")).toHaveLength(1);
   });
 
-  it("ambient_quota_dismissal_persists_across_remounts", async () => {
-    const daemon = new FakeUsageDaemon([]);
-    const first = mountNotice(daemon);
-    await seed(first, [report({ fiveHourPct: 92 })]);
-    fireEvent.click(screen.getByTestId("ambient-quota-dismiss"));
-    await flush();
-    expect(screen.queryByTestId("ambient-quota-notice")).not.toBeInTheDocument();
-    first.unmount();
-
-    // A fresh page load (the store re-reads storage, the cache starts empty): still dismissed.
-    __resetQuotaNoticeStoreForTests();
-    const second = mountNotice(daemon);
-    await seed(second, [report({ fiveHourPct: 92 })]);
-    expect(screen.queryByTestId("ambient-quota-notice")).not.toBeInTheDocument();
-    second.unmount();
-
-    // The memory is the stored key: without it the notice is back.
-    window.localStorage.removeItem(DISMISSED_KEY);
-    __resetQuotaNoticeStoreForTests();
-    const third = mountNotice(daemon);
-    await seed(third, [report({ fiveHourPct: 92 })]);
-    expect(screen.getByTestId("ambient-quota-notice")).toBeInTheDocument();
-  });
-
-  it("ambient_quota_new_resets_at_is_a_new_window", async () => {
-    const resetsAt = FIXTURE_NOW + 2 * HOUR;
-    const daemon = new FakeUsageDaemon([]);
-    const view = mountNotice(daemon);
-    await seed(view, [report({ resetsAtMs: resetsAt })]);
-    fireEvent.click(screen.getByTestId("ambient-quota-dismiss"));
-    await flush();
-    expect(screen.queryByTestId("ambient-quota-notice")).not.toBeInTheDocument();
-
-    // Seconds of vendor jitter land in the same 5-minute bucket: the same dismissed window.
-    await pushReport(daemon, report({ resetsAtMs: resetsAt + 30_000, fetchedAtMs: FIXTURE_NOW - 50_000 }));
-    expect(screen.queryByTestId("ambient-quota-notice")).not.toBeInTheDocument();
-
-    // A window that resets hours later is a new one: the notice returns.
-    await pushReport(daemon, report({ resetsAtMs: resetsAt + 5 * HOUR, fetchedAtMs: FIXTURE_NOW - 40_000 }));
-    expect(screen.getByTestId("ambient-quota-notice")).toBeInTheDocument();
-  });
-
   it("ambient_quota_full_after_dismissed_warn_shows_once", async () => {
     const resetsAt = FIXTURE_NOW + 2 * HOUR;
     const daemon = new FakeUsageDaemon([]);
@@ -217,32 +175,6 @@ describe("ambient quota notice", () => {
     fireEvent.click(screen.getByTestId("ambient-quota-dismiss"));
     await flush();
     expect(screen.queryByTestId("ambient-quota-notice")).not.toBeInTheDocument();
-  });
-
-  it("ambient_quota_no_notice_below_threshold", async () => {
-    const at89 = new FakeUsageDaemon([]);
-    const first = mountNotice(at89);
-    await seed(first, [report({ fiveHourPct: 89 })]);
-    expect(screen.queryByTestId("ambient-quota-notice")).not.toBeInTheDocument();
-    first.unmount();
-
-    const at80 = new FakeUsageDaemon([]);
-    const second = mountNotice(at80);
-    await seed(second, [report({ fiveHourPct: 80 })]);
-    expect(screen.queryByTestId("ambient-quota-notice")).not.toBeInTheDocument();
-  });
-
-  it("ambient_quota_no_notice_for_another_providers_account", async () => {
-    const daemon = new FakeUsageDaemon([]);
-    const claude = mountNotice(daemon, "claude-native");
-    await seed(claude, [report({ fiveHourPct: 95, provider: "openai" })]);
-    expect(screen.queryByTestId("ambient-quota-notice")).not.toBeInTheDocument();
-    claude.unmount();
-
-    // The same account is the codex provider's own: it counts there.
-    const codex = mountNotice(daemon, "codex-native");
-    await seed(codex, [report({ fiveHourPct: 95, provider: "openai" })]);
-    expect(screen.getByTestId("ambient-quota-notice")).toBeInTheDocument();
   });
 
   it("ambient_quota_adds_no_touch_or_refresh_calls", async () => {

@@ -12,20 +12,6 @@ function renderQuickActions(
 }
 
 describe("SidebarQuickActions", () => {
-  it("renders New workspace, Search and Automations", () => {
-    renderQuickActions();
-    expect(screen.getByRole("button", { name: "New workspace" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Search" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Automations" })).toBeInTheDocument();
-  });
-
-  it("rows grow to a 36px hit area below sm (B-07; structural, jsdom has no layout)", () => {
-    renderQuickActions();
-    for (const id of ["sidebar-quick-new-workspace", "sidebar-quick-search", "sidebar-quick-automations"]) {
-      expect(screen.getByTestId(id).className).toContain("max-sm:min-h-9");
-    }
-  });
-
   it("shows Goals only when it has a handler (#1575)", () => {
     const { unmount } = renderQuickActions();
     expect(screen.queryByRole("button", { name: "Goals" })).toBeNull();

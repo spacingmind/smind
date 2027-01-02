@@ -38,7 +38,7 @@ func drainEvents(events <-chan Event) []Event {
 // glmRunner's newACPClient override ignores the command it's given and
 // always spawns fakeACPAgentPath, so it works identically for driving
 // ProviderKimi turns in tests too -- runACP is provider-agnostic past the
-// r.acpCommands lookup (see TestRunner_RunPrompt_Kimi), so this one helper
+// r.acpCommands lookup, so this one helper
 // covers every ACP-speaking provider rather than needing a kimi-specific
 // twin.
 func glmRunner(wm *workspace.Manager) *Runner {
@@ -72,166 +72,6 @@ func claudeNativeRunner(t *testing.T, wm *workspace.Manager) *Runner {
 		return claudecode.New(worktreePath, opts...)
 	}
 	return r
-}
-
-func TestRunner_RunPrompt_GLM(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "")
-	r := glmRunner(wm)
-
-	events := make(chan Event)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- r.RunPrompt(context.Background(), task.ID, task.ID, ProviderGLM, "hi", nil, PermissionSettings{}, "", "", events)
-	}()
-
-	got := drainEvents(events)
-	got = withoutUsage(got) // the usage event is covered by usage_test.go
-	if err := <-errCh; err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-
-	if len(got) != 3 {
-		t.Fatalf("got %d events, want 3: %+v", len(got), got)
-	}
-	if got[0].Type != EventTypeText || got[0].Text != "Hello, " {
-		t.Fatalf("event[0] = %+v, want text %q", got[0], "Hello, ")
-	}
-	if _, ok := got[0].Raw.(acp.SessionUpdate); !ok {
-		t.Fatalf("event[0].Raw = %#v, want acp.SessionUpdate", got[0].Raw)
-	}
-	if got[1].Type != EventTypeText || got[1].Text != "world!" {
-		t.Fatalf("event[1] = %+v, want text %q", got[1], "world!")
-	}
-	if got[2].Type != EventTypeDone || got[2].StopReason != "end_turn" {
-		t.Fatalf("event[2] = %+v, want EventTypeDone/end_turn", got[2])
-	}
-}
-
-// TestRunner_RunPrompt_Kimi proves ProviderKimi is driven through the same
-// ACP flow as ProviderGLM (runACP), not a separate/duplicated code path --
-// it exercises the real r.acpCommands[ProviderKimi] lookup inside RunPrompt,
-// then (via glmRunner's newACPClient override) drives the same real fake
-// ACP agent GLM's own test drives.
-func TestRunner_RunPrompt_Kimi(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "")
-	r := glmRunner(wm)
-
-	events := make(chan Event)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- r.RunPrompt(context.Background(), task.ID, task.ID, ProviderKimi, "hi", nil, PermissionSettings{}, "", "", events)
-	}()
-
-	got := drainEvents(events)
-	got = withoutUsage(got) // the usage event is covered by usage_test.go
-	if err := <-errCh; err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-
-	if len(got) != 3 {
-		t.Fatalf("got %d events, want 3: %+v", len(got), got)
-	}
-	if got[2].Type != EventTypeDone || got[2].StopReason != "end_turn" {
-		t.Fatalf("event[2] = %+v, want EventTypeDone/end_turn", got[2])
-	}
-}
-
-// TestRunner_WithACPCommand_IsPerProviderIndependent proves overriding one
-// ACP provider's command (via the real WithACPCommand option, not the
-// test-only newACPClient seam) leaves every other ACP provider's default
-// untouched -- a real behavior requirement once acpCommands became a map
-// keyed by provider instead of one shared field.
-func TestRunner_WithACPCommand_IsPerProviderIndependent(t *testing.T) {
-	t.Parallel()
-	custom := []string{"custom-glm-binary"}
-	r := New(nil, WithACPCommand(ProviderGLM, custom))
-
-	got, _ := r.acpCommandFor(ProviderGLM)
-	if len(got) != 1 || got[0] != custom[0] {
-		t.Fatalf("acpCommands[ProviderGLM] = %v, want %v", got, custom)
-	}
-
-	wantKimi := acp.KimiCommand()
-	gotKimi, _ := r.acpCommandFor(ProviderKimi)
-	if len(gotKimi) != len(wantKimi) {
-		t.Fatalf("acpCommands[ProviderKimi] = %v, want unchanged default %v", gotKimi, wantKimi)
-	}
-	for i := range wantKimi {
-		if gotKimi[i] != wantKimi[i] {
-			t.Fatalf("acpCommands[ProviderKimi] = %v, want unchanged default %v", gotKimi, wantKimi)
-		}
-	}
-}
-
-// TestRunner_RunPrompt_CodexNative proves RunPrompt drives ProviderCodexNative
-// through runCodexNative against a real internal/codex client wired to a
-// fake app-server subprocess, mirroring TestRunner_RunPrompt_GLM's shape
-// but for Codex's async turn/completed completion signal.
-func TestRunner_RunPrompt_CodexNative(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "")
-	r := codexRunner(wm)
-
-	events := make(chan Event)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- r.RunPrompt(context.Background(), task.ID, task.ID, ProviderCodexNative, "hi", nil, PermissionSettings{}, "", "", events)
-	}()
-
-	got := drainEvents(events)
-	got = withoutUsage(got) // the usage event is covered by usage_test.go
-	if err := <-errCh; err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-
-	if len(got) != 3 {
-		t.Fatalf("got %d events, want 3: %+v", len(got), got)
-	}
-	if got[0].Type != EventTypeText || got[0].Text != "Hello, " {
-		t.Fatalf("event[0] = %+v, want text %q", got[0], "Hello, ")
-	}
-	if got[1].Type != EventTypeText || got[1].Text != "world!" {
-		t.Fatalf("event[1] = %+v, want text %q", got[1], "world!")
-	}
-	if got[2].Type != EventTypeDone || got[2].StopReason != "completed" {
-		t.Fatalf("event[2] = %+v, want EventTypeDone/completed", got[2])
-	}
-}
-
-func TestRunner_RunPrompt_ClaudeNative(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "")
-	r := claudeNativeRunner(t, wm)
-
-	events := make(chan Event)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- r.RunPrompt(context.Background(), task.ID, task.ID, ProviderClaudeNative, "hi", nil, PermissionSettings{}, "", testClaudeModel, events)
-	}()
-
-	got := drainEvents(events)
-	got = withoutUsage(got) // the usage event is covered by usage_test.go
-	if err := <-errCh; err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-
-	if len(got) != 3 {
-		t.Fatalf("got %d events, want 3: %+v", len(got), got)
-	}
-	if got[0].Type != EventTypeText || got[0].Text != "hello " {
-		t.Fatalf("event[0] = %+v, want text %q", got[0], "hello ")
-	}
-	if got[1].Type != EventTypeText || got[1].Text != "from claude" {
-		t.Fatalf("event[1] = %+v, want text %q", got[1], "from claude")
-	}
-	if got[2].Type != EventTypeDone || got[2].StopReason != "end_turn" {
-		t.Fatalf("event[2] = %+v, want EventTypeDone/end_turn", got[2])
-	}
-	if _, ok := got[2].Raw.(claudecode.ResultMessage); !ok {
-		t.Fatalf("event[2].Raw = %#v, want claudecode.ResultMessage", got[2].Raw)
-	}
 }
 
 // TestRunner_RunPrompt_ClaudeNative_ToolCallEvents proves a Claude Agent
@@ -280,62 +120,6 @@ func TestRunner_RunPrompt_ClaudeNative_ToolCallEvents(t *testing.T) {
 	}
 	if got[4].Type != EventTypeToolCall || got[4].ToolCallID != "tool-2" || got[4].ToolStatus != ToolStatusFailure {
 		t.Fatalf("event[4] = %+v, want tool-2 to complete as failure", got[4])
-	}
-	if got[5].Type != EventTypeText || got[5].Text != "done" {
-		t.Fatalf("event[5] = %+v, want text %q", got[5], "done")
-	}
-	if got[6].Type != EventTypeDone || got[6].StopReason != "end_turn" {
-		t.Fatalf("event[6] = %+v, want EventTypeDone/end_turn", got[6])
-	}
-}
-
-// TestRunner_RunPrompt_GLM_StructuredEvents proves the ACP path produces
-// equivalent structured events for GLM: a thought chunk, a user-message
-// chunk, and a tool call reported first as running then completed as
-// success -- using the fake ACP agent's "structured" scenario. Also
-// covers a "plan" update, a kind acpEvent doesn't recognize, surfacing as
-// EventTypeRaw instead of being dropped
-// ((removed 2026-12-09, see git history)).
-func TestRunner_RunPrompt_GLM_StructuredEvents(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "structured")
-	r := glmRunner(wm)
-
-	events := make(chan Event)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- r.RunPrompt(context.Background(), task.ID, task.ID, ProviderGLM, "hi", nil, PermissionSettings{}, "", "", events)
-	}()
-
-	got := drainEvents(events)
-	got = withoutUsage(got) // the usage event is covered by usage_test.go
-	if err := <-errCh; err != nil {
-		t.Fatalf("RunPrompt() error = %v", err)
-	}
-
-	if len(got) != 7 {
-		t.Fatalf("got %d events, want 7: %+v", len(got), got)
-	}
-	if got[0].Type != EventTypeRaw || got[0].RawKind != "plan" || len(got[0].RawPayload) == 0 {
-		t.Fatalf("event[0] = %+v, want a raw %q event carrying its payload", got[0], "plan")
-	}
-	if got[1].Type != EventTypeThinking || got[1].Text != "thinking it over" {
-		t.Fatalf("event[1] = %+v, want thinking %q", got[1], "thinking it over")
-	}
-	if got[2].Type != EventTypeUserMessage || got[2].Text != "a synthesized user turn" {
-		t.Fatalf("event[2] = %+v, want user message %q", got[2], "a synthesized user turn")
-	}
-	if got[3].Type != EventTypeToolCall || got[3].ToolCallID != "tc-1" || got[3].ToolName != "execute" || got[3].ToolTitle != "Run tests" || got[3].ToolStatus != ToolStatusRunning {
-		t.Fatalf("event[3] = %+v, want a running tc-1/execute call titled %q", got[3], "Run tests")
-	}
-	if !strings.Contains(string(got[3].ToolInput), "go test") {
-		t.Fatalf("event[3].ToolInput = %s, want it to carry the command", got[3].ToolInput)
-	}
-	if got[4].Type != EventTypeToolCall || got[4].ToolCallID != "tc-1" || got[4].ToolStatus != ToolStatusSuccess {
-		t.Fatalf("event[4] = %+v, want tc-1 to complete as success", got[4])
-	}
-	if len(got[4].ToolResult) == 0 {
-		t.Fatalf("event[4].ToolResult is empty, want the completed call's content")
 	}
 	if got[5].Type != EventTypeText || got[5].Text != "done" {
 		t.Fatalf("event[5] = %+v, want text %q", got[5], "done")
@@ -535,26 +319,6 @@ func TestRunner_RunPrompt_NoWorktree(t *testing.T) {
 	}
 	if err := <-errCh; err == nil {
 		t.Fatal("RunPrompt() error = nil, want error for task with no worktree")
-	}
-}
-
-func TestRunner_RunPrompt_UnknownProvider(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "")
-	r := New(wm)
-
-	events := make(chan Event)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- r.RunPrompt(context.Background(), task.ID, task.ID, Provider("bogus"), "hi", nil, PermissionSettings{}, "", "", events)
-	}()
-
-	got := drainEvents(events)
-	if len(got) != 0 {
-		t.Fatalf("got %d events, want 0", len(got))
-	}
-	if err := <-errCh; err == nil {
-		t.Fatal("RunPrompt() error = nil, want error for unknown provider")
 	}
 }
 

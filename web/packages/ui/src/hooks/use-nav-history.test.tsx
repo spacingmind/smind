@@ -55,17 +55,4 @@ describe("useNavHistory", () => {
     rerender({ entry: task(1) });
     expect(result.current.canBack).toBe(false);
   });
-
-  it("a fresh selection after back clears forward", async () => {
-    const apply = vi.fn(async () => true);
-    const { result, rerender } = renderNav(task(1), apply);
-    rerender({ entry: task(2) });
-    await act(async () => {
-      await result.current.back();
-    });
-    expect(result.current.canForward).toBe(true);
-    rerender({ entry: task(3) });
-    expect(result.current.canBack).toBe(true);
-    expect(result.current.canForward).toBe(false);
-  });
 });

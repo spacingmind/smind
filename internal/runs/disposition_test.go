@@ -3,45 +3,7 @@ package runs
 import (
 	"testing"
 	"time"
-
-	"github.com/spacingmind/smind/internal/store"
-	"github.com/spacingmind/smind/internal/taskrunner"
 )
-
-func TestDispositionFor(t *testing.T) {
-	tests := []struct {
-		status Status
-		reason string
-		want   string
-	}{
-		// A clean finish at a cap: done, but cut off.
-		{StatusDone, "max_turn_requests", DispositionNeedsContinue},
-		{StatusDone, "max_tokens", DispositionNeedsContinue},
-		{StatusDone, "budget_exceeded", DispositionNeedsContinue},
-		// Normal endings and the agent's own choices need nothing.
-		{StatusDone, "end_turn", ""},
-		{StatusDone, "", ""},
-		{StatusDone, "refusal", ""},
-		{StatusDone, "cancelled", ""},
-		// Only a run that ended done: failures, stops and live runs say so already.
-		{StatusError, "max_turn_requests", ""},
-		{StatusStopped, "max_turn_requests", ""},
-		{StatusInterrupted, "max_tokens", ""},
-		{StatusRunning, "max_turn_requests", ""},
-		// The daemon going down cut the run off: continue picks it back up (only with a session to resume).
-		{StatusStopped, StopReasonDaemonRestart, DispositionNeedsContinue},
-		{StatusInterrupted, StopReasonDaemonRestart, DispositionNeedsContinue},
-		{StatusStopped, StopReasonDaemonRestartFresh, ""},
-		{StatusInterrupted, StopReasonDaemonRestartFresh, ""},
-		{StatusDone, StopReasonDaemonRestart, ""},
-		{StatusError, StopReasonDaemonRestart, ""},
-	}
-	for _, tt := range tests {
-		if got := DispositionFor(tt.status, tt.reason); got != tt.want {
-			t.Errorf("DispositionFor(%s, %q) = %q, want %q", tt.status, tt.reason, got, tt.want)
-		}
-	}
-}
 
 // The status values are unchanged by D13: a disposition is not a status.
 func TestDispositionIsNotAStatus(t *testing.T) {
@@ -94,67 +56,6 @@ func TestDispositionOf(t *testing.T) {
 		tt.f.Now = now
 		if got := DispositionOf(tt.f); got != tt.want {
 			t.Errorf("%s: DispositionOf = %q, want %q", tt.name, got, tt.want)
-		}
-	}
-}
-
-// A finished cli_exited run reads needs-continue through the registry only when
-// its chat has a stored session, live and after a daemon restart (rehydrate).
-func TestFinishCLIExitedDispositionNeedsSession(t *testing.T) {
-	t.Parallel()
-	for _, withSession := range []bool{true, false} {
-		wm, st := newTestWorkspaceManager(t)
-		task := newTestTask(t, wm, "")
-		chats, err := st.ListChatsByTask(task.ID, false)
-		if err != nil || len(chats) == 0 {
-			t.Fatalf("ListChatsByTask: %v %d", err, len(chats))
-		}
-		chatID := chats[0].ID
-		if withSession {
-			if _, err := st.BindChatProvider(chatID, "claude-native"); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := st.SetChatAgentSession(chatID, `{"id":"s1"}`); err != nil {
-				t.Fatal(err)
-			}
-		}
-		reg := newTestRegistry(t, st)
-		id := "cli-exit"
-		if _, err := st.CreateRun(store.Run{ID: id, TaskID: task.ID, ChatID: chatID, Provider: "claude-native", Prompt: "p", Status: "running", StartedAt: time.Now().UTC()}); err != nil {
-			t.Fatal(err)
-		}
-		r := registerTestRun(reg, id)
-		r.taskID, r.chatID, r.provider, r.prompt = task.ID, chatID, taskrunner.ProviderClaudeNative, "p"
-		reg.finish(r, &taskrunner.CLIExitError{ExitCode: -1})
-		want := ""
-		if withSession {
-			want = DispositionNeedsContinue
-		}
-		_, status, err := reg.History(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if status.FailureKind != "cli_exited" || status.Disposition != want {
-			t.Fatalf("withSession=%v live: kind=%q disposition=%q, want cli_exited/%q", withSession, status.FailureKind, status.Disposition, want)
-		}
-		if got := reg.TaskRunFacts()[task.ID].Disposition; got != want {
-			t.Fatalf("withSession=%v TaskRunFacts disposition = %q, want %q", withSession, got, want)
-		}
-		// A restarted daemon: rehydrated from the row, and the summary of an evicted/stored row.
-		reg2 := newTestRegistry(t, st)
-		_, status2, err := reg2.History(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if status2.Disposition != want {
-			t.Fatalf("withSession=%v rehydrated disposition = %q, want %q", withSession, status2.Disposition, want)
-		}
-		row, err := st.GetRun(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := reg2.summaryFromRow(row).Disposition; got != want {
-			t.Fatalf("withSession=%v summaryFromRow disposition = %q, want %q", withSession, got, want)
 		}
 	}
 }

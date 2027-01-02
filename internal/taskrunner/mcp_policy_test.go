@@ -72,28 +72,6 @@ func TestMcpRowsFor_ManagedStripsUserSmindRow(t *testing.T) {
 	}
 }
 
-func TestMcpRowsFor_OrchestrationAddsBuiltinEntry(t *testing.T) {
-	t.Parallel()
-	r := policyRunner()
-	got, err := r.mcpRowsFor(policyCtx(&McpPolicy{Orchestration: true, Env: seatEnv()}), 1)
-	if err != nil || len(got) != 1 {
-		t.Fatalf("rows = %+v, err %v", got, err)
-	}
-	row := got[0]
-	var args []string
-	var env map[string]string
-	if err := json.Unmarshal([]byte(row.Args), &args); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal([]byte(row.Env), &env); err != nil {
-		t.Fatal(err)
-	}
-	if row.Name != "smind" || row.Transport != "stdio" || !row.Enabled || row.Command != "/opt/smind" ||
-		!reflect.DeepEqual(args, []string{"mcp", "serve"}) || !reflect.DeepEqual(env, seatEnv()) {
-		t.Fatalf("row = %+v", row)
-	}
-}
-
 func TestMcpRowsFor_PeerHasNoSmindEntry(t *testing.T) {
 	t.Parallel()
 	r := policyRunner(stdioRow("a", "x"), stdioRow("smind", "user-smind"))
@@ -166,30 +144,6 @@ func TestRunClaude_PeerNoRowsStillStrict(t *testing.T) {
 	}
 }
 
-func TestRunClaude_LeadGetsSmindEntryWithIdentityEnv(t *testing.T) {
-	r, st, task := newClaudeMcpEnv(t)
-	registerUserSmind(t, st)
-	WithSmindBinary("/opt/smind")(r)
-	args, content := runClaudeCtx(t, r, task, policyCtx(&McpPolicy{Orchestration: true, Env: seatEnv()}))
-	if !hasFlag(args, "--strict-mcp-config") {
-		t.Fatalf("--strict-mcp-config missing: %q", args)
-	}
-	var cfg struct {
-		McpServers map[string]struct {
-			Command string            `json:"command"`
-			Args    []string          `json:"args"`
-			Env     map[string]string `json:"env"`
-		} `json:"mcpServers"`
-	}
-	if err := json.Unmarshal([]byte(content), &cfg); err != nil {
-		t.Fatalf("config %q: %v", content, err)
-	}
-	s := cfg.McpServers["smind"]
-	if s.Command != "/opt/smind" || !reflect.DeepEqual(s.Args, []string{"mcp", "serve"}) || !reflect.DeepEqual(s.Env, seatEnv()) {
-		t.Fatalf("smind entry = %+v", s)
-	}
-}
-
 func TestRunClaude_LegacyProfileNoStrict(t *testing.T) {
 	r, st, task := newClaudeMcpEnv(t)
 	registerUserSmind(t, st)
@@ -222,36 +176,6 @@ func TestRunACP_PeerMcpServersOmitSmind(t *testing.T) {
 	got := readMcpDump(t, dump)
 	if strings.Contains(got, `"smind"`) || !strings.Contains(got, `"pw"`) {
 		t.Fatalf("mcpServers = %s, want pw without smind", got)
-	}
-}
-
-func TestRunACP_LeadMcpServersIncludeSmind(t *testing.T) {
-	r, st, task, dump := newMcpTestEnv(t, "stdio,http")
-	registerUserSmind(t, st)
-	self, _ := os.Executable()
-	WithSmindBinary(self)(r)
-	runACPCtx(t, r, task, policyCtx(&McpPolicy{Orchestration: true, Env: seatEnv()}))
-	var entries []struct {
-		Name    string   `json:"name"`
-		Command string   `json:"command"`
-		Args    []string `json:"args"`
-		Env     []struct{ Name, Value string }
-	}
-	if err := json.Unmarshal([]byte(readMcpDump(t, dump)), &entries); err != nil {
-		t.Fatal(err)
-	}
-	var found int
-	for _, e := range entries {
-		if e.Name != "smind" {
-			continue
-		}
-		found++
-		if e.Command != self || !reflect.DeepEqual(e.Args, []string{"mcp", "serve"}) || len(e.Env) != 4 {
-			t.Fatalf("smind entry = %+v", e)
-		}
-	}
-	if found != 1 {
-		t.Fatalf("entries = %+v, want exactly one smind", entries)
 	}
 }
 

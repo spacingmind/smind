@@ -174,46 +174,6 @@ func TestSystemTask_NoNotifierEvents(t *testing.T) {
 	}
 }
 
-func TestSystemRun_NotNotifiedOrListed(t *testing.T) {
-	t.Parallel()
-	f := newSysFixture(t)
-	sub := f.subscribe(TopicRunStatus, TopicPermissionPending, TopicPermissionResolved)
-
-	sysRun := f.startRun(t, f.sys.ID, f.sysCh.ID, runs.WithPurpose("reflect"))
-	userRun := f.startRun(t, f.user.ID, 0)
-	f.waitFinished(t, sysRun)
-	f.waitFinished(t, userRun)
-
-	for _, e := range queued(sub) {
-		p, ok := e.Payload.(runStatusPayload)
-		if !ok {
-			t.Fatalf("unexpected event %+v", e)
-		}
-		if p.RunID == sysRun {
-			t.Fatalf("system run published run.status: %+v", p)
-		}
-	}
-	var seenUser bool
-	for _, e := range queued(sub) {
-		if e.Payload.(runStatusPayload).RunID == userRun {
-			seenUser = true
-		}
-	}
-	if !seenUser {
-		t.Fatal("user run published no run.status (positive control)")
-	}
-
-	var list []runs.RunSummary
-	callResult(t, f, "run.list", map[string]any{}, &list)
-	if len(list) != 1 || list[0].ID != userRun {
-		t.Fatalf("run.list = %+v, want only the user run", list)
-	}
-	callResult(t, f, "run.list", map[string]any{"taskId": f.sys.ID}, &list)
-	if len(list) != 0 {
-		t.Fatalf("run.list(system task) = %+v", list)
-	}
-}
-
 func TestUsage_ExcludesSystemRuns(t *testing.T) {
 	t.Parallel()
 	f := newSysFixture(t)

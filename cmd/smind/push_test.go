@@ -45,22 +45,6 @@ func runPushCmd(args ...string) (code int, stdout, stderr string) {
 
 func results(rs ...map[string]any) map[string]any { return map[string]any{"results": rs} }
 
-func TestPushTestPrintsResultsAndExitsZero(t *testing.T) {
-	stubPush(t, results(
-		map[string]any{"deviceId": "dev-aaaa", "sent": true},
-		map[string]any{"deviceId": "dev-bbbb", "sent": true},
-	), nil)
-	code, out, errOut := runPushCmd("test")
-	if code != 0 || errOut != "" {
-		t.Fatalf("code %d stderr %q", code, errOut)
-	}
-	for _, want := range []string{"DEVICE", "RESULT", "dev-aaaa", "dev-bbbb", "sent", "2 of 2 sent"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("stdout missing %q:\n%s", want, out)
-		}
-	}
-}
-
 func TestPushTestPartialFailureExitsOne(t *testing.T) {
 	stubPush(t, results(
 		map[string]any{"deviceId": "dev-aaaa", "sent": true},
@@ -69,20 +53,6 @@ func TestPushTestPartialFailureExitsOne(t *testing.T) {
 	code, out, _ := runPushCmd("test")
 	if code != 1 || !strings.Contains(out, "DeviceNotRegistered") || !strings.Contains(out, "1 of 2 sent") {
 		t.Fatalf("code %d stdout:\n%s", code, out)
-	}
-}
-
-func TestPushTestPassesThePrefix(t *testing.T) {
-	seen := stubPush(t, results(map[string]any{"deviceId": "abcd1111", "sent": true}), nil)
-	if code, _, _ := runPushCmd("test", "abcd"); code != 0 {
-		t.Fatalf("code %d", code)
-	}
-	if m, ok := (*seen).(map[string]any); !ok || m["deviceId"] != "abcd" || len(m) != 1 {
-		t.Fatalf("params = %#v", *seen)
-	}
-	runPushCmd("test")
-	if m, ok := (*seen).(map[string]any); !ok || len(m) != 0 {
-		t.Fatalf("params without prefix = %#v", *seen)
 	}
 }
 

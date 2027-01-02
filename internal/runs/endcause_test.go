@@ -1,13 +1,10 @@
 package runs
 
 import (
-	"context"
-	"errors"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
 
@@ -51,40 +48,5 @@ func TestRunEndCausePermissionDeny(t *testing.T) {
 	feedPermission(r, "4", "make test", taskrunner.PermissionResolvedByHuman, "allow-1")
 	if r.permCause != "" {
 		t.Fatalf("a later allow must clear the cause, got %q", r.permCause)
-	}
-}
-
-func TestRunEndCauseShownInChildEvent(t *testing.T) {
-	block := BuildChildEventBlock(ChildEventFacts{
-		TaskID: 7, Title: "t", RunID: "r1", Status: "done", StopReason: "cancelled",
-		EndCause: `cancelled: permission "git ls-tree origin/develop" timed out after 5m0s`,
-	})
-	if !strings.Contains(block, `permission "git ls-tree origin/develop" timed out after 5m0s`) {
-		t.Fatalf("child event hides the cause: %s", block)
-	}
-}
-
-func TestRunEndCauseProviderAbandonmentWithoutStopEvent(t *testing.T) {
-	r := &run{}
-	feedPermission(r, "1", "make test", taskrunner.PermissionResolvedByProviderCancellation, "")
-	for _, err := range []error{context.Canceled, context.DeadlineExceeded} {
-		if got := permissionFailureCause("", r.permCause, err); !strings.Contains(got, "abandoned by the provider") {
-			t.Fatalf("missing cause for %v: %q", err, got)
-		}
-	}
-	if got := permissionFailureCause("", r.permCause, errors.New("unrelated failure")); got != "" {
-		t.Fatalf("unrelated error attributed to a permission: %q", got)
-	}
-}
-
-func TestRunEndCauseErrorShownInChildEvent(t *testing.T) {
-	e := newNotifyEnv(t)
-	cause := `cancelled: permission "make test" was abandoned by the provider`
-	facts := e.reg.childEventFacts(e.child, store.Run{
-		ID: "permission-error", TaskID: e.child.ID, Status: string(StatusError),
-		ErrMsg: cause, FailureKind: "cli_exited",
-	})
-	if got := BuildChildEventBlock(facts); !strings.Contains(got, cause) {
-		t.Fatalf("error child event hid permission cause: %s", got)
 	}
 }

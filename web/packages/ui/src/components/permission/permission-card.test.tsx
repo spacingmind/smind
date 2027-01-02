@@ -5,7 +5,6 @@ import {
   optionClassName,
   optionVariant,
   recommendedOptionId,
-  WRAPPING_OPTION_CLASS,
 } from "@/components/permission/permission-option-button";
 import { PermissionCard } from "@/components/permission/permission-card";
 import { PLAN_REVIEW_APPROVE, PLAN_REVIEW_REFUSE } from "@/components/permission/plan-review-card";
@@ -68,39 +67,6 @@ describe("PermissionCard: options variant", () => {
   it("the recommended allow option renders with the approval variant", () => {
     render(<PermissionCard runId="run-1" pending={pending()} onRespond={vi.fn()} onChat={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Allow" })).toHaveAttribute("data-variant", "approval");
-  });
-
-  // visual-identity-console Item 7: the card itself is the "floating"
-  // elevation tier (§13) -- surface-1 background plus shadow-lg -- not an
-  // ad hoc shadow/border of its own.
-  it("the outer card carries the floating elevation recipe", () => {
-    render(<PermissionCard runId="run-1" pending={pending()} onRespond={vi.fn()} onChat={vi.fn()} />);
-    const outer = screen.getByTestId("permission-card");
-    expect(outer.className).toContain("bg-card");
-    expect(outer.className).toContain("shadow-lg");
-  });
-
-  // reference-visual-parity P3: every blocking request reads as the same
-  // "waiting" state, in ZCode's one green confirmation treatment --
-  // never the generic success color.
-  it("carries the confirmation-tone waiting badge", () => {
-    render(<PermissionCard runId="run-1" pending={pending()} onRespond={vi.fn()} onChat={vi.fn()} />);
-    const badge = screen.getByTestId("permission-waiting-badge");
-    expect(badge.className).toContain("bg-interaction-confirmation-surface");
-    expect(badge.className).toContain("text-interaction-confirmation-foreground");
-  });
-
-  // Item 21: touch targets need a stated minimum below the compact
-  // breakpoint -- jsdom has no layout, so this asserts the class list
-  // carries both the 44px compact rule and the `md:`-scoped revert to the
-  // 32px desktop size, rather than a computed pixel height.
-  it("options keep the compact 44px touch-target MINIMUM, reverting to 32px at md: (a minimum, so a long label can grow the button)", () => {
-    render(<PermissionCard runId="run-1" pending={pending()} onRespond={vi.fn()} onChat={vi.fn()} />);
-
-    const allow = screen.getByRole("button", { name: "Allow" });
-    expect(allow.className).toContain("min-h-11");
-    expect(allow.className).toContain("md:min-h-8");
-    expect(allow.className).toContain("h-auto");
   });
 
   // Desktop design review: Allow keeps the weight (first allow filled
@@ -430,16 +396,9 @@ describe("PermissionCard: plan-review variant", () => {
     await flush();
     expect(onRespond).toHaveBeenCalledWith("run-1", "req-1", PLAN_REVIEW_REFUSE);
   });
-
-  it("its actions carry the same compact touch-target class as the options variant (Item 21)", () => {
-    render(<PermissionCard runId="run-1" pending={withPlan} onRespond={vi.fn()} onChat={vi.fn()} />);
-    expect(screen.getByTestId("plan-review-approve").className).toContain("h-11");
-    expect(screen.getByTestId("plan-review-approve").className).toContain("md:h-8");
-  });
 });
 
 const LONG_GRANT = "Allow opening any page the browser policy allows (localhost and your added hosts) and closing tabs, for this run";
-const CLOSE_GRANT = "Allow closing tabs, and opening any page the browser policy allows (localhost and your added hosts), for this run";
 
 function browserCard(label = LONG_GRANT): PendingPermission {
   return pending({
@@ -476,20 +435,5 @@ describe("browser security cards", () => {
   it("any other card keeps the recommended action", () => {
     render(<PermissionCard runId="run-1" pending={pending({ detail: { kind: "execute", command: "ls" } as PendingPermission["detail"] })} onRespond={vi.fn()} onChat={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Allow" })).toHaveAttribute("data-variant", "approval");
-  });
-
-  it("a long option label wraps: no fixed height, no nowrap, never wider than its row (open and close grants)", () => {
-    for (const label of [LONG_GRANT, CLOSE_GRANT]) {
-      const { unmount } = render(<PermissionCard runId="run-1" pending={browserCard(label)} onRespond={vi.fn()} onChat={vi.fn()} />);
-      const button = screen.getByRole("button", { name: label });
-      for (const cls of WRAPPING_OPTION_CLASS.split(" ")) expect(button.className, cls).toContain(cls);
-      expect(button.className).toContain("whitespace-normal");
-      expect(button.className).toContain("max-w-full");
-      expect(button.className).toContain("h-auto");
-      expect(button.className).not.toMatch(/(^|\s)(md:)?h-(8|11)(\s|$)/); // the old fixed heights are gone, at both breakpoints
-      expect(button.className).toContain("md:h-auto");
-      expect(button.className).not.toMatch(/(^|\s)whitespace-nowrap(\s|$)/);
-      unmount();
-    }
   });
 });

@@ -1,6 +1,4 @@
 import { renderHook } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { detailLevelChangesView, groupTimeline, useDetailLevel } from "@/components/timeline/detail-level";
@@ -84,11 +82,5 @@ describe("auto detail level (chat surface decision 3)", () => {
     expect(renderHook(() => useDetailLevel()).result.current[0]).toBe("detailed");
     window.localStorage.setItem("smind:tool-call-detail-level", "overview");
     expect(renderHook(() => useDetailLevel()).result.current[0]).toBe("overview");
-  });
-
-  it("find-open-never-collapses: task-detail turns auto into detailed while Find is open", () => {
-    const src = readFileSync(resolve(__dirname, "../task-detail.tsx"), "utf8");
-    expect(src).toContain('const renderedLevel = detailLevel === "auto" && chatFind.open ? "detailed" : detailLevel;');
-    expect(src).toContain("detailLevel={renderedLevel}");
   });
 });

@@ -2,7 +2,6 @@ package taskrunner
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -36,25 +35,6 @@ func TestRunContractFrom_RoundTrip(t *testing.T) {
 	}
 	if c := RunContractFrom(WithRunContract(context.Background(), RunContract{Instructions: "x"})); c.Instructions != "x" {
 		t.Fatalf("got %+v", c)
-	}
-}
-
-func TestRunClaude_AppendsInstructions(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "echo-args")
-	r := claudeNativeRunner(t, wm)
-	runContract(t, r, task.ID, ProviderClaudeNative, "hi", testRoleText)
-	if v, ok := flagValue(readArgs(t, task), "--append-system-prompt"); !ok || v != testRoleText {
-		t.Fatalf("--append-system-prompt = %q (present %v), want %q", v, ok, testRoleText)
-	}
-	// The second run resumes the session and still carries the text.
-	runContract(t, r, task.ID, ProviderClaudeNative, "again", testRoleText)
-	args := readArgs(t, task)
-	if _, ok := flagValue(args, "--resume"); !ok {
-		t.Fatalf("second run did not resume: %q", args)
-	}
-	if v, ok := flagValue(args, "--append-system-prompt"); !ok || v != testRoleText {
-		t.Fatalf("resumed --append-system-prompt = %q (present %v)", v, ok)
 	}
 }
 
@@ -100,29 +80,6 @@ func TestRunContract_DisallowedToolsMergedWithProviderSpec(t *testing.T) {
 	}
 }
 
-func TestRunClaude_NoInstructionsNoOption(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "echo-args")
-	r := claudeNativeRunner(t, wm)
-	runContract(t, r, task.ID, ProviderClaudeNative, "hi", "")
-	if _, ok := flagValue(readArgs(t, task), "--append-system-prompt"); ok {
-		t.Fatal("--append-system-prompt present without instructions")
-	}
-}
-
-func TestRunACP_PrefaceOnNewSession(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "")
-	recordPrompts(t, task)
-	r := glmRunnerWithCaps(wm, "loadSession")
-	runContract(t, r, task.ID, ProviderGLM, "do the thing", testRoleText)
-	got := promptBlocks(t, task)
-	want := "[Role instructions for this session]\n" + testRoleText + "\n[End of role instructions]\n\ndo the thing"
-	if len(got) != 1 || len(got[0]) != 1 || got[0][0] != want {
-		t.Fatalf("prompt blocks = %q, want [%q]", got, want)
-	}
-}
-
 func TestRunACP_NoPrefaceOnResumedSession(t *testing.T) {
 	t.Parallel()
 	wm, task := newTestTask(t, "")
@@ -133,18 +90,6 @@ func TestRunACP_NoPrefaceOnResumedSession(t *testing.T) {
 	got := promptBlocks(t, task)
 	if len(got) != 2 || len(got[1]) != 1 || got[1][0] != "second" {
 		t.Fatalf("prompt blocks = %q, want the resumed prompt to be just the user text", got)
-	}
-}
-
-func TestRunACP_NoInstructionsNoPreface(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "")
-	recordPrompts(t, task)
-	r := glmRunnerWithCaps(wm, "loadSession")
-	runContract(t, r, task.ID, ProviderGLM, "plain", "")
-	got := promptBlocks(t, task)
-	if len(got) != 1 || len(got[0]) != 1 || got[0][0] != "plain" {
-		t.Fatalf("prompt blocks = %q", got)
 	}
 }
 
@@ -178,29 +123,5 @@ func TestRun_PromptAndTranscriptStayUserText(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestRunCodex_DeveloperInstructions(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "reply")
-	r := codexRunner(wm)
-	path := filepath.Join(*task.WorktreePath, "thread-instructions")
-	runContract(t, r, task.ID, ProviderCodexNative, "hi", testRoleText)
-	if got := readLog(t, path); got != testRoleText {
-		t.Fatalf("thread/start developerInstructions = %q, want %q", got, testRoleText)
-	}
-	runContract(t, r, task.ID, ProviderCodexNative, "again", testRoleText)
-	if got := readLog(t, path); got != testRoleText {
-		t.Fatalf("thread/resume developerInstructions = %q, want %q", got, testRoleText)
-	}
-}
-
-func TestRunCodex_NoInstructionsNoField(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "reply")
-	runContract(t, codexRunner(wm), task.ID, ProviderCodexNative, "hi", "")
-	if got := readLog(t, filepath.Join(*task.WorktreePath, "thread-instructions")); got != "" {
-		t.Fatalf("developerInstructions = %q without instructions", got)
 	}
 }

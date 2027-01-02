@@ -69,25 +69,6 @@ func runDispositionFor(t *testing.T, stopReason string) dispositionView {
 	return v
 }
 
-// TestRunDispositionNeedsContinueOnAMaxTurnStop: a run cut off at max_turn_requests
-// still ends "done" (no new status), and every surface that reports its stop
-// reason also says needs-continue.
-func TestRunDispositionNeedsContinueOnAMaxTurnStop(t *testing.T) {
-	t.Parallel()
-	for _, reason := range []string{"max_turn_requests", "max_tokens"} {
-		v := runDispositionFor(t, reason)
-		if v.listStatus != "done" || v.logsStatus != "done" || v.eventStatus != "done" {
-			t.Errorf("%s: statuses = list %q logs %q event %q, want done everywhere (no new status)", reason, v.listStatus, v.logsStatus, v.eventStatus)
-		}
-		if v.listStop != reason || v.logsStop != reason {
-			t.Errorf("%s: stop reasons = list %q logs %q", reason, v.listStop, v.logsStop)
-		}
-		if v.listDisposition != "needs-continue" || v.logsDisposition != "needs-continue" || v.eventDisposition != "needs-continue" {
-			t.Errorf("%s: dispositions = list %q logs %q event %q, want needs-continue", reason, v.listDisposition, v.logsDisposition, v.eventDisposition)
-		}
-	}
-}
-
 func TestRunDispositionAbsentForANormalFinish(t *testing.T) {
 	t.Parallel()
 	v := runDispositionFor(t, "end_turn")

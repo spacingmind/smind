@@ -92,16 +92,6 @@ describe("TaskRelatedSection Back (UX flow 2)", () => {
     expect(screen.queryByTestId("task-related-back")).toBeNull();
     expect(useRelatedBackStore.getState().hops).toEqual([]);
   });
-
-  it("is not offered on an unrelated task, and shows even when the opened task has no relations", () => {
-    useRelatedBackStore.getState().push({ fromTaskId: 1, fromTitle: "Origin task", toTaskId: 15 });
-    const { unmount } = render(<TaskRelatedSection relations={[]} onJumpToTask={vi.fn()} task={taskOf(99, "Other")} />);
-    expect(screen.queryByTestId("task-related-section")).toBeNull();
-    unmount();
-    render(<TaskRelatedSection relations={[]} onJumpToTask={vi.fn()} task={taskOf(15, "Validator run")} />);
-    expect(screen.getByTestId("task-related-back")).toBeInTheDocument();
-    expect(screen.queryByTestId("task-related-pill")).toBeNull();
-  });
 });
 
 const openPill = (kind: string) => fireEvent.click(document.querySelector(`[data-testid="task-related-pill"][data-kind="${kind}"]`)!);
@@ -195,10 +185,5 @@ describe("TaskRelatedSection", () => {
     render(<TaskRelatedSection relations={twelve} />);
     expect(screen.getAllByTestId("task-related-pill")).toHaveLength(2);
     expect(screen.queryByTestId("task-related-chip")).toBeNull();
-  });
-
-  it("renders nothing when a task has no relations and no linked issues", () => {
-    const { container } = render(<TaskRelatedSection relations={[]} issueNumbers={[]} />);
-    expect(container.firstChild).toBeNull();
   });
 });

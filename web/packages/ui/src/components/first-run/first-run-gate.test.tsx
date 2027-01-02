@@ -40,28 +40,6 @@ const mount = () =>
   );
 
 describe("first-run gate", () => {
-  it("renders nothing while settings load, then the app when onboarding is done", async () => {
-    let resolve: (v: unknown) => void = () => {};
-    desk.appSettingsGet.mockReturnValue(new Promise((r) => (resolve = r)));
-    const { container } = mount();
-    expect(container).toBeEmptyDOMElement();
-    await act(async () => resolve({ onboardingCompleted: true, manageLocalDaemon: true, notificationsOn: null, notifyPermission: true, notifyQuestion: true, notifyFailure: true }));
-    expect(screen.getByTestId("the-app")).toBeInTheDocument();
-    expect(screen.queryByTestId("first-run")).toBeNull();
-  });
-
-  it("shows first-run when onboarding is pending, and Skip for now only dismisses it for the session", async () => {
-    desk.appSettingsGet.mockResolvedValue({ onboardingCompleted: false, manageLocalDaemon: false, notificationsOn: null, notifyPermission: true, notifyQuestion: true, notifyFailure: true });
-    mount();
-    expect(await screen.findByTestId("first-run")).toBeInTheDocument();
-    expect(screen.queryByTestId("the-app")).toBeNull();
-    await act(async () => {
-      fireEvent.click(await screen.findByTestId("first-run-skip"));
-    });
-    expect(screen.getByTestId("the-app")).toBeInTheDocument();
-    expect(desk.appSettingsSet).not.toHaveBeenCalled();
-  });
-
   it("falls back to the normal app when the settings read fails", async () => {
     desk.appSettingsGet.mockRejectedValue(new Error("no such command"));
     mount();

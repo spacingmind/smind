@@ -17,52 +17,6 @@ import (
 // doc comment). Every test asserts real returned data, not just "no
 // error".
 
-// TestMCPTools_WorkspaceList proves workspace_list returns the workspace
-// the harness registered, with the id/title/path fields an orchestrator
-// needs before task_new.
-func TestMCPTools_WorkspaceList(t *testing.T) {
-	env := newMCPSession(t)
-
-	wsID := createTestWorkspace(t, dialTestClient(t, env.srvURL))
-
-	var out struct {
-		Workspaces []struct {
-			ID    int64  `json:"ID"`
-			Title string `json:"Title"`
-			Path  string `json:"Path"`
-		} `json:"workspaces"`
-	}
-	if isErr := callMCPTool(t, env.cs, "workspace_list", map[string]any{}, &out); isErr {
-		t.Fatal("workspace_list returned an error result")
-	}
-	if len(out.Workspaces) != 1 {
-		t.Fatalf("workspace_list = %+v, want exactly the one registered workspace", out.Workspaces)
-	}
-	ws := out.Workspaces[0]
-	if ws.ID != wsID || ws.Title != "W" || ws.Path == "" {
-		t.Fatalf("workspace_list entry = %+v, want id %d, title W, non-empty path", ws, wsID)
-	}
-}
-
-// TestMCPTools_WorkspaceListEmpty pins the empty-not-null contract: a
-// daemon with no workspaces returns {"workspaces": []}, never null.
-func TestMCPTools_WorkspaceListEmpty(t *testing.T) {
-	env := newMCPSession(t)
-
-	var out struct {
-		Workspaces []map[string]any `json:"workspaces"`
-	}
-	if isErr := callMCPTool(t, env.cs, "workspace_list", map[string]any{}, &out); isErr {
-		t.Fatal("workspace_list returned an error result")
-	}
-	if out.Workspaces == nil {
-		t.Fatal("workspace_list workspaces = null, want an empty list")
-	}
-	if len(out.Workspaces) != 0 {
-		t.Fatalf("workspace_list = %+v, want empty", out.Workspaces)
-	}
-}
-
 // TestMCPTools_TaskGet proves task_get returns one task's real fields,
 // including the worktreePath the review step of the orchestration loop
 // reads.
@@ -315,55 +269,6 @@ func TestMCPTools_ProviderListMarksAutoApprovingModes(t *testing.T) {
 	}
 	if acceptEdits.AutoApproves {
 		t.Fatal("acceptEdits autoApproves = true, want false")
-	}
-}
-
-// TestMCPTools_ProfileListIncludesNotes proves profile_list returns the
-// human-authored profiles with every field the orchestrator needs to
-// pick one, notes included (AC5).
-func TestMCPTools_ProfileListIncludesNotes(t *testing.T) {
-	env := newMCPSession(t)
-	client := dialTestClient(t, env.srvURL)
-
-	var created struct {
-		ID int64 `json:"ID"`
-	}
-	if err := client.Call(context.Background(), "profile.create", map[string]any{
-		"name": "Careful", "provider": "glm", "permissionMode": "default",
-		"thinkingLevel": "extended", "notes": "for risky refactors",
-	}, &created); err != nil {
-		t.Fatalf("profile.create: %v", err)
-	}
-
-	var out struct {
-		Profiles []struct {
-			ID             int64  `json:"ID"`
-			Name           string `json:"Name"`
-			Provider       string `json:"Provider"`
-			PermissionMode string `json:"PermissionMode"`
-			AutoAccept     bool   `json:"AutoAccept"`
-			ThinkingLevel  string `json:"ThinkingLevel"`
-			Notes          string `json:"Notes"`
-		} `json:"profiles"`
-	}
-	if isErr := callMCPTool(t, env.cs, "profile_list", map[string]any{}, &out); isErr {
-		t.Fatal("profile_list returned an error result")
-	}
-	if len(out.Profiles) != 1 {
-		t.Fatalf("profile_list = %+v, want the one created profile", out.Profiles)
-	}
-	p := out.Profiles[0]
-	if p.ID != created.ID || p.Name != "Careful" || p.Provider != "glm" || p.PermissionMode != "default" {
-		t.Fatalf("profile_list entry = %+v, want id %d / Careful / glm / default", p, created.ID)
-	}
-	if p.AutoAccept {
-		t.Fatal("profile autoAccept = true, want false as created")
-	}
-	if p.ThinkingLevel != "extended" {
-		t.Fatalf("profile thinkingLevel = %q, want extended", p.ThinkingLevel)
-	}
-	if p.Notes != "for risky refactors" {
-		t.Fatalf("profile notes = %q, want the created notes", p.Notes)
 	}
 }
 

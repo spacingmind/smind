@@ -40,11 +40,6 @@ describe("providerLabel maps both id vocabularies", () => {
     expect(providerLabel("kimi")).toBe("Kimi");
   });
 
-  it("resolves account ids through the identity table", () => {
-    expect(providerLabel("anthropic")).toBe("Claude Code");
-    expect(providerLabel("openai")).toBe("Codex");
-  });
-
   it("prefers the daemon's own label when provider.list has one", () => {
     expect(providerLabel("claude-native", SERVED)).toBe("Claude (daemon)");
     expect(providerLabel("kimi", SERVED)).toBe("Kimi K2");

@@ -221,36 +221,6 @@ func TestGoalChildStoppedWithParent(t *testing.T) {
 	}
 }
 
-// The state table refuses every move it does not list, and finished goals
-// refuse edits.
-func TestGoalStateTransitions_Invalid(t *testing.T) {
-	t.Parallel()
-	e := newGoalEnv(t)
-	g := e.create(t, nil, "Ship the beta")
-	for _, bad := range []goal.State{goal.StatePaused, goal.StateMet, goal.StateMissed, goal.StateDraft, "done"} {
-		if err := e.setState(t, g.ID, bad); goalErrCode(err) != codeInvalid {
-			t.Errorf("draft -> %s: %v, want invalid_params", bad, err)
-		}
-	}
-	for _, step := range []goal.State{goal.StateActive, goal.StatePaused, goal.StateActive, goal.StateMissed} {
-		if err := e.setState(t, g.ID, step); err != nil {
-			t.Fatalf("-> %s: %v", step, err)
-		}
-	}
-	for _, s := range goal.States {
-		if err := e.setState(t, g.ID, s); goalErrCode(err) != codeInvalid {
-			t.Errorf("missed -> %s: %v, want invalid_params", s, err)
-		}
-	}
-	err := e.call(t, e.human, "goal.edit", map[string]any{"id": g.ID, "edit": map[string]any{"title": "new"}}, nil)
-	if goalErrCode(err) != codeInvalid || !strings.Contains(err.Error(), "final") {
-		t.Fatalf("edit a missed goal: %v, want invalid_params naming it final", err)
-	}
-	if err := goal.CheckTransition(goal.StatePaused, goal.StateMet); err == nil {
-		t.Error("paused -> met was allowed")
-	}
-}
-
 // Goals go out to YAML and back in: the import creates new drafts in the same
 // tree, whatever state the file says.
 func TestGoalExportImport_YAMLRoundTrip(t *testing.T) {

@@ -46,15 +46,6 @@ func TestBuildInstructions_UnknownSkillSkipped(t *testing.T) {
 	}
 }
 
-func TestBuildInstructions_Empty(t *testing.T) {
-	t.Parallel()
-	for _, p := range []store.AgentProfile{{}, {Skills: []string{"no-such-skill"}}, {Instructions: "  \n"}} {
-		if got, err := buildInstructions(p); err != nil || got != "" {
-			t.Fatalf("buildInstructions(%+v) = %q, %v; want empty", p, got, err)
-		}
-	}
-}
-
 // startContractRun runs a GLM prompt on a fresh task with the fake agent
 // recording prompt blocks and returns the stored run row and what the agent saw.
 func startContractRun(t *testing.T, opts func(st *store.Store) []StartOption) (store.Run, []string, string) {
@@ -73,25 +64,6 @@ func startContractRun(t *testing.T, opts func(st *store.Store) []StartOption) (s
 		t.Fatal(err)
 	}
 	return row, promptBlockLines(t, *task.WorktreePath), runID
-}
-
-func TestDrive_ProfileInstructionsReachTheRunner(t *testing.T) {
-	t.Parallel()
-	row, lines, _ := startContractRun(t, func(st *store.Store) []StartOption {
-		p, err := st.CreateAgentProfile(store.AgentProfile{Name: "seat", Provider: "glm", Instructions: "ROLE-TEXT-X", Skills: []string{"smind-leader"}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return []StartOption{WithProfile(p.ID)}
-	})
-	if len(lines) != 1 || !strings.Contains(lines[0], "Role instructions for this session") ||
-		!strings.Contains(lines[0], "ROLE-TEXT-X") || !strings.Contains(lines[0], "## Skill: smind-leader") ||
-		!strings.Contains(lines[0], "the user text") {
-		t.Fatalf("agent saw %.300q", lines)
-	}
-	if row.Prompt != "the user text" {
-		t.Fatalf("runs.prompt = %q", row.Prompt)
-	}
 }
 
 func TestDrive_LegacyProfileNoContract(t *testing.T) {

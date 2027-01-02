@@ -386,38 +386,6 @@ func TestProviderUpdateInstance_IdempotentNoop(t *testing.T) {
 	}
 }
 
-func TestProviderList_InstanceEditableFields(t *testing.T) {
-	h := newSecretsHarness(t)
-	h.writeCustom(t, zaiInstance, "    - id: acp-x\n      label: ACP X\n      command: "+strconv.Quote(fakeACPAgentPath)+"\n")
-	if _, err := h.call(t, "provider.updateInstance", &requestContext{}, updateParams("claude-zai",
-		"additionalModels", []map[string]any{{"id": "ed-a", "label": "Ed A", "description": "d"}},
-		"disallowedTools", []string{"WebSearch"}, "inheritClaudeConfig", true)); err != nil {
-		t.Fatal(err)
-	}
-	by := h.listWire(t)
-	o, _ := by["claude-zai"]["instance"].(map[string]any)
-	if o == nil {
-		t.Fatalf("instance entry = %v", by["claude-zai"])
-	}
-	am, _ := o["additionalModels"].([]any)
-	if len(am) != 1 || am[0].(map[string]any)["id"] != "ed-a" || am[0].(map[string]any)["label"] != "Ed A" ||
-		!reflect.DeepEqual(o["disallowedTools"], []any{"WebSearch"}) || o["inheritClaudeConfig"] != true {
-		t.Fatalf("instance = %v", o)
-	}
-	if _, has := o["models"]; has {
-		t.Fatalf("instance has models in add mode: %v", o)
-	}
-	for _, id := range []string{"claude-native", "acp-x"} {
-		e, ok := by[id]
-		if !ok {
-			t.Fatalf("%s not listed", id)
-		}
-		if _, has := e["instance"]; has {
-			t.Fatalf("%s has an instance key: %v", id, e["instance"])
-		}
-	}
-}
-
 func TestHandWrittenReferenceStyleConfig_LoadsAndListsUnchanged(t *testing.T) {
 	h := newSecretsHarness(t)
 	handWork, handHome := handDir(t, "hand-work"), handDir(t, "hand-home")

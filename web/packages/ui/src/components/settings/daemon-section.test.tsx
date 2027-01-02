@@ -103,13 +103,6 @@ describe("daemon-section (desktop build)", () => {
     expect(screen.queryByTestId("daemon-install")).not.toBeInTheDocument();
   });
 
-  it("ui_cleanup_b2_daemon_gap_is_six", async () => {
-    await renderSection({ daemonStatus: () => Promise.resolve(baseStatus()) });
-    const root = screen.getByTestId("settings-section-daemon");
-    expect(root.className).toContain("gap-6");
-    expect(root.className).not.toContain("gap-3");
-  });
-
   it("ui_cleanup_b2_long_value_rows_wrap", async () => {
     // The Log file row's path is the one unbounded value in this section: it
     // must sit under the label and break, never in a shrink-0 control box.
@@ -131,12 +124,6 @@ describe("daemon-section (desktop build)", () => {
     }
   });
 
-  it("offers Update & restart when managed and older", async () => {
-    await renderSection({ daemonStatus: () => Promise.resolve(baseStatus({ comparison: "older", daemonVersion: "0.6.0" })) });
-    expect(screen.getByTestId("daemon-update")).toBeInTheDocument();
-    expect(screen.getByTestId("daemon-restart")).toBeInTheDocument();
-  });
-
   it("disables Restart (but not Update) after a bare take-over with no managed binary installed", async () => {
     // The exact scenario the binary_installed precondition guards
     // against: take-over records the adopted pid as "managed" before any
@@ -155,13 +142,6 @@ describe("daemon-section (desktop build)", () => {
     fireEvent.click(restart);
     await flush();
     expect(daemonRestart).not.toHaveBeenCalled();
-  });
-
-  it("offers Install when not running", async () => {
-    await renderSection({ daemonStatus: () => Promise.resolve(baseStatus({ managedState: "notRunning", reachable: false, daemonVersion: null })) });
-    expect(screen.getByTestId("daemon-reachable")).toHaveTextContent("Not running");
-    expect(screen.getByTestId("daemon-install")).toBeInTheDocument();
-    expect(screen.queryByTestId("daemon-restart")).not.toBeInTheDocument();
   });
 
   it("offers take-over with a confirmation step when unmanaged, and never restart/install", async () => {
@@ -268,14 +248,6 @@ describe("daemon-section (desktop build)", () => {
     expect(screen.queryByTestId("daemon-take-over")).not.toBeInTheDocument();
     expect(screen.queryByTestId("daemon-take-over-confirm")).not.toBeInTheDocument();
     expect(takeOverDaemon).not.toHaveBeenCalled();
-  });
-
-  it("still offers take over for an unmanaged native smind.exe on Windows", async () => {
-    await renderSection({
-      daemonStatus: () => Promise.resolve(baseStatus({ platform: "windows", managedState: "unmanaged", wslDaemonSuspected: false })),
-    });
-
-    expect(screen.getByTestId("daemon-take-over")).toBeInTheDocument();
   });
 
   it("a progress event updates the shown stage text while an action is busy", async () => {

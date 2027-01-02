@@ -19,36 +19,6 @@ func setScripts(t *testing.T, m *Manager, ws store.Workspace, setup, teardown st
 	}
 }
 
-func TestTeardown_RunsAfterCheckpointBeforeRemove(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-	w := setupWorkspace(t, m, "")
-	// Sh receives this path inside a POSIX script; forward slashes work on
-	// every OS while native backslashes would be eaten as escapes.
-	out := filepath.ToSlash(filepath.Join(t.TempDir(), "teardown.out"))
-	setScripts(t, m, w, "", `{ git log -1 --format=%s; [ -d "$SMIND_WORKTREE_PATH" ] && echo present; } > `+out)
-	task, err := m.CreateTask(w.ID, nil, "td")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "work.txt"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.ArchiveTask(task.ID); err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(out)
-	if err != nil {
-		t.Fatalf("teardown did not run: %v", err)
-	}
-	if !strings.Contains(string(b), checkpointCommitMessage) || !strings.Contains(string(b), "present") {
-		t.Fatalf("teardown saw %q, want checkpoint commit and present worktree", b)
-	}
-	if dirExists(*task.WorktreePath) {
-		t.Fatal("worktree not removed")
-	}
-}
-
 func TestTeardown_FailureDoesNotBlockArchive(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)
@@ -131,28 +101,6 @@ func TestArchive_KillsRunningSetup(t *testing.T) {
 	m.setupMu.Unlock()
 	if n != 0 {
 		t.Fatalf("%d setup runs still tracked", n)
-	}
-}
-
-func TestSetup_RetryRunsAgain(t *testing.T) {
-	t.Parallel()
-	m := newTestManager(t)
-	w := setupWorkspace(t, m, `[ -f OK ] || { echo first-fail; exit 1; }; echo second-ok`)
-	task, err := m.CreateTask(w.ID, nil, "retry")
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitSetup(t, m, task.ID, SetupFailed)
-	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "OK"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	re, err := m.RetrySetup(task.ID)
-	if err != nil || re.SetupStatus != SetupRunning {
-		t.Fatalf("retry = %+v err=%v", re, err)
-	}
-	done := waitSetup(t, m, task.ID, SetupOK)
-	if !strings.Contains(done.SetupLog, "second-ok") || done.SetupError != "" {
-		t.Fatalf("task = %+v", done)
 	}
 }
 

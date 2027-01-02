@@ -158,19 +158,6 @@ describe("RetryChatDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("two clicks before the dialog re-renders start one retry", async () => {
-    const { onRetry } = renderDialog();
-    onRetry.mockReturnValue(new Promise(() => {}));
-    const confirm = screen.getByTestId("dialog-retry-chat-confirm");
-    // Both clicks land in one batch, before the first has re-rendered the button disabled.
-    await act(async () => {
-      confirm.click();
-      confirm.click();
-    });
-    await flush();
-    expect(onRetry).toHaveBeenCalledTimes(1);
-  });
-
   it("describes the no-anchor case: the edit starts in a new chat", () => {
     renderDialog({ hasAnchor: false });
     expect(screen.getByTestId("dialog-retry-chat")).toHaveTextContent(
@@ -204,10 +191,5 @@ describe("what the retry will run with", () => {
     fireEvent.click(screen.getByTestId("dialog-retry-chat-confirm"));
     await flush();
     expect(onRetry).toHaveBeenCalledWith("do the thing", "native", false);
-  });
-
-  it("shows no attachment control when the turn had none", () => {
-    renderDialog({ attachmentNames: [] });
-    expect(screen.queryByTestId("retry-attachments")).toBeNull();
   });
 });

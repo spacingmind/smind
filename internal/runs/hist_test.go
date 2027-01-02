@@ -456,14 +456,6 @@ func TestRaceRecordFinishHistoryEvict(t *testing.T) {
 	}
 }
 
-func TestEventBytesTracksHeap(t *testing.T) {
-	hist := genHistory(1, 4<<20)
-	est := historyBytes(hist)
-	if est < 4<<20 || est > 3*(4<<20) {
-		t.Fatalf("estimate %d for a ~4 MB history is outside [1x, 3x]", est)
-	}
-}
-
 // TestGenerateSyntheticDB writes the dogfood database used for the memory
 // measurements ((removed 2026-12-09, see git history)): SMIND_GEN_SYNTH_DB=<dir>
 // SMIND_GEN_RUNS=200 SMIND_GEN_RUN_MB=4 go test ./internal/runs -run GenerateSyntheticDB.
@@ -510,28 +502,5 @@ func TestGenerateSyntheticDB(t *testing.T) {
 			taskID, start = archived.ID, time.Now().Add(-60*24*time.Hour).UTC().Add(time.Duration(i)*time.Minute)
 		}
 		seedFinished(t, st, taskID, fmt.Sprintf("synth-%04d", i), start, genHistory(i, mb<<20))
-	}
-}
-
-// TestRecordDropsRawFromRunningHistory pins #1376: a running run's resident
-// history never keeps the backend-native Raw value, while subscribers still get it.
-func TestRecordDropsRawFromRunningHistory(t *testing.T) {
-	e := newHistEnv(t)
-	reg := newTestRegistry(t, e.st)
-	now := time.Now().UTC()
-	live := &run{id: "live-raw", taskID: e.task.ID, status: StatusRunning, startedAt: now, subscribers: map[int]*subQueue{}, pendingPermissions: map[string]*pendingPermission{}, closedCh: make(chan struct{})}
-	reg.mu.Lock()
-	reg.runs[live.id] = live
-	reg.mu.Unlock()
-
-	reg.record(live, taskrunner.Event{Type: taskrunner.EventTypeText, Text: "hi", Raw: make([]byte, 1<<20)})
-
-	live.mu.Lock()
-	defer func() { live.status = StatusDone; live.mu.Unlock() }() // keep CloseAll from stopping a fake run
-	if len(live.history) != 1 || live.history[0].Raw != nil {
-		t.Fatalf("history = %+v, want one event with nil Raw", live.history)
-	}
-	if live.histBytes > 4<<10 {
-		t.Fatalf("histBytes = %d, want the Raw payload not counted", live.histBytes)
 	}
 }

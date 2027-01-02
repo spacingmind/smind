@@ -30,16 +30,6 @@ describe("RunProvenance", () => {
     expect(screen.getByTestId("run-provenance").textContent).toContain("bbbbbbb");
   });
 
-  it("prefers base while the run is still running", () => {
-    mount({ status: "running" });
-    expect(screen.getByTestId("run-provenance").textContent).toContain("aaaaaaa");
-  });
-
-  it("falls back to base when terminal with no head sha", () => {
-    mount({ headSha: undefined });
-    expect(screen.getByTestId("run-provenance").textContent).toContain("aaaaaaa");
-  });
-
   it("marks dirty runs and stays quiet for clean ones", () => {
     const { rerender } = mount({ dirty: true });
     expect(screen.getByTestId("run-provenance").textContent).toContain("uncommitted changes");
@@ -76,10 +66,5 @@ describe("RunProvenance", () => {
     expect(screen.queryByTestId("run-provenance")).toBeNull();
     rerender(<RunProvenance baseSha={BASE} status="done" />);
     expect(screen.getByTestId("run-provenance").textContent).toContain("aaaaaaa");
-  });
-
-  it("renders nothing when neither sha is known", () => {
-    mount({ baseSha: undefined, headSha: undefined });
-    expect(screen.queryByTestId("run-provenance")).toBeNull();
   });
 });

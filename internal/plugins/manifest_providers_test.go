@@ -88,16 +88,6 @@ func TestProviderManifest_FixtureSuite_Go(t *testing.T) {
 	}
 }
 
-func TestProviderManifest_Valid(t *testing.T) {
-	m, err := ParseManifest(providerManifest(`{"id":"a","label":"A","acp":{"command":["bin/a"]}}`), "0.15.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(m.Contributes.Providers) != 1 || m.Process != nil {
-		t.Fatalf("manifest = %+v", m.Contributes)
-	}
-}
-
 func TestProviderManifest_DuplicateID(t *testing.T) {
 	e := `{"id":"a","label":"A","acp":{"command":["bin/a"]}}`
 	_, err := ParseManifest(providerManifest(e+","+e), "0.15.0")

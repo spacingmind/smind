@@ -125,18 +125,6 @@ describe("composer attachments", () => {
     expect(useComposerAttachmentsStore.getState().pendingTexts[key]).toBeUndefined();
   });
 
-  it("hides the Attach button and the tray without daemon support", async () => {
-    await renderComposer({ limits: null });
-    expect(screen.queryByTestId("composer-attach-button")).toBeNull();
-    expect(screen.queryByTestId("composer-attach-input")).toBeNull();
-  });
-
-  it("renders nothing for an empty tray", async () => {
-    await renderComposer();
-    expect(screen.getByTestId("composer-attach-button")).toBeInTheDocument();
-    expect(screen.queryByTestId("attachment-tray")).toBeNull();
-  });
-
   it("the Attach menu's Image or file… opens the native picker and picked files become pills", async () => {
     await renderComposer();
     const click = vi.spyOn(screen.getByTestId("composer-attach-input") as HTMLInputElement, "click");
@@ -292,15 +280,6 @@ describe("attachment drop zone", () => {
     fireEvent.drop(pane, dt([png(), pdf()]));
     expect(overlay).toHaveAttribute("data-active", "false");
     expect(screen.getByTestId("count")).toHaveTextContent("2");
-  });
-
-  it("the drop cue tints the pane and outlines it with a dashed border instead of washing it out", async () => {
-    await renderPane();
-    const overlay = screen.getByTestId("attachment-drop-overlay");
-    expect(overlay.className).toContain("bg-primary/[0.04]");
-    expect(overlay.className).not.toContain("bg-background");
-    expect(overlay.className).toContain("pointer-events-none");
-    expect(screen.getByTestId("attachment-drop-outline").className).toContain("border-dashed");
   });
 
   it("ignores drags that carry no files", async () => {

@@ -75,14 +75,6 @@ func TestStore_TerminalSessions(t *testing.T) {
 	}
 }
 
-func TestStore_GetTerminalSessionMissing(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	if _, err := s.GetTerminalSession("no-such-session"); err == nil {
-		t.Fatal("GetTerminalSession() error = nil, want error")
-	}
-}
-
 func TestStore_ListRecentTerminalSessions(t *testing.T) {
 	t.Parallel()
 

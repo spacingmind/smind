@@ -6,11 +6,12 @@ import (
 	"os"
 	"strings"
 
+	"testing"
+	"time"
+
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/workspace"
-	"testing"
-	"time"
 
 	"github.com/spacingmind/smind/internal/runs"
 )

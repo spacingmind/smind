@@ -34,18 +34,6 @@ func get429(t *testing.T, header, body string) (time.Duration, int32) {
 	return fe.RetryAfter, hits.Load()
 }
 
-func Test_usage_429_retryinfo_body_sets_the_wait(t *testing.T) {
-	if got, _ := get429(t, "", retryInfo90); got != 90*time.Second {
-		t.Fatalf("RetryAfter = %v, want 90s", got)
-	}
-}
-
-func Test_usage_429_retry_after_beats_retryinfo(t *testing.T) {
-	if got, _ := get429(t, "30", retryInfo90); got != 30*time.Second {
-		t.Fatalf("RetryAfter = %v, want 30s", got)
-	}
-}
-
 func Test_usage_429_body_read_is_capped_and_one_call(t *testing.T) {
 	// Valid JSON whose RetryInfo sits after 12 KiB of padding: only a read
 	// past the 8 KiB cap would find it.

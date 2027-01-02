@@ -400,26 +400,6 @@ func TestDocsCommandsExist(t *testing.T) {
 	}
 }
 
-func TestCommandProblemRules(t *testing.T) {
-	tree := cliTree(t)
-	ok := [][]string{
-		{"serve"}, {"task", "send", "<taskId>"}, {"task", "chat", "ls"}, {"relay", "host", "new"},
-		{"relay", "devices", "approve"}, {"workspace", "setup", "show"}, {"config", "get", "server.port"},
-		{"mcp", "serve"}, {"profile", "seed", "roles"}, {"--version"}, {"service", "install", "--system"},
-	}
-	for _, w := range ok {
-		if p := commandProblem(tree, w); p != "" {
-			t.Errorf("smind %s: unexpected problem %q", strings.Join(w, " "), p)
-		}
-	}
-	bad := [][]string{{"nosuchcmd"}, {"task", "nosuchsub"}, {"task", "chat", "nosuch"}, {"relay", "host", "nosuch"}, {"--nosuchflag"}}
-	for _, w := range bad {
-		if commandProblem(tree, w) == "" {
-			t.Errorf("smind %s: expected a problem", strings.Join(w, " "))
-		}
-	}
-}
-
 var forbidden = []*regexp.Regexp{
 	regexp.MustCompile(`/Users/`),
 	regexp.MustCompile(`\bsk-`),

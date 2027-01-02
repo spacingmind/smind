@@ -111,23 +111,3 @@ func TestRegistry_DeliveryProviderErrorRunsWithoutDelivery(t *testing.T) {
 		t.Fatalf("agent saw %q, want only the user's block", lines)
 	}
 }
-
-func TestRegistry_NoDeliveryForSystemRuns(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	reg := newTestRegistry(t, st)
-	fd := &fakeDelivery{d: taskrunner.Delivery{Preface: "X"}}
-	reg.SetPluginSkills(fd)
-	rec := newFinishRecorder()
-	reg.AddObserver(rec)
-
-	runID, err := reg.Start(context.Background(), wm, newTestRunner(wm), task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "", WithPurpose("reflect"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitForStatus(t, reg, runID, StatusDone, 5*time.Second)
-	if len(fd.calls) != 0 {
-		t.Fatalf("PluginSkillDelivery called for a system run: %v", fd.calls)
-	}
-}

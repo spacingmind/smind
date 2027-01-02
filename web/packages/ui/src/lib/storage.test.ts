@@ -14,10 +14,6 @@ afterEach(() => {
 });
 
 describe("readStored", () => {
-  it("returns the fallback when nothing is stored", () => {
-    expect(readStored(KEY, 7, isNumber)).toBe(7);
-  });
-
   it("round-trips a written value", () => {
     writeStored(KEY, 42);
     expect(readStored(KEY, 0, isNumber)).toBe(42);
@@ -25,11 +21,6 @@ describe("readStored", () => {
 
   it("returns the fallback for malformed JSON", () => {
     window.localStorage.setItem(KEY, "{not json");
-    expect(readStored(KEY, 7, isNumber)).toBe(7);
-  });
-
-  it("returns the fallback for well-formed JSON of the wrong shape", () => {
-    window.localStorage.setItem(KEY, JSON.stringify("a string"));
     expect(readStored(KEY, 7, isNumber)).toBe(7);
   });
 

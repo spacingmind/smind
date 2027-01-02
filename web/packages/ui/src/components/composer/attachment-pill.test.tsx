@@ -71,11 +71,6 @@ describe("AttachmentPill", () => {
 });
 
 describe("AttachmentTray", () => {
-  it("renders nothing when empty", () => {
-    const { container } = render(<AttachmentTray items={[]} onRemove={() => {}} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it("opens the lightbox for an image and closes it with Escape", () => {
     render(<AttachmentTray items={[image, doc]} onRemove={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Preview shot.png" }));

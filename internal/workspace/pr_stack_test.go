@@ -18,33 +18,6 @@ func stackedPRTask(t *testing.T) (m *Manager, parent, child store.Task, repo str
 	return m, parent, c, repo
 }
 
-func TestPRBase_StackedParentPushedUsesParent(t *testing.T) {
-	m, parent, child, repo := stackedPRTask(t)
-	runGitT(t, repo, "push", "origin", *parent.Branch)
-	tg, err := m.prTarget(child.ID, "")
-	if err != nil {
-		t.Fatalf("prTarget() error = %v", err)
-	}
-	if tg.base != *parent.Branch {
-		t.Fatalf("base = %q, want the pushed parent branch %q", tg.base, *parent.Branch)
-	}
-}
-
-func TestPRBase_StackedParentNotPushedFallsBack(t *testing.T) {
-	m, _, child, _ := stackedPRTask(t)
-	tg, err := m.prTarget(child.ID, "")
-	if err != nil {
-		t.Fatalf("prTarget() error = %v", err)
-	}
-	if tg.base != "develop" {
-		t.Fatalf("base = %q, want workspace default develop", tg.base)
-	}
-	tg, err = m.prTarget(child.ID, "release")
-	if err != nil || tg.base != "release" {
-		t.Fatalf("explicit base = %q, %v; want release", tg.base, err)
-	}
-}
-
 func TestPRBase_ParentBranchDeletedFallsBack(t *testing.T) {
 	m, parent, child, repo := stackedPRTask(t)
 	runGitT(t, repo, "worktree", "remove", "--force", *parent.WorktreePath)

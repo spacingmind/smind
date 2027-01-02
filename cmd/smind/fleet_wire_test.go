@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"net/http/httptest"
+
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/server"
@@ -16,7 +18,6 @@ import (
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/workspace"
 	"github.com/spacingmind/smind/internal/wsclient"
-	"net/http/httptest"
 )
 
 // fleetTestServer builds a daemon server over a temp store with its own

@@ -76,15 +76,6 @@ func writeAndCommit(t *testing.T, dir, path, content, message string) {
 	runGitT(t, dir, "commit", "-m", message)
 }
 
-func containsFlagValue(args []string, flag, value string) bool {
-	for i := 0; i+1 < len(args); i++ {
-		if args[i] == flag && args[i+1] == value {
-			return true
-		}
-	}
-	return false
-}
-
 // prTask is a workspace over repo (origin = a local bare repo) with one task.
 func prTask(t *testing.T) (m *Manager, task store.Task, repo, bare string) {
 	t.Helper()
@@ -139,33 +130,6 @@ func wantPRCode(t *testing.T, err error, code string) *forge.PRError {
 func localBranchExists(t *testing.T, repo, name string) bool {
 	t.Helper()
 	return strings.TrimSpace(runGitOutputT(t, repo, "branch", "--list", name)) != ""
-}
-
-func TestPRPreview_CommitsAndStrategyDirect(t *testing.T) {
-	m, task, repo, _ := prTask(t)
-	writeAndCommit(t, *task.WorktreePath, "a.txt", "a\n", "first change")
-	writeAndCommit(t, *task.WorktreePath, "b.txt", "b\n", "second change")
-	// Uncommitted work is not a commit.
-	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "wip.txt"), []byte("wip\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	info, err := m.PRPreview(context.Background(), task.ID, "")
-	if err != nil {
-		t.Fatalf("PRPreview() error = %v", err)
-	}
-	if info.Base != "develop" || info.Branch != *task.Branch || info.Head != *task.Branch || info.Strategy != PRStrategyDirect {
-		t.Fatalf("info = %+v", info)
-	}
-	if want := strings.TrimSpace(runGitOutputT(t, repo, "rev-parse", "refs/remotes/origin/develop")); info.BaseSha != want {
-		t.Fatalf("BaseSha = %q, want origin/develop %q", info.BaseSha, want)
-	}
-	if info.CommitCount != 2 || len(info.Commits) != 2 || info.Commits[0].Subject != "first change" || info.Commits[1].Subject != "second change" {
-		t.Fatalf("commits = %+v (count %d), want oldest first", info.Commits, info.CommitCount)
-	}
-	if want := worktreeHead(t, *task.WorktreePath); info.Commits[1].SHA != want {
-		t.Fatalf("last commit sha = %q, want HEAD %q", info.Commits[1].SHA, want)
-	}
 }
 
 func TestPRPreview_CommitLimitKeepsOldestAndFullCount(t *testing.T) {

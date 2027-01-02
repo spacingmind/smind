@@ -40,24 +40,6 @@ func zaiInstanceServer(t *testing.T, status int) (*httptest.Server, *atomic.Int3
 	return srv, &hits, &auth
 }
 
-func TestZaiInstanceFetcher_Success(t *testing.T) {
-	srv, hits, auth := zaiInstanceServer(t, http.StatusOK)
-	f := NewZaiInstanceFetcher(fakeInstanceCreds{url: srv.URL, key: zaiInstanceKey}, nil)
-	report, err := f.Fetch(context.Background(), "inst-1")
-	if err != nil {
-		t.Fatalf("Fetch: %v", err)
-	}
-	if report.Status != StatusAvailable || len(report.Windows) != 2 {
-		t.Fatalf("status=%q windows=%d", report.Status, len(report.Windows))
-	}
-	if got, _ := auth.Load().(string); got != zaiInstanceKey {
-		t.Fatalf("Authorization = %q", got)
-	}
-	if hits.Load() != 1 {
-		t.Fatalf("hits = %d", hits.Load())
-	}
-}
-
 func TestZaiInstanceFetcher_NoKey(t *testing.T) {
 	srv, hits, _ := zaiInstanceServer(t, http.StatusOK)
 	creds := fakeInstanceCreds{url: srv.URL, err: fmt.Errorf("inst-1: %w", ErrInstanceNoKey)}

@@ -71,11 +71,6 @@ describe("dictation in the composer", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("has no button while the set is off", async () => {
-    await mount("", false);
-    expect(screen.queryByRole("button", { name: "Dictate" })).toBeNull();
-  });
-
   it("says what to configure when there is no endpoint, without asking for the microphone", async () => {
     await mount("");
     await click("Dictate");

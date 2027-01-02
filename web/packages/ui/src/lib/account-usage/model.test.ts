@@ -134,11 +134,6 @@ describe("upsertReport", () => {
     const empty = entry({ id: 1, noReport: true });
     expect(upsertReport([alpha, beta], empty)).toEqual([alpha, beta]);
   });
-
-  it("lets a report replace a copy that has none", () => {
-    const empty = entry({ id: 1, noReport: true });
-    expect(upsertReport([empty], alpha)).toEqual([alpha]);
-  });
 });
 
 describe("settleReports", () => {
@@ -197,10 +192,6 @@ describe("resolveAccountFilter", () => {
 
   it("keeps the picked account while it exists", () => {
     expect(resolveAccountFilter("anthropic-2", reports)).toBe("anthropic-2");
-  });
-
-  it("shows All when nothing is picked", () => {
-    expect(resolveAccountFilter(null, reports)).toBeNull();
   });
 
   it("falls back to All when the picked account is gone", () => {

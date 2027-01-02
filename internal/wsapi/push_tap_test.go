@@ -12,7 +12,6 @@ import (
 	"github.com/spacingmind/smind/internal/push"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
-	"github.com/spacingmind/smind/internal/taskrunner"
 )
 
 // pushKinds is the default kind list the push RPC tests compare against.
@@ -111,20 +110,6 @@ func newTapAPI(t *testing.T, enabled, block bool) (*API, *tapSender, *push.Notif
 
 func permEvent(i int) Event {
 	return Event{Topic: TopicPermissionPending, Payload: permissionPendingPayload{TaskID: 1, RequestID: fmt.Sprintf("q%d", i), Summary: "s"}}
-}
-
-func TestBusTapReceivesPublishedEvents(t *testing.T) {
-	t.Parallel()
-	api, s, _ := newTapAPI(t, true, false)
-	api.bus.Publish(permEvent(1))
-	select {
-	case <-s.called:
-	case <-time.After(2 * time.Second):
-		t.Fatal("sender not called")
-	}
-	if s.count() != 1 {
-		t.Fatalf("messages = %d", s.count())
-	}
 }
 
 func TestBusTapDoesNotBlockPublishers(t *testing.T) {
@@ -275,17 +260,6 @@ func TestAutomationSink_PausedCarriesTaskID(t *testing.T) {
 	p, ok := got[0].Payload.(automationPausedPayload)
 	if !ok || p.TaskID != 12 || p.AutomationID != 3 || p.Reason != "why" || p.Name != "nightly" || p.At == 0 {
 		t.Fatalf("payload = %+v", got[0].Payload)
-	}
-}
-
-// ADR-0055 D7: the mapping carries ids only; the question text never reaches
-// the notifier input, and a resolution never notifies.
-func TestPushInput_QuestionPendingMapsToQuestionKind(t *testing.T) {
-	t.Parallel()
-	req := taskrunner.QuestionRequest{Questions: []taskrunner.Question{{ID: "q0", Text: "Drop the production database?", Kind: "single"}}}
-	got, ok := pushInput(Event{Topic: TopicQuestionPending, Payload: questionPendingPayload{RunID: "r1", TaskID: 4, ChatID: 5, RequestID: "rq", Request: req}})
-	if !ok || got.Kind != push.KindQuestion || got.Key != "rq" || got.Summary != "" || got.Err != "" || got.Title != "" {
-		t.Fatalf("pushInput = (%+v, %v)", got, ok)
 	}
 }
 

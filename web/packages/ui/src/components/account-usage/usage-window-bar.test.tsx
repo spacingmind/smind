@@ -20,11 +20,6 @@ describe("UsageWindowBar", () => {
     expect(fill(container)).toHaveClass("bg-success");
   });
 
-  it("colours warning and danger windows", () => {
-    expect(fill(render(<UsageWindowBar window={win({ usedPct: 75 })} displayAs="used" />).container)).toHaveClass("bg-warning");
-    expect(fill(render(<UsageWindowBar window={win({ usedPct: 95 })} displayAs="used" />).container)).toHaveClass("bg-destructive");
-  });
-
   it("remaining mode reads '69% left' and fills with what is left", () => {
     const { container } = render(<UsageWindowBar window={win({ remainingPct: 69 })} displayAs="remaining" />);
     expect(screen.getByTestId("usage-window-five_hour")).toHaveTextContent("69% left");

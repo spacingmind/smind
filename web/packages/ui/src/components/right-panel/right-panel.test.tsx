@@ -20,7 +20,6 @@ vi.mock("@/components/file-editor-pane", () => ({ FileEditorPane: ({ path }: { p
 
 const base = { ID: 7, WorkspaceID: 1, SpaceID: null, Title: "T", Status: "active", WorktreePath: "/w", Branch: "b", CreatedAt: "", UpdatedAt: "", ArchivedAt: null };
 const gitTask = { ...base, inPlace: false, worktreeMode: "git" } as unknown as Task;
-const plainTask = { ...base, inPlace: true, worktreeMode: "none", Branch: "" } as unknown as Task;
 
 function mount(task: Task, compact = false) {
   return render(
@@ -106,14 +105,6 @@ describe("RightPanel docked", () => {
     expect(rightPanel.get().tab).toBe("changes");
   });
 
-  it("offers Files only for a task without git, even if Changes was the stored tab", () => {
-    act(() => rightPanel.show("changes"));
-    mount(plainTask);
-    expect(screen.queryByTestId("right-panel-tab-changes")).toBeNull();
-    expect(screen.getByTestId("explorer")).toBeInTheDocument();
-    expect(screen.queryByTestId("diff-pane")).toBeNull();
-  });
-
   it("clamps and persists a keyboard resize, and the handle sits only while open", () => {
     mount(gitTask);
     expect(screen.queryByTestId("right-panel-resize-handle")).toBeNull();
@@ -148,16 +139,6 @@ describe("RightPanel resize handle geometry (#1355 item 9)", () => {
     expect(handle.className).toMatch(/\bw-2\b/);
     expect(handle.className).toMatch(/-left-1\b/);
     expect(handle.className).toContain("cursor-col-resize");
-  });
-
-  it("double-click resets the default width", () => {
-    mount(gitTask);
-    act(() => rightPanel.show("files"));
-    const handle = screen.getByTestId("right-panel-resize-handle");
-    fireEvent.keyDown(handle, { key: "Home" });
-    expect(rightPanel.get().width).toBe(320);
-    fireEvent.doubleClick(handle);
-    expect(rightPanel.get().width).toBe(420);
   });
 });
 

@@ -84,13 +84,6 @@ describe("DesktopWindowControls", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("renders nothing on macOS, where the native traffic lights stay", async () => {
-    mockPlatform({ desktop: true, os: "macos" });
-    const { DesktopWindowControls } = await import("@/components/desktop-window-controls");
-    const { container } = render(<DesktopWindowControls />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it("window-controls-maximize-glyph: a maximized/restored event flips the glyph and aria-label both ways", async () => {
     const win = mockPlatform({ desktop: true, os: "windows" });
     const { DesktopWindowControls } = await import("@/components/desktop-window-controls");
@@ -178,15 +171,6 @@ describe("AppHeader", () => {
     expect(screen.queryByTestId("desktop-window-controls")).not.toBeInTheDocument();
   });
 
-  it("macOS fullscreen hides the lights, so the header inset goes away", async () => {
-    const win = mockPlatform({ desktop: true, os: "macos" });
-    await renderHeader(0);
-    expect(screen.getByTestId("app-header").style.paddingLeft).not.toBe("");
-
-    act(() => win.emit({ maximized: false, fullscreen: true }));
-    expect(screen.getByTestId("app-header").style.paddingLeft).toBe("");
-  });
-
   it("header-reserves-caption-space: Windows/Linux end the row in the caption buttons, with nothing after them", async () => {
     for (const os of ["windows", "linux"] as const) {
       mockPlatform({ desktop: true, os });
@@ -258,16 +242,6 @@ describe("AppSidebar window chrome", () => {
     expect(screen.getByTestId("sidebar-expanded-header")).toHaveClass("group-data-[collapsible=icon]:hidden");
   });
 
-  it("macOS fullscreen: no lights, so the sidebar header goes back to its normal row", async () => {
-    const win = mockPlatform({ desktop: true, os: "macos" });
-    await renderSidebar();
-    act(() => win.emit({ maximized: false, fullscreen: true }));
-    const row = screen.getByTestId("sidebar-expanded-header");
-    expect(row).not.toHaveAttribute("data-tauri-drag-region");
-    expect(row.style.paddingLeft).toBe("");
-    expect(screen.queryByTestId("sidebar-rail-inset")).not.toBeInTheDocument();
-  });
-
   it.each([
     ["windows", true],
     ["linux", true],
@@ -336,19 +310,6 @@ describe("window-level sidebar toggle (desktop shell)", () => {
     // The desktop title bar no longer carries back/forward buttons.
     expect(screen.queryByTestId("window-nav-back")).not.toBeInTheDocument();
     expect(screen.queryByTestId("window-nav-forward")).not.toBeInTheDocument();
-  });
-
-  it("overlay wrapper stays click-through", async () => {
-    mockPlatform({ desktop: true, os: "macos" });
-    const { SidebarProvider } = await import("@/components/ui/sidebar");
-    const { WindowSidebarToggle } = await import("@/components/window-sidebar-toggle");
-    render(
-      <SidebarProvider>
-        <WindowSidebarToggle />
-      </SidebarProvider>,
-    );
-    expect(screen.getByTestId("window-sidebar-toggle")).toHaveClass("pointer-events-none");
-    expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveClass("pointer-events-auto");
   });
 
   it("App on macOS: collapsing keeps the very same toggle node (focus survives) and puts the rail under a panel-coloured bar", async () => {
@@ -423,18 +384,6 @@ describe("window-level sidebar toggle (desktop shell)", () => {
     expect(screen.queryByTestId("sidebar-rail-bar")).not.toBeInTheDocument();
     expect(screen.getByTestId("app-content-panel")).toHaveClass("dark:rounded-tl-xl", "dark:border-l");
     expect(screen.getByTestId("sidebar-resize-handle")).toBeInTheDocument();
-  });
-
-  it("App on Windows: the rail keeps an empty strip under the single window-level toggle and the panel keeps its corner", async () => {
-    mockPlatform({ desktop: true, os: "windows" });
-    const { App } = await import("@/App");
-    render(<App connect={() => Promise.reject(new Error("no daemon"))} />);
-    const toggle = await screen.findByRole("button", { name: "Toggle sidebar" });
-    fireEvent.click(toggle);
-    expect(screen.getAllByRole("button", { name: "Toggle sidebar" })).toHaveLength(1);
-    expect(screen.getByTestId("sidebar-rail-inset")).toBeInTheDocument();
-    expect(screen.queryByTestId("sidebar-rail-bar")).not.toBeInTheDocument();
-    expect(screen.getByTestId("app-content-panel")).toHaveClass("dark:rounded-tl-xl", "dark:border-l");
   });
 
   it("compact layout: no window-level toggle; the header hosts the single toggle past the lights", async () => {

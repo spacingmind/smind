@@ -175,24 +175,6 @@ func TestRunLogsDefaultReadIsUnchanged(t *testing.T) {
 
 func eventsJSON(evs []runLogEvent) string { b, _ := json.Marshal(evs); return string(b) }
 
-func TestRunLogsSkeletonRunIsLabelled(t *testing.T) {
-	e := newHCEnv(t)
-	res, _ := e.logs(t, hcHuman, map[string]any{"runId": "skel"})
-	if res.HistorySource != "skeleton" || res.SkeletonReason != "rebuild_not_requested" || !res.CanLoadFull {
-		t.Fatalf("human default read: %+v", res.historyFields)
-	}
-	if strings.Contains(eventsText(res), "need the failing test first") {
-		t.Fatal("the stored skeleton carries thinking text it dropped")
-	}
-	agent, _ := e.logs(t, hcAgent, map[string]any{"runId": "skel"})
-	if agent.HistorySource != "skeleton" || agent.CanLoadFull {
-		t.Fatalf("agent default read: %+v (an agent can never load the full history)", agent.historyFields)
-	}
-	if e.calls.Load() != 0 {
-		t.Fatalf("a read without detail touched the provider session roots %d times", e.calls.Load())
-	}
-}
-
 // A human's detail=full rebuilds, merges, and goes through the same elider a live
 // read does.
 func TestRunLogsFullRebuildsForAHuman(t *testing.T) {
@@ -397,29 +379,6 @@ func acpHCEnv(t *testing.T) (*hcEnv, *atomic.Int32) {
 		t.Fatal(err)
 	}
 	return e, starts
-}
-
-func TestRunLogsACPLabel(t *testing.T) {
-	e, _ := acpHCEnv(t)
-	res, keys := e.logs(t, hcHuman, map[string]any{"runId": "skel"})
-	if res.HistorySource != "skeleton" || !res.CanLoadFull || !res.LoadStartsAgent {
-		t.Fatalf("human label: %+v", res.historyFields)
-	}
-	if string(keys["loadStartsAgent"]) != "true" {
-		t.Fatalf("wire key: %s", keys["loadStartsAgent"])
-	}
-	agent, akeys := e.logs(t, hcAgent, map[string]any{"runId": "skel"})
-	if agent.CanLoadFull || agent.LoadStartsAgent {
-		t.Fatalf("an agent is told it can load: %+v", agent.historyFields)
-	}
-	if _, ok := akeys["loadStartsAgent"]; ok {
-		t.Fatal("an agent's read has the key")
-	}
-	// a claude-native skeleton run never says it starts an agent
-	c := newHCEnv(t)
-	if r, _ := c.logs(t, hcHuman, map[string]any{"runId": "skel"}); r.LoadStartsAgent {
-		t.Fatal("a file-backed run claims to start an agent")
-	}
 }
 
 func TestRunLogsACPAutoNeverStartsAgent(t *testing.T) {

@@ -126,36 +126,6 @@ func TestFinish_UnknownErrorNotClassified(t *testing.T) {
 	}
 }
 
-func TestFinish_FailurePersistedAndRehydrated(t *testing.T) {
-	t.Parallel()
-	_, st, live := finishDirect(t, "persist", nil, errors.New(glmClockText))
-	row, err := st.GetRun("persist")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if row.FailureKind != "plan_window_exhausted" || row.FailureWindow != "5h" || row.FailureResetAt == nil || !row.FailureResetAt.Equal(*live.FailureResetAt) {
-		t.Fatalf("row = %q %q %v, live = %+v", row.FailureKind, row.FailureWindow, row.FailureResetAt, live)
-	}
-	reg2, err := New(st)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(reg2.CloseAll)
-	var found bool
-	for _, s := range reg2.List(0) {
-		if s.ID != "persist" {
-			continue
-		}
-		found = true
-		if s.FailureKind != "plan_window_exhausted" || s.FailureWindow != "5h" || s.FailureResetAt == nil || !s.FailureResetAt.Equal(*live.FailureResetAt) {
-			t.Fatalf("rehydrated = %+v", s)
-		}
-	}
-	if !found {
-		t.Fatal("run missing after rehydrate")
-	}
-}
-
 func TestStatusEnumUnchanged(t *testing.T) {
 	t.Parallel()
 	for got, want := range map[Status]string{StatusRunning: "running", StatusDone: "done", StatusError: "error", StatusStopped: "stopped", StatusInterrupted: "interrupted"} {

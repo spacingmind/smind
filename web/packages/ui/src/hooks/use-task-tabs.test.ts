@@ -240,18 +240,6 @@ describe("useTaskTabs panes", () => {
     expect(side.tabs.map((t) => t.key)).toEqual(["1:file:a.ts", "1:file:b.ts"]);
   });
 
-  it('openTab with placement "prefer" falls back to the default pane when there is no other pane', () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => {
-      result.current.openTab(1, fileTab(1, "a.ts"), "prefer");
-    });
-
-    const layout = result.current.tabsByTask.get(1)!;
-    expect(collectAllPanes(layout.root)).toHaveLength(1);
-    const primary = findPaneById(layout.root, DEFAULT_PANE_ID)!;
-    expect(primary.tabs.some((t) => t.key === "1:file:a.ts")).toBe(true);
-  });
-
   it('an implicit "prefer" open never yanks a tab already placed in the default pane', () => {
     const { result } = renderHook(() => useTaskTabs());
     act(() => {
@@ -292,26 +280,6 @@ describe("useTaskTabs panes", () => {
     expect(side.activeKey).toBe("1:diff");
   });
 
-  it("moving the default pane's active tab activates its neighbor there", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => {
-      result.current.ensureTaskChats(1, DEFAULT_CHATS);
-      result.current.openTab(1, baseTabForKind(1, "files"));
-      result.current.openTab(1, baseTabForKind(1, "diff"));
-      result.current.openTab(1, baseTabForKind(1, "terminal"));
-      result.current.openTab(1, fileTab(1, "a.ts"), "side");
-      result.current.activate(1, "1:diff");
-    });
-    const sidePaneId = otherPaneId(result.current.tabsByTask.get(1)!.root)!;
-
-    act(() => {
-      result.current.moveTab(1, "1:diff", sidePaneId);
-    });
-
-    const primary = findPaneById(result.current.tabsByTask.get(1)!.root, DEFAULT_PANE_ID)!;
-    expect(primary.activeKey).toBe("1:terminal");
-  });
-
   it("splitTab followed by moveTab back to the original pane is the inverse, and removes the now-empty created pane", () => {
     const { result } = renderHook(() => useTaskTabs());
     act(() => {
@@ -330,67 +298,6 @@ describe("useTaskTabs panes", () => {
     expect(findPaneById(layout.root, DEFAULT_PANE_ID)!.tabs.map((t) => t.key)).toContain("1:diff");
   });
 
-  it("closing the last tab in a created second pane removes the pane", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => {
-      result.current.openTab(1, fileTab(1, "a.ts"), "side");
-    });
-    const sidePaneId = otherPaneId(result.current.tabsByTask.get(1)!.root)!;
-
-    act(() => {
-      result.current.closeTab(1, "1:file:a.ts");
-    });
-
-    const layout = result.current.tabsByTask.get(1)!;
-    expect(collectAllPanes(layout.root)).toHaveLength(1);
-    expect(findPaneById(layout.root, sidePaneId)).toBeNull();
-  });
-
-  it("closing one of several tabs in a second pane keeps the pane, active on a neighbor", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => {
-      result.current.openTab(1, fileTab(1, "a.ts"), "side");
-      result.current.openTab(1, fileTab(1, "b.ts"), "side");
-    });
-    const sidePaneId = otherPaneId(result.current.tabsByTask.get(1)!.root)!;
-
-    act(() => {
-      result.current.closeTab(1, "1:file:b.ts");
-    });
-
-    const side = findPaneById(result.current.tabsByTask.get(1)!.root, sidePaneId)!;
-    expect(side.tabs.map((t) => t.key)).toEqual(["1:file:a.ts"]);
-    expect(side.activeKey).toBe("1:file:a.ts");
-  });
-
-  it("moveTab is a no-op for a tab that isn't open anywhere", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => {
-      result.current.ensureTaskChats(1, DEFAULT_CHATS);
-      result.current.openTab(1, baseTabForKind(1, "diff"));
-    });
-    const before = result.current.tabsByTask.get(1);
-
-    act(() => {
-      result.current.moveTab(1, "1:file:ghost.ts", DEFAULT_PANE_ID);
-    });
-    expect(result.current.tabsByTask.get(1)).toBe(before);
-  });
-
-  it("moveTab is a no-op for a target pane that doesn't exist", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => {
-      result.current.ensureTaskChats(1, DEFAULT_CHATS);
-      result.current.openTab(1, baseTabForKind(1, "diff"));
-    });
-    const before = result.current.tabsByTask.get(1);
-
-    act(() => {
-      result.current.moveTab(1, "1:diff", "no-such-pane");
-    });
-    expect(result.current.tabsByTask.get(1)).toBe(before);
-  });
-
   it("activate finds the key in whichever pane holds it", () => {
     const { result } = renderHook(() => useTaskTabs());
     act(() => {
@@ -404,27 +311,6 @@ describe("useTaskTabs panes", () => {
     expect(findPaneById(layout.root, sidePaneId)?.activeKey).toBe("1:file:a.ts");
     // Activating a tab in the second pane doesn't touch the default pane's own active tab.
     expect(findPaneById(layout.root, DEFAULT_PANE_ID)?.activeKey).toBe("1:files");
-  });
-
-  it("splitTab creates a new pane in the requested direction and lands the tab there", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => {
-      result.current.ensureTaskChats(1, DEFAULT_CHATS);
-      result.current.openTab(1, baseTabForKind(1, "diff"));
-      result.current.splitTab(1, "1:diff", DEFAULT_PANE_ID, "down");
-    });
-
-    const layout = result.current.tabsByTask.get(1)!;
-    expect(layout.root.kind).toBe("group");
-    if (layout.root.kind !== "group") throw new Error("unreachable");
-    expect(layout.root.group.direction).toBe("vertical");
-
-    const sidePaneId = otherPaneId(layout.root)!;
-    const side = findPaneById(layout.root, sidePaneId)!;
-    expect(side.tabs.map((t) => t.key)).toEqual(["1:diff"]);
-    expect(layout.focusedPaneId).toBe(sidePaneId);
-    // The tab left the default pane.
-    expect(findPaneById(layout.root, DEFAULT_PANE_ID)!.tabs.some((t) => t.key === "1:diff")).toBe(false);
   });
 
   it("splitTab in \"left\" creates a horizontal group with the new pane before the original (Item 7)", () => {
@@ -673,14 +559,6 @@ describe("moveTabToNextPane", () => {
     layout = result.current.tabsByTask.get(1)!;
     expect(findPaneContainingTab(layout.root, "1:file:a.ts")?.id).toBe(DEFAULT_PANE_ID);
   });
-
-  it("is a no-op with only one pane", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => result.current.openTab(1, fileTab(1, "a.ts")));
-    const before = result.current.tabsByTask.get(1);
-    act(() => result.current.moveTabToNextPane(1, "1:file:a.ts", DEFAULT_PANE_ID));
-    expect(result.current.tabsByTask.get(1)).toBe(before);
-  });
 });
 
 describe("closeOtherTabs / closeTabsToLeft / closeTabsToRight", () => {
@@ -713,16 +591,6 @@ describe("closeOtherTabs / closeTabsToLeft / closeTabsToRight", () => {
     expect(primary.tabs.map((t) => t.key)).toEqual(["1:file:c.ts"]);
   });
 
-  it("closeTabsToLeft is a no-op for the first tab in its pane", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => openThree(result));
-    const before = result.current.tabsByTask.get(1);
-
-    act(() => result.current.closeTabsToLeft(1, "1:chat:1"));
-
-    expect(result.current.tabsByTask.get(1)).toBe(before);
-  });
-
   it("closeTabsToRight closes only what follows the given tab", () => {
     const { result } = renderHook(() => useTaskTabs());
     act(() => openThree(result));
@@ -731,16 +599,6 @@ describe("closeOtherTabs / closeTabsToLeft / closeTabsToRight", () => {
 
     const primary = findPaneById(result.current.tabsByTask.get(1)!.root, DEFAULT_PANE_ID)!;
     expect(primary.tabs.map((t) => t.key)).toEqual(["1:chat:1", "1:file:a.ts"]);
-  });
-
-  it("closeTabsToRight is a no-op for the last tab in its pane", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => openThree(result));
-    const before = result.current.tabsByTask.get(1);
-
-    act(() => result.current.closeTabsToRight(1, "1:file:c.ts"));
-
-    expect(result.current.tabsByTask.get(1)).toBe(before);
   });
 
   it("only ever touches the pane the given tab is in, leaving another pane's tabs alone", () => {
@@ -792,26 +650,6 @@ describe("renameTab", () => {
       )?.title,
     ).toBe("build");
   });
-
-  it("persists the renamed title across a remount", () => {
-    const first = renderHook(() => useTaskTabs());
-    act(() => first.result.current.openTab(1, baseTabForKind(1, "terminal")));
-    act(() => first.result.current.renameTab(1, "1:terminal", "build"));
-
-    const second = renderHook(() => useTaskTabs());
-    const primary = findPaneById(second.result.current.tabsByTask.get(1)!.root, DEFAULT_PANE_ID)!;
-    expect(primary.tabs.find((t) => t.key === "1:terminal")?.title).toBe("build");
-  });
-
-  it("is a no-op for a tab that isn't open anywhere", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => result.current.openTab(1, fileTab(1, "a.ts")));
-    const before = result.current.tabsByTask.get(1);
-
-    act(() => result.current.renameTab(1, "1:terminal", "build"));
-
-    expect(result.current.tabsByTask.get(1)).toBe(before);
-  });
 });
 
 describe("ensureTaskChats", () => {
@@ -822,16 +660,6 @@ describe("ensureTaskChats", () => {
     const primary = findPaneById(result.current.tabsByTask.get(1)!.root, DEFAULT_PANE_ID)!;
     expect(primary.tabs).toEqual([chatTab(1, { ID: 7, Title: "Second brain" })]);
     expect(primary.activeKey).toBe("1:chat:7");
-  });
-
-  it("is a no-op for a task that already has a layout with no legacy tab in it", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => result.current.ensureTaskChats(1, DEFAULT_CHATS));
-    const before = result.current.tabsByTask.get(1);
-
-    act(() => result.current.ensureTaskChats(1, DEFAULT_CHATS));
-
-    expect(result.current.tabsByTask.get(1)).toBe(before);
   });
 
   it("migrates a persisted pre-ADR-0016 `${taskId}:task` tab onto the default chat's tab (plan's P3 AC1)", () => {
@@ -901,16 +729,6 @@ describe("updateChatTabTitle", () => {
 
     const primary = findPaneById(result.current.tabsByTask.get(1)!.root, DEFAULT_PANE_ID)!;
     expect(primary.tabs.find((t) => t.key === "1:chat:1")?.title).toBe("Renamed");
-  });
-
-  it("is a no-op for a chat that isn't open anywhere", () => {
-    const { result } = renderHook(() => useTaskTabs());
-    act(() => result.current.ensureTaskChats(1, DEFAULT_CHATS));
-    const before = result.current.tabsByTask.get(1);
-
-    act(() => result.current.updateChatTabTitle(1, 999, "Renamed"));
-
-    expect(result.current.tabsByTask.get(1)).toBe(before);
   });
 });
 

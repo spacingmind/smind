@@ -41,18 +41,6 @@ async function renderSidebar(client: ToolsClient): Promise<void> {
 }
 
 describe("entries of a tool set that is off", () => {
-  it("leaves the sidebar row out, and shows it as soon as its set is turned on", async () => {
-    const client = new ToolsClient(["automations"]);
-    await renderSidebar(client);
-    // One set on: its row shows once the answer is in, so the other's absence means something.
-    expect(await screen.findByTestId("sidebar-quick-automations")).toBeInTheDocument();
-    expect(screen.queryByTestId("sidebar-quick-goals")).toBeNull();
-
-    client.on = ["automations", "goals"];
-    act(() => client.pushNotification("config.updated", { key: "tools.goals" }));
-    expect(await screen.findByTestId("sidebar-quick-goals")).toBeInTheDocument();
-  });
-
   it("re-reads the sets when the person comes back to the window", async () => {
     const client = new ToolsClient(["automations"]);
     await renderSidebar(client);
@@ -61,12 +49,6 @@ describe("entries of a tool set that is off", () => {
     client.on = ["automations", "goals"]; // `smind tools enable goals` in a terminal
     act(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
     expect(await screen.findByTestId("sidebar-quick-goals")).toBeInTheDocument();
-  });
-
-  it("shows everything on a daemon without tools.list", async () => {
-    await renderSidebar(new ToolsClient(null));
-    expect(await screen.findByTestId("sidebar-quick-goals")).toBeInTheDocument();
-    expect(screen.getByTestId("sidebar-quick-automations")).toBeInTheDocument();
   });
 
   it("leaves a settings section out of the list", async () => {

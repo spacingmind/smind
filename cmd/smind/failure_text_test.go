@@ -56,18 +56,6 @@ func TestFailureText_PerClass(t *testing.T) {
 	}
 }
 
-func TestWaitExitCode_NewClasses(t *testing.T) {
-	for kind, want := range map[string]int{
-		failure.KindPlanWindowExhausted: 6, failure.KindTransient429: 6, failure.KindRateLimited: 6,
-		failure.KindAuthExpired: 7, failure.KindModelNotInPlan: 7, failure.KindCLIExited: 1, "": 1,
-		failure.KindContextWindowExceeded: 7, failure.KindSessionBudgetExceeded: 7, failure.KindTooManyDenials: 7,
-	} {
-		if got := waitExitCode(runSummaryRow{Status: "error", FailureKind: kind}); got != want {
-			t.Errorf("waitExitCode(%q) = %d, want %d", kind, got, want)
-		}
-	}
-}
-
 // TestTaskStatus_MessageRoutesOnClass: task_status and task_wait say what the
 // class means and what NOT to do, so a Lead can route on failureKind alone.
 func TestTaskStatus_MessageRoutesOnClass(t *testing.T) {

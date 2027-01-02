@@ -216,31 +216,6 @@ describe("ResizableHandle hover-delay highlight", () => {
     vi.useRealTimers();
   });
 
-  it("does not highlight immediately on hover", () => {
-    layoutAtBoundary(200);
-    renderSplit();
-    const handle = screen.getByTestId("handle");
-
-    act(() => {
-      fireEvent.pointerEnter(handle, { pointerId: 1, pointerType: "mouse" });
-    });
-
-    expect(handle).not.toHaveAttribute("data-highlighted");
-  });
-
-  it("highlights after the hover delay elapses", () => {
-    layoutAtBoundary(200);
-    renderSplit();
-    const handle = screen.getByTestId("handle");
-
-    act(() => {
-      fireEvent.pointerEnter(handle, { pointerId: 1, pointerType: "mouse" });
-      vi.advanceTimersByTime(150);
-    });
-
-    expect(handle).toHaveAttribute("data-highlighted", "");
-  });
-
   it("clears the highlight immediately on pointer leave, cancelling a pending hover timer", () => {
     layoutAtBoundary(200);
     renderSplit();

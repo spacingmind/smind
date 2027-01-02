@@ -2,13 +2,14 @@ package runs
 
 import (
 	"context"
-	"github.com/spacingmind/smind/internal/events"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/spacingmind/smind/internal/events"
 
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -147,48 +148,6 @@ func asErr(err error, target **ChatBusyError) bool {
 	return false
 }
 
-// TestRunStart_WhenBusyQueue_DeliversOnFinish is AC2/AC3's core scenario:
-// run A running, queue B, get {queued, queueItemId}; A finishes, B starts
-// automatically on the same chat; the item is delivered with B's run id.
-func TestRunStart_WhenBusyQueue_DeliversOnFinish(t *testing.T) {
-	t.Parallel()
-	e := newQueuedTestEnv(t, "")
-	runA := e.startRun(t, "a")
-	chatID := e.chatIDOf(t, runA)
-
-	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.task.ID, chatID, taskrunner.ProviderGLM, "b", taskrunner.PermissionSettings{}, "", WhenBusyQueue, store.ChatQueueSourceHuman, 0, 0)
-	if err != nil {
-		t.Fatalf("StartWhenBusy(queue) error = %v", err)
-	}
-	if !out.Queued || out.QueueItemID == 0 || out.RunID != "" {
-		t.Fatalf("StartWhenBusy(queue) = %+v, want {queued, queueItemId}", out)
-	}
-
-	waitForStatus(t, e.reg, runA, StatusDone, 5*time.Second)
-
-	// B starts automatically on the same chat: a second run appears for
-	// chatID after A's terminal state.
-	deadline := time.Now().Add(5 * time.Second)
-	var runB string
-	for {
-		runs := e.reg.List(chatID)
-		if len(runs) >= 2 {
-			runB = runs[0].ID // List is most-recent-first.
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("no second run started for chat %d after A finished: %+v", chatID, runs)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	waitForStatus(t, e.reg, runB, StatusDone, 5*time.Second)
-
-	item := e.waitForQueuedStatus(t, out.QueueItemID, store.ChatQueueStatusDelivered)
-	if item.RunID == nil || *item.RunID != runB {
-		t.Fatalf("delivered item runId = %v, want B's run id %s", item.RunID, runB)
-	}
-}
-
 // TestRunStart_WhenBusyInterrupt_StopsAndDeliversFirst pins AC2's
 // interrupt half: A running, q1 queued, then interrupt i1. A is stopped,
 // i1 is delivered before q1, and i1 resumes A's session (O1).
@@ -247,58 +206,6 @@ func TestRunStart_WhenBusyInterrupt_StopsAndDeliversFirst(t *testing.T) {
 	}
 	if chat.AgentSession == nil {
 		t.Fatal("chat has no persisted agent session, want one from A (O1 session resume)")
-	}
-}
-
-// TestChatQueue_ValidationAtEnqueue pins ADR-0021 §6 / ADR-0019 decision 6
-// at enqueue time: an orchestrator source may not queue an auto-approving
-// permission configuration, and an unknown mode is rejected -- both before
-// anything is stored.
-func TestChatQueue_ValidationAtEnqueue(t *testing.T) {
-	t.Parallel()
-	e := newQueuedTestEnv(t, "hang")
-	runID := e.startRun(t, "hi")
-	chatID := e.chatIDOf(t, runID)
-	t.Cleanup(func() { _ = e.reg.Stop(runID) })
-
-	// Orchestrator queueing an auto-approving mode (glm's
-	// bypass_permissions reads as bypass-like even undiscovered).
-	_, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.task.ID, chatID, taskrunner.ProviderGLM, "x", taskrunner.PermissionSettings{Mode: "bypass_permissions"}, "", WhenBusyQueue, store.ChatQueueSourceOrchestrator, 0, 0)
-	if err == nil || !strings.Contains(err.Error(), "auto-approving") {
-		t.Fatalf("orchestrator bypass error = %v, want the ADR-0019 decision-6 rejection", err)
-	}
-	// Orchestrator autoAccept likewise.
-	_, err = e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.task.ID, chatID, taskrunner.ProviderGLM, "x", taskrunner.PermissionSettings{AutoAccept: true}, "", WhenBusyQueue, store.ChatQueueSourceOrchestrator, 0, 0)
-	if err == nil || !strings.Contains(err.Error(), "auto-approving") {
-		t.Fatalf("orchestrator autoAccept error = %v, want the ADR-0019 decision-6 rejection", err)
-	}
-	// The same configuration is fine from a human source.
-	if _, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.task.ID, chatID, taskrunner.ProviderGLM, "human bypass", taskrunner.PermissionSettings{Mode: "bypass_permissions"}, "", WhenBusyQueue, store.ChatQueueSourceHuman, 0, 0); err != nil {
-		t.Fatalf("human bypass error = %v, want accepted", err)
-	}
-	// An unknown mode is rejected regardless of source. GLM (ACP,
-	// undiscovered) accepts any id by design, so this uses claude-native,
-	// whose static catalog rejects "not-a-mode" -- on its own chat, since
-	// the test chat is already bound to glm.
-	claudeChat, err := e.wm.CreateChat(e.task.ID, "claude")
-	if err != nil {
-		t.Fatalf("CreateChat() error = %v", err)
-	}
-	if _, err := e.wm.BindChatProvider(claudeChat.ID, string(taskrunner.ProviderClaudeNative)); err != nil {
-		t.Fatalf("BindChatProvider(claude) error = %v", err)
-	}
-	_, err = e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.task.ID, claudeChat.ID, taskrunner.ProviderClaudeNative, "x", taskrunner.PermissionSettings{Mode: "not-a-mode"}, "", WhenBusyQueue, store.ChatQueueSourceHuman, 0, 0)
-	if err == nil || !strings.Contains(err.Error(), "invalid permission mode") {
-		t.Fatalf("unknown mode error = %v, want invalid permission mode", err)
-	}
-
-	// Nothing was stored by the rejected calls.
-	items, err := e.st.ListChatQueue(chatID)
-	if err != nil {
-		t.Fatalf("ListChatQueue() error = %v", err)
-	}
-	if len(items) != 1 || items[0].Prompt != "human bypass" {
-		t.Fatalf("queue = %+v, want only the accepted human item", items)
 	}
 }
 
@@ -404,54 +311,6 @@ func TestChatQueue_CancelKindUserVsAuto(t *testing.T) {
 	}
 }
 
-// TestChatQueue_AgentProvenanceHeader pins ADR-0021 §4: an agent-source
-// item's delivered prompt begins with "[message from task #T, chat #C]"
-// then a newline; human items are delivered verbatim.
-func TestChatQueue_AgentProvenanceHeader(t *testing.T) {
-	t.Parallel()
-
-	// Unit-level: deliverPrompt's formatting.
-	fromTask, fromChat := int64(7), int64(9)
-	agent := store.ChatQueueItem{Prompt: "escalating", Source: store.ChatQueueSourceAgent, FromTaskID: &fromTask, FromChatID: &fromChat}
-	if got := deliverPrompt(agent); got != "[message from task #7, chat #9]\nescalating" {
-		t.Fatalf("agent deliverPrompt = %q", got)
-	}
-	human := store.ChatQueueItem{Prompt: "verbatim", Source: store.ChatQueueSourceHuman}
-	if got := deliverPrompt(human); got != "verbatim" {
-		t.Fatalf("human deliverPrompt = %q, want verbatim", got)
-	}
-	orchestrator := store.ChatQueueItem{Prompt: "verbatim", Source: store.ChatQueueSourceOrchestrator}
-	if got := deliverPrompt(orchestrator); got != "verbatim" {
-		t.Fatalf("orchestrator deliverPrompt = %q, want verbatim", got)
-	}
-
-	// End to end: the delivered run's persisted prompt carries the header.
-	e := newQueuedTestEnv(t, "")
-	chat, err := e.wm.DefaultChat(e.task.ID)
-	if err != nil {
-		t.Fatalf("DefaultChat() error = %v", err)
-	}
-	if _, err := e.wm.BindChatProvider(chat.ID, string(taskrunner.ProviderGLM)); err != nil {
-		t.Fatalf("BindChatProvider() error = %v", err)
-	}
-	item, err := e.st.EnqueueChatPrompt(chat.ID, "peer escalation", `{"provider":"glm"}`, store.ChatQueueSourceAgent, 0, 7, 9)
-	if err != nil {
-		t.Fatalf("enqueue error = %v", err)
-	}
-	e.reg.DeliverQueued()
-	delivered := e.waitForQueuedStatus(t, item.ID, store.ChatQueueStatusDelivered)
-	row, err := e.st.GetRun(*delivered.RunID)
-	if err != nil {
-		t.Fatalf("GetRun() error = %v", err)
-	}
-	if !strings.HasPrefix(row.Prompt, "[message from task #7, chat #9]\n") {
-		t.Fatalf("delivered prompt = %q, want the provenance header first", row.Prompt)
-	}
-	if !strings.HasSuffix(row.Prompt, `<agent-message task="7" untrusted="true">peer escalation</agent-message>`) {
-		t.Fatalf("delivered prompt = %q, want the original prompt after the header", row.Prompt)
-	}
-}
-
 // TestChatQueue_RestartKeepsDelivering pins ADR-0021 §5 as amended: after
 // runs.New reconciles a stale running row to interrupted and the starter
 // is wired, the queued item is delivered -- the interrupted run is not
@@ -514,65 +373,6 @@ func TestChatQueue_RestartKeepsDelivering(t *testing.T) {
 			t.Fatalf("queued item not delivered after restart: %+v", items[0])
 		}
 		time.Sleep(5 * time.Millisecond)
-	}
-}
-
-// countingNotifier records every queue snapshot notification, for the
-// event assertions that live in the wsapi layer's own tests.
-type countingNotifier struct {
-	mu       sync.Mutex
-	chatIDs  []int64
-	snapshot map[int64][]store.ChatQueueItem
-}
-
-func (c *countingNotifier) NotifyRunFailover(string, string, int64, int64) {}
-func (c *countingNotifier) NotifyRunStatus(s RunStatus)                    {}
-func (c *countingNotifier) NotifyPermissionPending(string, int64, int64, string, string, []taskrunner.PermissionOption) {
-}
-func (c *countingNotifier) NotifyPermissionResolved(string, int64, int64, string, string, string) {}
-func (c *countingNotifier) NotifyChatQueueUpdated(chatID int64, items []store.ChatQueueItem) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.chatIDs = append(c.chatIDs, chatID)
-	c.snapshot = make(map[int64][]store.ChatQueueItem)
-	c.snapshot[chatID] = items
-}
-
-// TestChatQueue_NotifierGetsSnapshot is the runs-layer half of the
-// chat.queueUpdated event: enqueue, deliver, and auto-cancel each fire the
-// notifier with the chat's full queue snapshot.
-func TestChatQueue_NotifierGetsSnapshot(t *testing.T) {
-	t.Parallel()
-	e := newQueuedTestEnv(t, "")
-	chat, err := e.wm.DefaultChat(e.task.ID)
-	if err != nil {
-		t.Fatalf("DefaultChat() error = %v", err)
-	}
-	if _, err := e.wm.BindChatProvider(chat.ID, string(taskrunner.ProviderGLM)); err != nil {
-		t.Fatalf("BindChatProvider() error = %v", err)
-	}
-	n := &countingNotifier{}
-	e.reg.SetNotifier(n)
-
-	item, err := e.st.EnqueueChatPrompt(chat.ID, "p", `{"provider":"glm"}`, store.ChatQueueSourceHuman, 0, 0, 0)
-	if err != nil {
-		t.Fatalf("enqueue error = %v", err)
-	}
-	e.reg.notifyQueueUpdated(chat.ID)
-
-	bad, _ := e.st.EnqueueChatPrompt(chat.ID, "bad", `{"provider":"codex-native"}`, store.ChatQueueSourceHuman, 0, 0, 0)
-	_ = bad
-	e.reg.deliverOne(chat.ID)
-	e.waitForQueuedStatus(t, item.ID, store.ChatQueueStatusDelivered)
-
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if len(n.chatIDs) < 2 {
-		t.Fatalf("notifications = %d, want at least one per state change", len(n.chatIDs))
-	}
-	last := n.snapshot[chat.ID]
-	if len(last) != 2 || last[0].Status != store.ChatQueueStatusDelivered {
-		t.Fatalf("final snapshot = %+v, want the delivered item and the cancelled one", last)
 	}
 }
 

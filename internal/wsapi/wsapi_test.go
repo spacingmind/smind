@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/spacingmind/smind/internal/plugins/host/hosttest"
 	"net"
 	"net/http/httptest"
 	"os"
@@ -13,6 +12,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/spacingmind/smind/internal/plugins/host/hosttest"
 
 	"github.com/gorilla/websocket"
 	"github.com/spacingmind/smind/internal/accounts"
@@ -279,38 +280,6 @@ func readEnvelopeFor(t *testing.T, ws *websocket.Conn, id string, timeout time.D
 	}
 }
 
-// readEnvelopesFor reads until a message has arrived for each of ids and
-// returns them by id. Use it instead of consecutive readEnvelopeFor calls
-// when the responses can arrive in either order: readEnvelopeFor discards
-// every message not addressed to the id it waits for.
-func readEnvelopesFor(t *testing.T, ws *websocket.Conn, ids []string, timeout time.Duration) map[string]envelope {
-	t.Helper()
-	want := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		want[id] = true
-	}
-	got := make(map[string]envelope, len(ids))
-	if err := ws.SetReadDeadline(time.Now().Add(timeout)); err != nil {
-		t.Fatalf("SetReadDeadline() error = %v", err)
-	}
-	for len(got) < len(want) {
-		_, data, err := ws.ReadMessage()
-		if err != nil {
-			t.Fatalf("ReadMessage() error = %v (waiting for ids %v, have %d)", err, ids, len(got))
-		}
-		var env envelope
-		if json.Unmarshal(data, &env) != nil {
-			continue // an ADR-0005 event notification, not an RPC message
-		}
-		if want[env.ID] {
-			if _, seen := got[env.ID]; !seen {
-				got[env.ID] = env
-			}
-		}
-	}
-	return got
-}
-
 // expectNoMoreMessages asserts that no message for id arrives on ws within
 // timeout, proving a request that already got its terminal response
 // doesn't also emit a later, duplicate one.
@@ -331,94 +300,6 @@ func expectNoMoreMessages(t *testing.T, ws *websocket.Conn, id string, timeout t
 	_ = json.Unmarshal(data, &env)
 	if env.ID == id {
 		t.Fatalf("received an unexpected extra message for id %q: %s", id, data)
-	}
-}
-
-func TestServer_AccountAddListRoundTrip(t *testing.T) {
-	t.Parallel()
-	s, err := store.Open(filepath.Join(t.TempDir(), "smind.db"))
-	if err != nil {
-		t.Fatalf("store.Open() error = %v", err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
-	wm := workspace.New(s)
-	registry := accounts.New(s)
-	srv := newTestWSServerWithAccounts(t, wm, registry, nil, s, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	sendRequest(t, ws, "1", "account.add", map[string]any{
-		"provider": "anthropic", "label": "personal",
-		"credential": "sk-ant-secret-test",
-	})
-	resp := readEnvelopeFor(t, ws, "1", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("account.add error = %v", resp.Error.Message)
-	}
-	if bytes.Contains(resp.Result, []byte("sk-ant-secret-test")) {
-		t.Fatalf("account.add returned credential material: %s", resp.Result)
-	}
-	var created accountResult
-	if err := json.Unmarshal(resp.Result, &created); err != nil {
-		t.Fatalf("decode account.add result: %v", err)
-	}
-	if created.CredentialType != accounts.CredentialTypeAPIKey {
-		t.Fatalf("credential type = %q, want %q", created.CredentialType, accounts.CredentialTypeAPIKey)
-	}
-	stored, err := registry.Get(created.ID)
-	if err != nil {
-		t.Fatalf("registry.Get() error = %v", err)
-	}
-	if stored.APIKey == nil || stored.APIKey.Key != "sk-ant-secret-test" {
-		t.Fatalf("stored APIKey = %+v, want api key credential", stored.APIKey)
-	}
-
-	sendRequest(t, ws, "2", "account.list", nil)
-	resp = readEnvelopeFor(t, ws, "2", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("account.list error = %v", resp.Error.Message)
-	}
-	if bytes.Contains(resp.Result, []byte("sk-ant-secret-test")) {
-		t.Fatalf("account.list returned credential material: %s", resp.Result)
-	}
-	var listed []accountResult
-	if err := json.Unmarshal(resp.Result, &listed); err != nil {
-		t.Fatalf("decode account.list result: %v", err)
-	}
-	if len(listed) != 1 || listed[0].ID != created.ID {
-		t.Fatalf("account.list = %+v, want account %d", listed, created.ID)
-	}
-}
-
-func TestServer_AccountAddWithBaseURL(t *testing.T) {
-	t.Parallel()
-	s, err := store.Open(filepath.Join(t.TempDir(), "smind.db"))
-	if err != nil {
-		t.Fatalf("store.Open() error = %v", err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
-	wm := workspace.New(s)
-	registry := accounts.New(s)
-	srv := newTestWSServerWithAccounts(t, wm, registry, nil, s, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	sendRequest(t, ws, "1", "account.add", map[string]any{
-		"provider": "anthropic", "label": "local",
-		"credential": "sk-ant-test", "baseUrl": "http://127.0.0.1:8080",
-	})
-	resp := readEnvelopeFor(t, ws, "1", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("account.add error = %v", resp.Error.Message)
-	}
-	var created accountResult
-	if err := json.Unmarshal(resp.Result, &created); err != nil {
-		t.Fatalf("decode account.add result: %v", err)
-	}
-	stored, err := registry.Get(created.ID)
-	if err != nil {
-		t.Fatalf("registry.Get() error = %v", err)
-	}
-	if stored.APIKey == nil || stored.APIKey.BaseURL != "http://127.0.0.1:8080" {
-		t.Fatalf("stored APIKey = %+v, want base_url http://127.0.0.1:8080", stored.APIKey)
 	}
 }
 

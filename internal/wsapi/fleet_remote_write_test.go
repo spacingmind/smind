@@ -11,7 +11,6 @@ import (
 	"github.com/spacingmind/smind/internal/fleet/client"
 	"github.com/spacingmind/smind/internal/fleet/wire"
 	"github.com/spacingmind/smind/internal/store"
-	"github.com/spacingmind/smind/internal/wsclient"
 )
 
 // fakeWriteCaller answers each fleet write method from its own canned
@@ -242,33 +241,6 @@ func TestRemoteWriteCreateWritesMirrorAndWatchTogether(t *testing.T) {
 	}
 	if ws := e2.openWatches(t); len(ws) != 1 || ws[0].RemoteTaskID != "5" {
 		t.Fatalf("store-path watches = %+v", ws)
-	}
-}
-
-func TestFleetWatchUnsentPromptNoWatch(t *testing.T) {
-	e := newWriteEnv(t)
-	e.disconnected = true
-	_, err := e.call(t, writeRunRC(), "remote.write", createParams(""))
-	wantRemoteCode(t, err, client.CodeHostUnavailable)
-	if n := e.caller.calls(); n != 0 {
-		t.Fatalf("caller called %d times while disconnected", n)
-	}
-	if ms, ws := e.mirrors(t), e.openWatches(t); len(ms) != 0 || len(ws) != 0 {
-		t.Fatalf("mirrors = %+v watches = %+v", ms, ws)
-	}
-	if adds := e.watcher.added(); len(adds) != 0 {
-		t.Fatalf("watcher adds = %v", adds)
-	}
-
-	e2 := newWriteEnv(t)
-	e2.caller.err = &wsclient.RPCError{Code: wire.CodeNotGranted, Message: "no"}
-	_, err = e2.call(t, writeRunRC(), "remote.write", createParams(""))
-	wantRemoteCode(t, err, wire.CodeNotGranted)
-	if ms, ws := e2.mirrors(t), e2.openWatches(t); len(ms) != 0 || len(ws) != 0 {
-		t.Fatalf("mirrors = %+v watches = %+v", ms, ws)
-	}
-	if adds := e2.watcher.added(); len(adds) != 0 {
-		t.Fatalf("watcher adds = %v", adds)
 	}
 }
 

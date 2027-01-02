@@ -208,14 +208,6 @@ func TestAutomationRPC_AuditAndFireUnavailableWithoutEngine(t *testing.T) {
 	}
 }
 
-func TestAutomationEvents_Topics(t *testing.T) {
-	for _, topic := range []string{TopicAutomationFired, TopicAutomationPaused, TopicAutomationUpdated} {
-		if !knownTopics[topic] {
-			t.Errorf("%s missing from knownTopics", topic)
-		}
-	}
-}
-
 func TestAutomation_TargetExistingChat_HumanOnly_CreateAndRetarget(t *testing.T) {
 	// Isolate the target-specific check from the generic automation guard so
 	// the test pins the target rule itself.

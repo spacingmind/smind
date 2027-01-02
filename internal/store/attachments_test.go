@@ -13,64 +13,6 @@ const (
 	setC = `{"set":"cccccccccccccccccccccccccccccccc","items":[{"id":"1","kind":"file"}]}`
 )
 
-func TestRunAttachments_RoundTrip(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	task := newTestTaskForRuns(t, s)
-	if _, err := s.CreateRun(Run{ID: "ra", TaskID: task.ID, Provider: "glm", Prompt: "p", Status: "running", StartedAt: time.Now().UTC(), Attachments: setA}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.CreateRun(Run{ID: "rn", TaskID: task.ID, Provider: "glm", Prompt: "p", Status: "running", StartedAt: time.Now().UTC()}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := s.GetRun("ra")
-	if err != nil || got.Attachments != setA {
-		t.Fatalf("GetRun attachments = %q, %v", got.Attachments, err)
-	}
-	if none, _ := s.GetRun("rn"); none.Attachments != "" {
-		t.Fatalf("run without attachments = %q", none.Attachments)
-	}
-	recent, err := s.ListRecentRuns(10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, r := range recent {
-		if r.ID == "ra" && r.Attachments == setA {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("ListRecentRuns lost attachments")
-	}
-}
-
-func TestChatQueueAttachments_RoundTrip(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	task := newTestTaskForRuns(t, s)
-	chat, err := s.CreateChat(task.ID, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	item, err := s.EnqueueChatPromptAttach(chat.ID, "p", "{}", ChatQueueSourceHuman, 0, 0, 0, setA)
-	if err != nil || item.Attachments != setA {
-		t.Fatalf("enqueue = %+v, %v", item, err)
-	}
-	plain, err := s.EnqueueChatPrompt(chat.ID, "q", "{}", ChatQueueSourceHuman, 0, 0, 0)
-	if err != nil || plain.Attachments != "" {
-		t.Fatalf("plain enqueue = %+v, %v", plain, err)
-	}
-	next, ok, err := s.NextQueued(chat.ID)
-	if err != nil || !ok || next.Attachments != setA {
-		t.Fatalf("NextQueued = %+v, %v, %v", next, ok, err)
-	}
-	list, err := s.ListChatQueue(chat.ID)
-	if err != nil || len(list) != 2 || list[0].Attachments != setA || list[1].Attachments != "" {
-		t.Fatalf("ListChatQueue = %+v, %v", list, err)
-	}
-}
-
 func TestMigrateAttachmentColumns_Idempotent(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "att.db")

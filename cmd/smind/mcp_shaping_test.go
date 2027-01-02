@@ -3,9 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"github.com/spacingmind/smind/internal/toolsets"
 	"strings"
 	"testing"
+
+	"github.com/spacingmind/smind/internal/toolsets"
 )
 
 func TestMCPRunList_LimitFields(t *testing.T) {

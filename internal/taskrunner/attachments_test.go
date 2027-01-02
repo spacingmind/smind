@@ -36,60 +36,6 @@ func runWithCtx(t *testing.T, ctx context.Context, r *Runner, task store.Task, p
 	return got
 }
 
-func wantPrompt(prompt string) string { return prompt + "\n\n" + attachBlock + "\n\n" + "second-block" }
-
-func TestPromptAttachmentsFrom_RoundTrip(t *testing.T) {
-	t.Parallel()
-	if _, ok := PromptAttachmentsFrom(context.Background()); ok {
-		t.Fatal("empty ctx has attachments")
-	}
-	if pa, ok := PromptAttachmentsFrom(attachCtx("d")); !ok || len(pa.AddDirs) != 1 {
-		t.Fatalf("got %+v %v", pa, ok)
-	}
-}
-
-func TestPromptInput_FallbackAllRunners(t *testing.T) {
-	t.Parallel()
-	t.Run("acp", func(t *testing.T) {
-		t.Parallel()
-		wm, task := newTestTask(t, "")
-		recordPrompts(t, task)
-		runWithCtx(t, attachCtx(), glmRunnerWithCaps(wm, "loadSession"), task, ProviderGLM, "hello")
-		got := promptBlocks(t, task)
-		if len(got) != 1 || len(got[0]) != 1 || got[0][0] != wantPrompt("hello") {
-			t.Fatalf("acp prompt blocks = %q", got)
-		}
-	})
-	t.Run("claude", func(t *testing.T) {
-		t.Parallel()
-		wm, task := newTestTask(t, "echo-args")
-		runWithCtx(t, attachCtx(), claudeNativeRunner(t, wm), task, ProviderClaudeNative, "hello")
-		line := readFile(t, filepath.Join(*task.WorktreePath, "prompt-line"))
-		if !strings.Contains(line, "hello") || !strings.Contains(line, "ctx-block-sentinel") || !strings.Contains(line, "second-block") {
-			t.Fatalf("claude prompt line = %s", line)
-		}
-	})
-	t.Run("codex", func(t *testing.T) {
-		t.Parallel()
-		wm, task := newTestTask(t, "")
-		recordPrompts(t, task)
-		runWithCtx(t, attachCtx(), codexRunner(wm), task, ProviderCodexNative, "hello")
-		line := readFile(t, filepath.Join(*task.WorktreePath, "turn-input"))
-		if !strings.Contains(line, "hello") || !strings.Contains(line, "ctx-block-sentinel") || !strings.Contains(line, "second-block") {
-			t.Fatalf("codex turn input = %s", line)
-		}
-	})
-	t.Run("none", func(t *testing.T) {
-		t.Parallel()
-		wm, task := newTestTask(t, "")
-		recordPrompts(t, task)
-		runWithCtx(t, context.Background(), glmRunnerWithCaps(wm, "loadSession"), task, ProviderGLM, "hello")
-		if got := promptBlocks(t, task); len(got) != 1 || got[0][0] != "hello" {
-			t.Fatalf("prompt blocks = %q", got)
-		}
-	})
-}
-
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)

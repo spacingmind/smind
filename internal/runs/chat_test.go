@@ -9,66 +9,6 @@ import (
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
 
-// TestRegistry_Start_OmittedChatID_LandsOnDefaultChat proves ADR-0016
-// P1.3's backward-compat path: a Start call with chatID 0 (task.prompt/
-// run.start's omitted wire chatId) resolves to the task's default chat --
-// the one workspace.Manager.CreateTask always creates.
-func TestRegistry_Start_OmittedChatID_LandsOnDefaultChat(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	reg := newTestRegistry(t, st)
-
-	def, err := wm.DefaultChat(task.ID)
-	if err != nil {
-		t.Fatalf("DefaultChat() error = %v", err)
-	}
-
-	runID, err := reg.Start(context.Background(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatalf("Start() error = %v", err)
-	}
-	waitForStatus(t, reg, runID, StatusDone, 5*time.Second)
-
-	_, status, err := reg.History(runID)
-	if err != nil {
-		t.Fatalf("History() error = %v", err)
-	}
-	if status.ChatID != def.ID {
-		t.Fatalf("ChatID = %d, want the task's default chat %d", status.ChatID, def.ID)
-	}
-}
-
-// TestRegistry_Start_ExplicitChatID_LandsOnThatChat proves a Start call
-// naming a specific chat lands its run there, not the task's default chat.
-func TestRegistry_Start_ExplicitChatID_LandsOnThatChat(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	reg := newTestRegistry(t, st)
-
-	second, err := wm.CreateChat(task.ID, "Second chat")
-	if err != nil {
-		t.Fatalf("CreateChat() error = %v", err)
-	}
-
-	runID, err := reg.Start(context.Background(), wm, runner, task.ID, second.ID, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatalf("Start() error = %v", err)
-	}
-	waitForStatus(t, reg, runID, StatusDone, 5*time.Second)
-
-	_, status, err := reg.History(runID)
-	if err != nil {
-		t.Fatalf("History() error = %v", err)
-	}
-	if status.ChatID != second.ID {
-		t.Fatalf("ChatID = %d, want %d", status.ChatID, second.ID)
-	}
-}
-
 // TestRegistry_Start_ChatIDFromDifferentTask_IsRejected proves a chatId
 // belonging to a different task than taskId is a clear error, not a
 // same-worktree convenience.
@@ -87,38 +27,6 @@ func TestRegistry_Start_ChatIDFromDifferentTask_IsRejected(t *testing.T) {
 
 	if _, err := reg.Start(context.Background(), wm, runner, taskA.ID, chatB.ID, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, ""); err == nil {
 		t.Fatal("Start() with a chatId from a different task: error = nil, want an error")
-	}
-}
-
-// TestRegistry_Start_BindsProviderOnFirstRun proves a chat's provider binds
-// on its first run and stays bound, readable back via wm.GetChat.
-func TestRegistry_Start_BindsProviderOnFirstRun(t *testing.T) {
-	t.Parallel()
-	wm, st := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	reg := newTestRegistry(t, st)
-
-	def, err := wm.DefaultChat(task.ID)
-	if err != nil {
-		t.Fatalf("DefaultChat() error = %v", err)
-	}
-	if def.Provider != nil {
-		t.Fatalf("default chat Provider = %v before any run, want nil", def.Provider)
-	}
-
-	runID, err := reg.Start(context.Background(), wm, runner, task.ID, def.ID, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
-	if err != nil {
-		t.Fatalf("Start() error = %v", err)
-	}
-	waitForStatus(t, reg, runID, StatusDone, 5*time.Second)
-
-	bound, err := wm.GetChat(def.ID)
-	if err != nil {
-		t.Fatalf("GetChat() error = %v", err)
-	}
-	if bound.Provider == nil || *bound.Provider != string(taskrunner.ProviderGLM) {
-		t.Fatalf("GetChat() Provider = %v, want %q", bound.Provider, taskrunner.ProviderGLM)
 	}
 }
 

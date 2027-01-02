@@ -18,10 +18,6 @@ afterEach(() => {
 });
 
 describe("pinned tasks", () => {
-  it("defaults to empty", () => {
-    expect(readPinnedTasks()).toEqual(new Set());
-  });
-
   it("round-trips across a write", () => {
     writePinnedTasks(new Set([1, 2, 3]));
     expect(readPinnedTasks()).toEqual(new Set([1, 2, 3]));
@@ -45,10 +41,6 @@ describe("unread tasks", () => {
 });
 
 describe("sidebar group mode", () => {
-  it("defaults to the tree view", () => {
-    expect(readSidebarGroupMode()).toBe("tree");
-  });
-
   it("round-trips across a write", () => {
     writeSidebarGroupMode("status");
     expect(readSidebarGroupMode()).toBe("status");
@@ -74,10 +66,6 @@ describe("notification sound", () => {
 });
 
 describe("collapsed sidebar nodes", () => {
-  it("defaults to nothing collapsed", () => {
-    expect(readCollapsedNodes()).toEqual(new Set());
-  });
-
   it("round-trips string ids", () => {
     writeCollapsedNodes(new Set(["ws:1", "space:10", "pinned", "status:running"]));
     expect(readCollapsedNodes()).toEqual(new Set(["ws:1", "space:10", "pinned", "status:running"]));

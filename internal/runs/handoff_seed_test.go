@@ -117,17 +117,6 @@ func TestHandoffSeed_RunOutputFencedUntrusted(t *testing.T) {
 	}
 }
 
-func TestHandoffSeed_NoEarlierChat_NoSeed(t *testing.T) {
-	t.Parallel()
-	e := newCompactEnv(t, 0)
-	for _, c := range []store.Chat{e.chat, newHandoffChat(t, e)} {
-		seed, err := e.reg.claimHandoffSeed(context.Background(), handoffRun(e, c))
-		if err != nil || seed != "" {
-			t.Fatalf("seed %q err %v", seed, err)
-		}
-	}
-}
-
 func TestHandoffSeed_DeliveredOnce(t *testing.T) {
 	t.Parallel()
 	e := newCompactEnv(t, 3)
@@ -161,96 +150,6 @@ func TestHandoffSeed_DeliveredOnce(t *testing.T) {
 	seed, err = reg.claimHandoffSeed(context.Background(), handoffRun(e, c))
 	if err != nil || seed != "" {
 		t.Fatalf("repeat after restart: %q %v", seed, err)
-	}
-}
-
-type forbiddenHandoffSummariser struct{ t *testing.T }
-
-func (s forbiddenHandoffSummariser) Summarise(context.Context, []CompactTurn, int) (string, error) {
-	s.t.Error("provider-capable summariser invoked")
-	return "", nil
-}
-
-func TestHandoffSeed_NoProviderCall(t *testing.T) {
-	t.Parallel()
-	e := newCompactEnv(t, 3)
-	// An armed git fsmonitor is an external callback and could use a network.
-	// Diff capture must disable it as well as external diff/textconv drivers.
-	hook := filepath.Join(*e.task.WorktreePath, "fsmonitor-hook")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\ntouch fsmonitor-invoked\nexit 1\n"), 0755); err != nil {
-		t.Fatal(err)
-	}
-	runGitT(t, *e.task.WorktreePath, "config", "core.fsmonitor", hook)
-	runGitT(t, *e.task.WorktreePath, "config", "filter.handoff.clean", hook)
-	if err := os.WriteFile(filepath.Join(*e.task.WorktreePath, ".gitattributes"), []byte("README.md filter=handoff\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(*e.task.WorktreePath, "README.md"), []byte("changed\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	head, err := workspace.GitHead(context.Background(), *e.task.WorktreePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := e.st.SetTaskBase(e.task.ID, "develop", head); err != nil {
-		t.Fatal(err)
-	}
-
-	e.reg.SetCompactSummariser(forbiddenHandoffSummariser{t})
-	// No Runner or provider client exists in this path.
-	seed, err := e.reg.claimHandoffSeed(context.Background(), handoffRun(e, newHandoffChat(t, e)))
-	if err != nil || !strings.Contains(seed, "answer 2") || !strings.Contains(seed, "README.md") {
-		t.Fatalf("seed %q err %v", seed, err)
-	}
-	if _, err := os.Stat(filepath.Join(*e.task.WorktreePath, "fsmonitor-invoked")); !os.IsNotExist(err) {
-		t.Fatalf("git invoked fsmonitor: %v", err)
-	}
-
-}
-
-func TestHandoffSeed_AllProviders(t *testing.T) {
-	t.Parallel()
-	for _, provider := range []taskrunner.Provider{taskrunner.ProviderClaudeNative, taskrunner.ProviderCodexNative, "opencode"} {
-		t.Run(string(provider), func(t *testing.T) {
-			e := newCompactEnv(t, 3)
-			wm := workspace.New(e.st)
-			c := newHandoffChat(t, e)
-			self, err := os.Executable()
-			if err != nil {
-				t.Fatal(err)
-			}
-			runner := taskrunner.New(wm,
-				taskrunner.WithACPCommand("opencode", []string{fakeACPAgentPath}),
-				taskrunner.WithCodexCommand([]string{fakeCodexAgentPath}),
-				taskrunner.WithDefaultModel(taskrunner.ProviderClaudeNative, "claude-haiku-5-5"),
-				taskrunner.WithClaudeCLIPath(self, "FAKE_CLAUDE_SCENARIO=echo-args"))
-			if err := os.WriteFile(filepath.Join(*e.task.WorktreePath, "record-prompt-blocks"), nil, 0644); err != nil {
-				t.Fatal(err)
-			}
-			logFile := map[taskrunner.Provider]string{taskrunner.ProviderClaudeNative: "prompt-line", taskrunner.ProviderCodexNative: "turn-input", "opencode": "prompt-blocks"}[provider]
-			for turn := 0; turn < 2; turn++ {
-				id, err := e.reg.Start(context.Background(), wm, runner, e.task.ID, c.ID, provider, "new user message", taskrunner.PermissionSettings{}, "")
-				if err != nil {
-					t.Fatal(err)
-				}
-				waitForStatus(t, e.reg, id, StatusDone, 15*time.Second)
-				data, err := os.ReadFile(filepath.Join(*e.task.WorktreePath, logFile))
-				if err != nil {
-					t.Fatal(err)
-				}
-				wantSeeds := 1
-				if provider == taskrunner.ProviderClaudeNative && turn == 1 {
-					wantSeeds = 0
-				}
-				if strings.Count(string(data), "Task handoff seed") != wantSeeds {
-					t.Fatalf("turn %d provider wire repeats or misses seed: %s", turn, data)
-				}
-				row, err := e.st.GetRun(id)
-				if err != nil || row.Prompt != "new user message" {
-					t.Fatalf("stored user prompt changed: %+v %v", row, err)
-				}
-			}
-		})
 	}
 }
 

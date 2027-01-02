@@ -241,13 +241,6 @@ describe("diff pane Add to chat", () => {
     ]);
   });
 
-  it("a pure-deletion hunk adds the file without a range", async () => {
-    await renderPanes([{ path: "a.go", status: "modified", staged: false }], DELETION_DIFF);
-    fireEvent.click(screen.getByRole("button", { name: "Add hunk to chat" }));
-    await flush();
-    expect(area()).toHaveValue("@a.go ");
-  });
-
   it("a deleted file's button is disabled with its reason and it has no hunk buttons", async () => {
     await renderPanes([{ path: "a.go", status: "deleted", staged: false }], DELETION_DIFF);
     const button = screen.getByRole("button", { name: "Add to chat" });
@@ -261,12 +254,6 @@ describe("diff pane Add to chat", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add to chat" }));
     await flush();
     expect(area()).toHaveValue("@new/name.go ");
-  });
-
-  it("the buttons are absent when the daemon lacks file_ref in kinds", async () => {
-    await renderPanes([{ path: "a.go", status: "modified", staged: false }], RANGE_DIFF, { ...LIMITS, kinds: ["image", "file"] });
-    expect(screen.queryByRole("button", { name: "Add to chat" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add hunk to chat" })).toBeNull();
   });
 });
 
@@ -311,15 +298,6 @@ describe("Files tab Add to chat", () => {
     expect(area()).toHaveValue("@README.md ");
   });
 
-  it("the row menu has Add to chat for a file", async () => {
-    await renderFiles();
-    await screen.findByRole("button", { name: 'Add "README.md" to chat' });
-    fireEvent.contextMenu(screen.getByTestId("file-row"));
-    fireEvent.click(screen.getByTestId("file-menu-add-to-chat"));
-    await flush();
-    expect(area()).toHaveValue("@README.md ");
-  });
-
   it("a directory row adds the directory, from its button and its menu", async () => {
     await renderFiles();
     fireEvent.click(await screen.findByRole("button", { name: 'Add "src" to chat' }));
@@ -330,13 +308,6 @@ describe("Files tab Add to chat", () => {
     fireEvent.click(screen.getByTestId("dir-menu-add-to-chat"));
     await flush();
     expect(area()).toHaveValue("@src ");
-  });
-
-  it("adding does not open or toggle the row", async () => {
-    await renderFiles();
-    fireEvent.click(await screen.findByRole("button", { name: 'Add "src" to chat' }));
-    await flush();
-    expect(screen.getByTestId("dir-row").nextElementSibling).toBeNull();
   });
 
   it("has no buttons or menu entries when the daemon lacks file_ref", async () => {

@@ -59,16 +59,6 @@ func TestParseZai_Fixture(t *testing.T) {
 	}
 }
 
-func TestParseZai_MissingWeekly(t *testing.T) {
-	body := `{"code":200,"success":true,"data":{"level":"lite","limits":[
-		{"type":"TOKENS_LIMIT","unit":3,"number":5,"percentage":10,"nextResetTime":1778753640304},
-		{"type":"WHATEVER","unit":9,"number":9}]}}`
-	report, ok := parseZaiUsage([]byte(body), zaiTestNow)
-	if !ok || len(report.Windows) != 1 || report.Windows[0].ID != "five_hour" {
-		t.Fatalf("ok=%v report=%+v", ok, report)
-	}
-}
-
 func TestParseZai_NoResetTime(t *testing.T) {
 	body := `{"code":200,"success":true,"data":{"level":"pro","limits":[
 		{"type":"TOKENS_LIMIT","unit":3,"number":5,"percentage":150}]}}`

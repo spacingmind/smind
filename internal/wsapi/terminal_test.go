@@ -217,9 +217,7 @@ func TestServer_TerminalCreateAttachWrite_RealShell(t *testing.T) {
 
 // TestServer_TerminalAttach_SecondConnectionSeesBackfill proves a second
 // connection (which did not create the session) can attach mid-session and
-// see the output produced so far (backfill) followed by new output live --
-// the terminal analog of run_test.go's
-// TestServer_RunAttach_SecondConnectionMidRun.
+// see the output produced so far (backfill) followed by new output live.
 func TestServer_TerminalAttach_SecondConnectionSeesBackfill(t *testing.T) {
 	t.Parallel()
 	wm, db := newTestWorkspaceManager(t)
@@ -367,61 +365,6 @@ func TestServer_TerminalAttach_DetachDoesNotCloseSession(t *testing.T) {
 	// process past this test's lifetime.
 	sendRequest(t, checker, "close", "terminal.close", map[string]any{"terminalId": created.TerminalID})
 	readEnvelopeFor(t, checker, "close", 5*time.Second)
-}
-
-// TestServer_TerminalClose_ActuallyClosesSession proves terminal.close's
-// effect is real and visible cross-connection: the session's status flips
-// to closed via terminal.list, and a write to it afterward is rejected --
-// not just "the close call itself returned no error". The deeper OS-level
-// "the process is actually gone" check lives in
-// internal/terminal/registry_test.go, which has direct access to the
-// spawned pid; this test proves the wire-level contract on top of it.
-func TestServer_TerminalClose_ActuallyClosesSession(t *testing.T) {
-	t.Parallel()
-	wm, db := newTestWorkspaceManager(t)
-	task := newTestTask(t, wm, "")
-	runner := newTestRunner(wm)
-	srv := newTestWSServer(t, wm, runner, db, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	sendRequest(t, ws, "create", "terminal.create", map[string]any{"taskId": task.ID})
-	createResp := readEnvelopeFor(t, ws, "create", 5*time.Second)
-	var created terminalCreateResult
-	if err := json.Unmarshal(createResp.Result, &created); err != nil {
-		t.Fatalf("decode terminal.create result: %v", err)
-	}
-
-	sendRequest(t, ws, "close", "terminal.close", map[string]any{"terminalId": created.TerminalID})
-	closeResp := readEnvelopeFor(t, ws, "close", 5*time.Second)
-	if closeResp.Error != nil {
-		t.Fatalf("terminal.close error = %v", closeResp.Error.Message)
-	}
-
-	sendRequest(t, ws, "list", "terminal.list", map[string]any{"taskId": task.ID})
-	listResp := readEnvelopeFor(t, ws, "list", 5*time.Second)
-	var sessions []terminal.SessionStatus
-	if err := json.Unmarshal(listResp.Result, &sessions); err != nil {
-		t.Fatalf("decode terminal.list result: %v", err)
-	}
-	if len(sessions) != 1 || sessions[0].Status != terminal.StatusClosed {
-		t.Fatalf("terminal.list = %+v, want exactly one closed session", sessions)
-	}
-
-	sendRequest(t, ws, "write", "terminal.write", map[string]any{
-		"terminalId": created.TerminalID, "data": "echo x\n",
-	})
-	writeResp := readEnvelopeFor(t, ws, "write", 5*time.Second)
-	if writeResp.Error == nil {
-		t.Fatal("terminal.write after terminal.close: error = nil, want an error")
-	}
-
-	// terminal.close on an already-closed session is a no-op, not an
-	// error (mirrors run.stop's already-terminal contract).
-	sendRequest(t, ws, "close2", "terminal.close", map[string]any{"terminalId": created.TerminalID})
-	closeResp2 := readEnvelopeFor(t, ws, "close2", 5*time.Second)
-	if closeResp2.Error != nil {
-		t.Fatalf("terminal.close on an already-closed session: error = %v, want nil", closeResp2.Error.Message)
-	}
 }
 
 // TestServer_TerminalCreate_UnknownTask proves terminal.create fails

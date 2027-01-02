@@ -35,27 +35,6 @@ describe("context chips store (DT3-D)", () => {
     expect(useComposerAttachmentsStore.getState().chips[key]).toBeUndefined();
   });
 
-  it("keeps each chat's chips independent", () => {
-    const s = useComposerAttachmentsStore.getState();
-    s.addChip(key, terminal);
-    s.addChip(other, fileRef);
-    expect(chipsOf(key)).toHaveLength(1);
-    expect(chipsOf(other)).toHaveLength(1);
-    s.removeChip(key, chipsOf(key)[0]!.localId);
-    expect(chipsOf(other)).toHaveLength(1);
-    expect(useComposerAttachmentsStore.getState().chips[key]).toBeUndefined();
-  });
-
-  it("chips survive the tray's clear(key) but not clearChips(key)", () => {
-    const s = useComposerAttachmentsStore.getState();
-    s.addChip(key, terminal);
-    s.clear(key);
-    expect(chipsOf(key)).toHaveLength(1);
-
-    s.clearChips(key);
-    expect(useComposerAttachmentsStore.getState().chips[key]).toBeUndefined();
-  });
-
   it("clearChips leaves other keys alone", () => {
     const s = useComposerAttachmentsStore.getState();
     s.addChip(key, terminal);

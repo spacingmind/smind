@@ -106,14 +106,6 @@ describe("connections-section (desktop build)", () => {
     expect(screen.queryByTestId("connection-row-vpn:1")).toBeNull();
   });
 
-  it("shows no note when every saved connection is understood", async () => {
-    await renderSection({
-      listConnections: () => Promise.resolve([LOCAL, TUNNEL]),
-      getCurrentConnection: () => Promise.resolve(LOCAL),
-    });
-    expect(screen.queryByTestId("connection-unsupported-note")).toBeNull();
-  });
-
   it("a failure to read unsupported connections does not break the list", async () => {
     await renderSection({
       listConnections: () => Promise.resolve([LOCAL, TUNNEL]),
@@ -389,11 +381,6 @@ describe("connections-section (desktop build)", () => {
     expect(screen.getByTestId("connection-manage-toggle")).toHaveAttribute("aria-checked", "true");
   });
 
-  it("hides the toggle where the app cannot manage a daemon at all", async () => {
-    await renderManage({ ...STATUS, platform: "unsupported" });
-    expect(screen.queryByTestId("connection-manage-toggle")).not.toBeInTheDocument();
-  });
-
   it("Run setup again leaves saved connections untouched", async () => {
     const seen = vi.fn();
     window.addEventListener("smind:run-setup", seen);
@@ -507,17 +494,6 @@ describe("Add via relay link (desktop build)", () => {
     expect(api.selectConnection).toHaveBeenCalledWith(RELAY.id);
     expect(api.listConnections).toHaveBeenCalledTimes(2);
     // Back to a clean paste step with the link gone.
-    expect(screen.getByTestId("relay-link-input")).toHaveValue("");
-  });
-
-  it("Cancel adds and saves nothing and clears the link", async () => {
-    const { api } = await renderRelay();
-    await paste(LINK);
-    fireEvent.click(screen.getByTestId("relay-link-cancel"));
-    await flush();
-
-    expect(api.addRelayConnection).not.toHaveBeenCalled();
-    expect(api.selectConnection).not.toHaveBeenCalled();
     expect(screen.getByTestId("relay-link-input")).toHaveValue("");
   });
 

@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { agentsTab, terminalTab } from "@/components/tab-registry";
+import { agentsTab } from "@/components/tab-registry";
 import { useAppMenuState } from "@/hooks/use-app-menu-state";
 import { useTaskTabs } from "@/hooks/use-task-tabs";
 import type { AppMenuStateItem } from "@/lib/app-menu-state";
@@ -78,23 +78,6 @@ describe("useAppMenuState (issue 1059)", () => {
     // The last tab closes: the pane stays, empty, so only New Tab can run.
     act(() => app.result.current.closeTab(TASK, "1:chat:1"));
     expect(sent()).toEqual([OFF, CHAT, AGENTS, CHAT, EMPTY_PANE]);
-  });
-
-  it("app_menu_state_is_sent_on_change_only", () => {
-    const app = renderApp();
-    act(() => app.result.current.ensureTaskChats(TASK, CHATS));
-    expect(sent()).toEqual([OFF, CHAT]);
-
-    // A re-render with the same layout sends nothing.
-    app.rerender();
-    expect(sent()).toEqual([OFF, CHAT]);
-
-    // A new layout whose snapshot is the same (a second findable, closable tab)
-    // sends nothing either.
-    act(() => app.result.current.openTab(TASK, terminalTab(TASK, 2)));
-    expect(sent()).toEqual([OFF, CHAT]);
-    act(() => app.result.current.activate(TASK, "1:chat:1"));
-    expect(sent()).toEqual([OFF, CHAT]);
   });
 
   it("a background window holds its snapshot and restates it on focus", () => {

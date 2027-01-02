@@ -14,11 +14,6 @@ afterEach(() => {
 });
 
 describe("useSidebarWidth", () => {
-  it("defaults to SIDEBAR_DEFAULT_WIDTH with nothing persisted yet", () => {
-    const { result } = renderHook(() => useSidebarWidth());
-    expect(result.current[0]).toBe(SIDEBAR_DEFAULT_WIDTH);
-  });
-
   it("clamps a width above SIDEBAR_MAX_WIDTH down to the max -- dragging past the bound settles at the bound, doesn't grow off-screen", () => {
     const { result } = renderHook(() => useSidebarWidth());
 

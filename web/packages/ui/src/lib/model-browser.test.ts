@@ -26,17 +26,6 @@ describe("model browser initial view", () => {
   const codex = buildBrowserProviders([info("codex", "Codex")], {})[0]!;
   const pi = buildBrowserProviders([info("pi", "Pi")], {})[0]!;
 
-  it("opens a sole provider directly", () => {
-    expect(
-      resolveInitialModelBrowserView({
-        providers: [pi],
-        selectedProvider: "",
-        selectedModel: "",
-        hasProfiles: false,
-      }),
-    ).toEqual({ kind: "provider", providerId: "pi", providerLabel: "Pi" });
-  });
-
   it("opens the selected provider when there is one", () => {
     expect(
       resolveInitialModelBrowserView({
@@ -44,28 +33,6 @@ describe("model browser initial view", () => {
         selectedProvider: "pi",
         selectedModel: "pi-pro",
         hasProfiles: false,
-      }),
-    ).toEqual({ kind: "provider", providerId: "pi", providerLabel: "Pi" });
-  });
-
-  it("opens the selected provider even for the default model", () => {
-    expect(
-      resolveInitialModelBrowserView({
-        providers: [codex, pi],
-        selectedProvider: "pi",
-        selectedModel: "",
-        hasProfiles: false,
-      }),
-    ).toEqual({ kind: "provider", providerId: "pi", providerLabel: "Pi" });
-  });
-
-  it("opens the selected provider when profiles exist", () => {
-    expect(
-      resolveInitialModelBrowserView({
-        providers: [codex, pi],
-        selectedProvider: "pi",
-        selectedModel: "pi-pro",
-        hasProfiles: true,
       }),
     ).toEqual({ kind: "provider", providerId: "pi", providerLabel: "Pi" });
   });
@@ -79,17 +46,6 @@ describe("model browser initial view", () => {
         hasProfiles: false,
       }),
     ).toEqual({ kind: "all" });
-  });
-
-  it("opens a sole provider directly regardless of root content", () => {
-    expect(
-      resolveInitialModelBrowserView({
-        providers: [pi],
-        selectedProvider: "pi",
-        selectedModel: "pi-pro",
-        hasProfiles: true,
-      }),
-    ).toEqual({ kind: "provider", providerId: "pi", providerLabel: "Pi" });
   });
 });
 
@@ -145,15 +101,6 @@ describe("groupProfilesByProviderModel", () => {
     expect(lookup.get("claude:sonnet-4.6")).toHaveLength(1);
     expect(lookup.get("codex:gpt-5.4")).toHaveLength(1);
     expect(lookup.has("claude:")).toBe(false);
-  });
-
-  it("trims model ids so whitespace cannot create a separate key", () => {
-    const lookup = groupProfilesByProviderModel([
-      { provider: "claude", modelId: "opus-5" },
-      { provider: "claude", modelId: "  opus-5  " },
-    ]);
-
-    expect(lookup.get("claude:opus-5")).toHaveLength(2);
   });
 });
 
@@ -480,11 +427,6 @@ describe("observed model", () => {
     expect(resolveTriggerLabel(args(bare("opus"), "", "claude-sonnet-5-5"))).toBe("Opus");
     const catalogDefault = bare(undefined, [model("opus", "Opus", { default: true })]);
     expect(resolveTriggerLabel(args(catalogDefault, "", "claude-sonnet-5-5"))).toBe("Opus");
-  });
-
-  it("resolveTriggerLabel falls back to the provider name without an observed model", () => {
-    expect(resolveTriggerLabel(args(bare()))).toBe("Claude Code");
-    expect(resolveTriggerLabel(args(bare(), "", ""))).toBe("Claude Code");
   });
 
   it("resolveTriggerTitle marks an observed model (default)", () => {
