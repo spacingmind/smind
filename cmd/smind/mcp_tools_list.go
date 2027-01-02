@@ -28,7 +28,7 @@ type toolSetsReply struct {
 type toolsListInput struct{}
 
 func registerMCPToolsListTool(srv *mcp.Server, client *wsclient.Client) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "tools_list", Description: "List smind's optional tool sets and whether each is on. Read-only: a person turns one on. Keys: sets[{id,title,summary,enabled,tools}]."},
+	mcp.AddTool(srv, &mcp.Tool{Name: "tools_list", Annotations: readOnlyTool, Description: "List smind's optional tool sets and whether each is on. Read-only: a person turns one on. Keys: sets[{id,title,summary,enabled,tools}]."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ toolsListInput) (*mcp.CallToolResult, toolSetsReply, error) {
 			var out toolSetsReply
 			err := callWS(ctx, client, "tools_list", "tools.list", nil, &out)

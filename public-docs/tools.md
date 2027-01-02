@@ -30,18 +30,21 @@ The same switches are in **Settings > Tools**.
 | `knowledge` | Agents search the workspace's indexed docs. |
 | `tree-channel` | A shared message channel for the agents of one task tree. |
 | `seat-rules` | Profiles limit which agents a seat may start and require a structured brief. |
-| `automations` | Starts runs on a schedule or on a signal. |
+| `dictation` | A microphone button in the prompt box that turns speech into text ([Dictation](dictation.md)). |
+| `automations` | Starts runs on a schedule or on a signal. Agents get [schedules and heartbeats](automations.md#schedules-and-heartbeats-for-agents). |
 
 ## Sets that lift a protection
 
-Three more sets add no workflow. Each one lets agents do something sMind
-otherwise refuses:
+Each of these sets lets agents do something sMind otherwise refuses.
 
 | Set | What it allows | The risk |
 | --- | --- | --- |
 | `full-auto` | Agents may use modes that approve tool calls without asking you. | Commands and file changes happen without anyone asking you. |
 | `any-workspace` | Agents may create tasks in your other workspaces and read archived history outside their own tasks. | What is private to one project can reach another. |
 | `auto-continue` | Agents may continue a task that a restart interrupted mid-change, without waiting for you. | A half-done change can be repeated or built on before you have looked at it. |
+| `permission-answers` | An agent can allow once or deny a request from a task below its own. | A child can act without your review. Explicit `ask` rules still wait for you. |
+| `workspaces` | Agents can register Git checkouts and rename or remove idle workspaces added by agents. | Removal drops the workspace and its task history from sMind. Files stay on disk. |
+| `terminals` | Agents open terminals and start your [dev scripts](workspaces-and-tasks.md#dev-scripts-and-terminals) in the worktrees of their own task tree. | What an agent types there is not asked about command by command. |
 
 `smind tools enable all` leaves these off. Turn one on by its name:
 
@@ -73,14 +76,13 @@ and permission mode, and does not limit what the agent may start.
 
 ## What is not an option
 
-Some protections always apply, whatever is on: only a person answers permission
-requests and changes settings, a budget you set on a task holds for all the work
-its agents start, secrets are kept out of transcripts, and a task with
-uncommitted work cannot be archived by an agent. An agent can list the tool
-sets, but only you can turn one on.
+Only a person can answer questions, save permission grants or change settings.
+A task budget covers all the work its agents start. Secrets stay out of
+transcripts. Agents cannot archive a task with uncommitted work. An agent
+can list the tool sets, but only you can turn one on.
 
-With `full-auto` on, a run in an auto-approving mode rarely asks. A request that
-does come up still waits for you.
+With `full-auto` on, a run in an auto-approving mode rarely asks. See
+[Permission policy](permission-policy.md) for who can answer a request.
 
 ## Upgrading
 

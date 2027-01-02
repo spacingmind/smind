@@ -18,6 +18,8 @@ export interface AutomationSignalSpec {
 
 export interface AutomationTemplate {
   profileId: number;
+  /** Set on a schedule an agent wrote: its run's provider. `profileId` and `model` may then be empty. */
+  provider?: string;
   model: string;
   mode: string;
   autoAccept?: boolean;

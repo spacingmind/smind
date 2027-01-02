@@ -134,7 +134,7 @@ func registerMCPHostTools(srv *mcp.Server, client *wsclient.Client) {
 			return
 		}
 	}
-	mcp.AddTool(srv, &mcp.Tool{Name: "list_hosts", Description: "List the connected peer hosts (alias, hostId, pairing state, link state). A host argument on workspace_list, task_list, task_get, task_status and task_logs reads that host instead of this daemon; on task_new, task_send, task_stop and task_wait it acts on that host. Direct only (hop limit 1): a task that was itself created by a peer host cannot use hosts and gets hop_limit. Peer seats and tasks created by a peer host get no host tools: the daemon refuses their host calls with hop_limit. Never put the secrets of one host in a prompt for another."}, mcpListHosts(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "list_hosts", Annotations: readOnlyTool, Description: "List the connected peer hosts (alias, hostId, pairing state, link state). A host argument on workspace_list, task_list, task_get, task_status and task_logs reads that host instead of this daemon; on task_new, task_send, task_stop and task_wait it acts on that host. Direct only (hop limit 1): a task that was itself created by a peer host cannot use hosts and gets hop_limit. Peer seats and tasks created by a peer host get no host tools: the daemon refuses their host calls with hop_limit. Never put the secrets of one host in a prompt for another."}, mcpListHosts(client))
 }
 
 type listHostsInput struct{}

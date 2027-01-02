@@ -117,8 +117,11 @@ type Workspace struct {
 	TeardownScript    string `json:"-"`
 	HasSetupScript    bool
 	HasTeardownScript bool
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// DevScripts follow the same rule as the two scripts above: a person
+	// writes them, and only workspace.get returns the commands.
+	DevScripts []DevScript `json:"-"`
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 	// DefaultBase is the user's default-base-branch override (ADR-0039);
 	// "" = auto-detect.
 	DefaultBase string
@@ -126,8 +129,8 @@ type Workspace struct {
 	// workspace (issue #1137). Zero value normalizes to the private default.
 	Policy WorkspacePolicy `json:"policy"`
 	// CreatedByClient is the client that added the workspace (#1142), as
-	// "local:<clientId>" or "device:<id>"; "" when unknown (an older row, the
-	// CLI or an agent). It only drives a display filter.
+	// "local:<clientId>" or "device:<id>", or "" when unknown. Only an
+	// agent-created workspace has the immutable "run:<runId>" principal.
 	CreatedByClient string `json:"createdByClient,omitempty"`
 }
 

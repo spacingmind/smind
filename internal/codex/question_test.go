@@ -292,3 +292,36 @@ func TestCodex_McpElicitationFormMapped_UrlDeclined(t *testing.T) {
 		}
 	})
 }
+
+type mcpToolPolicy struct {
+	codex.AutoDenyPolicy
+	accept bool
+	got    *codex.McpToolCallApprovalRequest
+}
+
+func (p mcpToolPolicy) DecideMcpToolCall(_ context.Context, req codex.McpToolCallApprovalRequest) (bool, error) {
+	*p.got = req
+	return p.accept, nil
+}
+
+// #1776: Codex asks to approve an MCP tool call as an elicitation. It is a
+// permission, so it needs no agent-question policy.
+func TestClient_McpToolCallApproval(t *testing.T) {
+	t.Parallel()
+	for accept, want := range map[bool]string{true: acp.ElicitationAccept, false: acp.ElicitationDecline} {
+		var got codex.McpToolCallApprovalRequest
+		_, resp := runCodexScenario(t, "mcp-tool-approval", codex.WithPermissionPolicy(mcpToolPolicy{accept: accept, got: &got}))
+		if resp.Error != nil {
+			t.Fatalf("unexpected RPC error: %+v", resp.Error)
+		}
+		if want := (codex.McpToolCallApprovalRequest{Server: "smind", Tool: "task_new", Input: map[string]any{"title": "t"}}); !reflect.DeepEqual(got, want) {
+			t.Errorf("request = %+v, want %+v", got, want)
+		}
+		var wire struct {
+			Action string `json:"action"`
+		}
+		if err := json.Unmarshal(resp.Result, &wire); err != nil || wire.Action != want {
+			t.Errorf("accept=%v: result = %s (%v), want action %s", accept, resp.Result, err, want)
+		}
+	}
+}

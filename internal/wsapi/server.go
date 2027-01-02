@@ -469,7 +469,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	wm.SetPRLookup(gitSvc.LookupPR)
 	inboxRef := &atomic.Pointer[inboxHost]{}
 	presence := &humanPresence{}
-	wm.SetNotifier(busWorkspaceNotifier{bus: bus, db: db, git: gitSvc})
+	wm.SetNotifier(busWorkspaceNotifier{bus: bus, db: db, git: gitSvc, terminals: treg})
 	reg.SetNotifier(busRunNotifier{bus: bus, db: db, git: gitSvc, inbox: inboxRef, presence: presence})
 	profReg.SetNotifier(busProfileNotifier{bus: bus})
 	mcpReg.SetNotifier(busMcpServerNotifier{bus: bus})
@@ -505,6 +505,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	treeNarr := treechannel.NewNarrator(db)
 	pf := &preflightDeps{runner: runner, acctReg: acctReg, reg: reg, profReg: profReg, db: db, gate: gs, treeLim: treeLim}
 	hs := methodHandlers(wm, acctReg, runner, reg, treg, profReg, mcpReg, db, gh, treeLim, treeNarr, pf)
+	addAgentTerminalMethods(hs, &agentTerminals{wm: wm, db: db, runs: reg, terms: treg})
 	hs["profile.check"] = handleProfileCheck(pf)
 	hs["provider.list"] = handleProviderList(runner, reg, gs, nil)
 	info := newDaemonInfo(time.Now())
@@ -538,6 +539,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	hs["runs.prune"] = handleRunsPrune(pruner)
 	hs["config.get"] = handleConfigGet()
 	hs["tools.list"] = handleToolsList()
+	registerSpeech(hs, db)
 	hooks := &daemonHooks{}
 	hs["daemon.tailscale.get"] = handleTailscaleGet(hooks)
 	hs["daemon.tailscale.set"] = handleTailscaleSet(hooks, func(key string) {
@@ -612,6 +614,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	}
 	automations := newAutomationHost(db, bus, config.Dir())
 	for method, h := range automationHandlers(automations) {
+		hs[method] = h
+	}
+	for method, h := range agentScheduleHandlers(automations, reg) {
 		hs[method] = h
 	}
 	hs["skill.list"] = handleSkillList(pluginMgr)
@@ -922,6 +927,8 @@ type busWorkspaceNotifier struct {
 	bus *eventBus
 	db  *store.Store
 	git *gitstate.Service
+	// terminals are closed with their task; nil in tests that have none.
+	terminals *terminal.Registry
 }
 
 // isSystemTask reports whether taskID is a hidden system task (ADR-0026);
@@ -974,6 +981,7 @@ func (b busWorkspaceNotifier) NotifyTaskUpdated(t store.Task) {
 
 func (b busWorkspaceNotifier) NotifyTaskArchived(t store.Task) {
 	b.git.Drop(t.ID)
+	closeAgentAndScriptTerminals(b.terminals, t.ID)
 	if t.Kind == store.TaskKindSystem {
 		return
 	}
@@ -982,6 +990,7 @@ func (b busWorkspaceNotifier) NotifyTaskArchived(t store.Task) {
 
 func (b busWorkspaceNotifier) NotifyTaskDeleted(id, workspaceID int64, spaceID *int64) {
 	b.git.Drop(id)
+	closeAgentAndScriptTerminals(b.terminals, id)
 	if isSystemTask(b.db, id) {
 		return
 	}

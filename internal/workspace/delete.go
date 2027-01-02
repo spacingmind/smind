@@ -174,20 +174,29 @@ func (m *Manager) DeleteWorkspace(id int64) (DeleteSummary, error) {
 		}
 	}
 
-	sets := m.attachmentSetsOf(tasks)
+	return m.deleteWorkspaceEntries(id, tasks, len(spaces), true)
+}
+
+func (m *Manager) deleteWorkspaceEntries(id int64, tasks []store.Task, spaces int, cleanup bool) (DeleteSummary, error) {
+	var sets []string
+	if cleanup {
+		sets = m.attachmentSetsOf(tasks)
+	}
 	if err := m.store.DeleteWorkspace(id); err != nil {
 		return DeleteSummary{}, fmt.Errorf("delete workspace %d: %w", id, err)
 	}
-	for _, t := range tasks {
-		m.closedScratch(t.ID)
+	if cleanup {
+		for _, t := range tasks {
+			m.closedScratch(t.ID)
+		}
+		m.releaseAttachments(sets)
 	}
-	m.releaseAttachments(sets)
 	// Only the root workspace.deleted event is published, not one per
 	// cascaded space/task -- see ADR 0009.
 	if n := m.getNotifier(); n != nil {
 		n.NotifyWorkspaceDeleted(id)
 	}
-	return DeleteSummary{TasksRemoved: len(tasks), SpacesRemoved: len(spaces)}, nil
+	return DeleteSummary{TasksRemoved: len(tasks), SpacesRemoved: spaces}, nil
 }
 
 // SetAttachmentCleanup registers fn, called with the attachment set ids of

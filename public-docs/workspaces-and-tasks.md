@@ -56,6 +56,38 @@ removes it from smind. Files on disk stay, and uncommitted work in task
 worktrees is saved to each task's branch first.
 
 
+## Dev scripts and terminals
+
+Store named commands on a workspace, such as your dev server or watcher. Edit
+them in the workspace's **Worktree settings**, or on the command line:
+
+```sh
+smind script set 12 web --service 'npm run dev -- --port $SMIND_PORT'
+smind script start 12 web
+smind script ls 12
+smind script stop 12 web
+```
+
+`12` is a task. The script is stored on the task's workspace and runs with
+`sh -c` in the task's worktree, in a terminal named after it. Starting a script
+that already runs returns the running one. A `--service` script gets a free port
+in `SMIND_PORT`, so two tasks do not clash. Archiving the task stops its scripts.
+Only you can add, change or remove a script.
+
+With the [`terminals` tool set](tools.md) on, agents get `terminal_create`,
+`terminal_send`, `terminal_read`, `terminal_list`, `terminal_close`,
+`script_list`, `script_start` and `script_stop`:
+
+- They act only in their own task and the tasks below it.
+- They cannot read or type into a terminal you opened, or one of a script you
+  started. They can stop such a script.
+- A run in a plan or read-only mode cannot open a terminal, type into one or
+  start a script. Nor can an agent start scripts on a task from a fork's pull
+  request.
+- What an agent types is not asked about command by command. Text that sMind
+  would never run unasked, such as `smind tools enable`, is refused. This catches
+  mistakes; it is not a sandbox.
+
 ## Folders without git
 
 A workspace that is not a git repository has no branches, commits or pull

@@ -415,6 +415,14 @@ export interface WorkspaceReadiness {
 export interface WorkspaceWithScripts extends Workspace {
   SetupScript: string;
   TeardownScript: string;
+  DevScripts?: DevScript[];
+}
+
+/** A named command stored on a workspace (#1776). */
+export interface DevScript {
+  name: string;
+  command: string;
+  service: boolean;
 }
 
 /** A task's worktree setup state (ADR-0024): "" = no setup script ran. */
@@ -1610,6 +1618,8 @@ export interface TerminalSessionStatus {
   StartedAt: string;
   Status: TerminalStatusValue;
   ClosedAt: string | null;
+  /** The dev script's name, or the title an agent gave its terminal. */
+  Title?: string;
 }
 
 // Result of terminal.create (internal/wsapi/terminal.go's

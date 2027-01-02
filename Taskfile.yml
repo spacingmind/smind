@@ -157,6 +157,7 @@ tasks:
       - bun run --filter '@smind/ui' test
       - bun run --filter '@smind/relay-client' test
       - bun run --filter '@smind/relay-web' test
+      - bun run --filter '@smind/client' test
 
   lint:
     desc: Vet + gofmt check + web UI typecheck (tsc -b, the same strict check `build:web` runs, tests included)
@@ -166,7 +167,7 @@ tasks:
       # vitest does not typecheck, and tsc -b is what rejects unused imports
       # (TS6133) in tests; without this step `task lint` is green while
       # `task build` breaks.
-      - cd web && bun install --frozen-lockfile && bun run --filter '@smind/ui' typecheck && bun run --filter '@smind/relay-client' typecheck && bun run --filter '@smind/relay-web' typecheck
+      - cd web && bun install --frozen-lockfile && bun run --filter '@smind/ui' typecheck && bun run --filter '@smind/relay-client' typecheck && bun run --filter '@smind/relay-web' typecheck && bun run --filter '@smind/client' typecheck
       - task: lint:shell
       - task: lint:go
       - task: lint:web

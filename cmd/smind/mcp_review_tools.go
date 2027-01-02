@@ -23,10 +23,10 @@ const mcpDiffMaxBytes = 256 * 1024
 // registerMCPReviewTools adds task_diff, queue_list, queue_cancel and
 // usage_summary to the catalog.
 func registerMCPReviewTools(srv *mcp.Server, client *wsclient.Client) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_diff", Description: "Read-only unified diff of a task's worktree against the commit its branch was created from (committed and uncommitted changes). Output is capped at 256 KiB; truncated: true means the diff was cut."}, mcpTaskDiff(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "queue_list", Description: "List a chat's queued prompts (all statuses, oldest first)."}, mcpQueueList(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_diff", Annotations: readOnlyTool, Description: "Read-only unified diff of a task's worktree against the commit its branch was created from (committed and uncommitted changes). Output is capped at 256 KiB; truncated: true means the diff was cut."}, mcpTaskDiff(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "queue_list", Annotations: readOnlyTool, Description: "List a chat's queued prompts (all statuses, oldest first)."}, mcpQueueList(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "queue_cancel", Description: "Cancel a queued prompt that has not been delivered yet. Needs chatId and itemId; only a still-queued prompt in that chat that was queued by an orchestrator or agent (never one a human queued) can be cancelled. It cannot resolve permissions or change any run's settings."}, mcpQueueCancel(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "usage_summary", Description: "Read-only per-run token/cost usage aggregated by groupBy (workspace|task|chat|run|provider|model). since is inclusive, until exclusive."}, mcpUsageSummary(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "usage_summary", Annotations: readOnlyTool, Description: "Read-only per-run token/cost usage aggregated by groupBy (workspace|task|chat|run|provider|model). since is inclusive, until exclusive."}, mcpUsageSummary(client))
 }
 
 type taskDiffInput struct {

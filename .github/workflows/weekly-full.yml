@@ -155,7 +155,7 @@ jobs:
         run: |
           mkdir -p out
           set +e
-          (cd web && bun run --filter '@smind/ui' test && bun run --filter '@smind/relay-client' test && bun run --filter '@smind/relay-web' test) 2>&1 | tee out/web.log
+          (cd web && bun run --filter '@smind/ui' test && bun run --filter '@smind/relay-client' test && bun run --filter '@smind/relay-web' test && bun run --filter '@smind/client' test) 2>&1 | tee out/web.log
           code=${PIPESTATUS[0]}
           set -e
           if [ "$code" -ne 0 ]; then

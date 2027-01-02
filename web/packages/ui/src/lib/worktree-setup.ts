@@ -1,4 +1,5 @@
 import type {
+  DevScript,
   Task,
   Workspace,
   WorkspaceAutoEnqueue,
@@ -13,11 +14,11 @@ export function getWorkspaceScripts(client: WsClientLike, workspaceId: number): 
   return client.call<WorkspaceWithScripts>("workspace.get", { id: workspaceId });
 }
 
-/** Saves both scripts; an empty string clears one (workspace.setScripts keeps a script only when its key is omitted). */
+/** Saves the scripts; an empty string clears one (workspace.setScripts keeps a script only when its key is omitted). */
 export function setWorkspaceScripts(
   client: WsClientLike,
   workspaceId: number,
-  scripts: { setupScript: string; teardownScript: string },
+  scripts: { setupScript: string; teardownScript: string; devScripts: DevScript[] },
 ): Promise<Workspace> {
   return client.call<Workspace>("workspace.setScripts", { workspaceId, ...scripts });
 }

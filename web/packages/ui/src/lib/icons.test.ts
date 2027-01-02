@@ -39,6 +39,7 @@ describe("icon registry", () => {
         "dash": "Minus",
         "defaultAgent": "Star",
         "delete": "Trash2",
+        "dictate": "Mic",
         "diff": "GitCompare",
         "down": "ArrowDown",
         "download": "Download",

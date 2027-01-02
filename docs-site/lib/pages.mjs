@@ -67,7 +67,7 @@ export function readPages(dir = DOCS_DIR) {
 // A page that is in no section lands in "More", so a new page never disappears;
 // the drift test fails until it is placed.
 export const SIDEBAR_GROUPS = [
-  { title: 'Get started', slugs: ['index', 'getting-started', 'workspaces-and-tasks', 'git-and-prs', 'inbox'] },
+  { title: 'Get started', slugs: ['index', 'getting-started', 'workspaces-and-tasks', 'git-and-prs', 'inbox', 'dictation'] },
   {
     title: 'Providers and runs',
     slugs: ['providers', 'provider-recipes', 'model-picker-gates', 'write-only-secrets', 'usage-and-limits', 'zai-usage-meter'],
@@ -86,6 +86,9 @@ export const SIDEBAR_GROUPS = [
       'providers/github-copilot',
       'providers/cline',
       'providers/goose',
+      'providers/omp',
+      'providers/mistral-vibe',
+      'providers/pi',
       'providers/compatible-endpoints',
     ],
   },

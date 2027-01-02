@@ -65,6 +65,8 @@ to GLM users), not a silent swap.
 | `goose` | Goose | `acp` |
 | `cursor` | Cursor | `acp` |
 | `antigravity` | Antigravity | `acp` |
+| `omp` | Oh My Pi | `acp` |
+| `mistral-vibe` | Mistral Vibe | `acp` |
 
 Capability flags on a spec drive the UI and the runner: auto-accept support, live permission-mode switching, image input
 (`yes`/`no`/`unknown`), tool events and reflection. The set of built-in ids is `internal/providers.BuiltinIDs`.

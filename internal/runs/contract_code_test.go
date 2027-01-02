@@ -21,7 +21,7 @@ func TestDrive_CodeModeProfileDefaultOffAndOptIn(t *testing.T) {
 
 	// Managed seat with CodeMode true: attaches CodeMode alongside seat policy.
 	c, runID := policyFor(t, store.AgentProfile{OrchestrationTools: boolPtr(false), CodeMode: boolPtr(true)})
-	if c.Mcp == nil || !c.Mcp.CodeMode || c.Mcp.BrowserOnly {
+	if c.Mcp == nil || !c.Mcp.CodeMode || c.Mcp.Additive {
 		t.Fatalf("managed opt-in: Mcp = %+v, want CodeMode on and strict MCP preserved", c.Mcp)
 	}
 	if len(c.Mcp.CodeEnv) != 2 || c.Mcp.CodeEnv["SMIND_HOME"] != "/daemon/home" || c.Mcp.CodeEnv["SMIND_RUN_ID"] != runID {
@@ -34,11 +34,11 @@ func TestDrive_CodeModeProfileDefaultOffAndOptIn(t *testing.T) {
 		t.Fatalf("unmanaged default: Mcp = %+v, want nil", c.Mcp)
 	}
 
-	// Unmanaged profile with CodeMode true: attaches CodeMode with BrowserOnly=true
+	// Unmanaged profile with CodeMode true: attaches CodeMode with Additive=true
 	// so strict MCP stays off.
 	c, runID = policyFor(t, store.AgentProfile{CodeMode: boolPtr(true)})
-	if c.Mcp == nil || !c.Mcp.CodeMode || !c.Mcp.BrowserOnly {
-		t.Fatalf("unmanaged opt-in: Mcp = %+v, want CodeMode on with BrowserOnly=true", c.Mcp)
+	if c.Mcp == nil || !c.Mcp.CodeMode || !c.Mcp.Additive {
+		t.Fatalf("unmanaged opt-in: Mcp = %+v, want CodeMode on with Additive=true", c.Mcp)
 	}
 	if len(c.Mcp.CodeEnv) != 2 || c.Mcp.CodeEnv["SMIND_HOME"] != "/daemon/home" || c.Mcp.CodeEnv["SMIND_RUN_ID"] != runID {
 		t.Fatalf("unmanaged opt-in CodeEnv = %v", c.Mcp.CodeEnv)

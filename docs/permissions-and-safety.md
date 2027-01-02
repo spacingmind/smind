@@ -9,7 +9,9 @@ Principle: smind never decides by itself that a tool call is safe. The
 provider's own permission mode is the boundary; smind's deterministic policy
 can only deny or defer to a person (ADR-0019).
 
-The one deliberate exception is Steward Mode, a per-workspace choice you make: the Steward seat then answers asks that stay inside the task worktree, never one a floor or a Human-only scope covers. It also answers a Supervisor seat's own `smind task`/`smind validation` orchestration commands and read-only `gh pr|issue` queries from fixed allowlists, never `smind stop|serve`, `task approve|deny` or permission grants. See [modes.md](modes.md).
+There are two deliberate exceptions. Steward Mode is a per-workspace choice you make: the Steward seat then answers asks that stay inside the task worktree, never one a floor or a Human-only scope covers. It also answers a Supervisor seat's own `smind task`/`smind validation` orchestration commands and read-only `gh pr|issue` queries from fixed allowlists, never `smind stop|serve`, `task approve|deny` or permission grants. See [modes.md](modes.md).
+
+The other is the `permission-answers` tool set, off by default: an agent may allow once or deny a request of a task below its own. A floor or policy rule that says ask, a question and a saved grant still wait for a person. See [tools.md](tools.md).
 
 ## Permission modes
 

@@ -12,7 +12,8 @@ schedule, a GitHub workflow run that failed, or an event inside smind such as a
 run that failed or a handoff that came back blocked. It is off until you turn it
 on twice (once for the whole daemon, once for the automation), and only you can
 do that. No agent, and no task an automation started, can create, change, enable
-or fire an automation.
+or fire one of yours. With the `automations` tool set on, agents can manage
+[their own schedules and heartbeats](#schedules-and-heartbeats-for-agents).
 
 ## Turn them on
 
@@ -115,6 +116,36 @@ quoted data and updates it by ending its final message with a block:
 smind writes the file itself; a block that is too large, not text, or that looks
 like it contains a token is dropped and the old notes stay. Read or clear it with
 `smind automation memory <id> [--clear]`.
+
+## Schedules and heartbeats for agents
+
+`smind tools enable automations` (the same switch as `automations.enabled`)
+gives agents two kinds of automation. Both are armed at once and take a cron
+line or an interval in minutes.
+
+- A **schedule** (`schedule_create`) starts a new task in the agent's workspace,
+  with the profile, provider, model and permission mode of the run that wrote
+  it.
+- A **heartbeat** (`heartbeat_create`) sends a prompt to the agent's own chat.
+  It is disabled when that task is archived.
+
+`schedule_list`, `schedule_update` (also pause and resume), `schedule_delete`,
+`schedule_run` (once, now) and `schedule_logs` manage them.
+
+- An agent sees and changes only what agents of its own task tree created. Only
+  the chat a heartbeat belongs to can change or run it.
+- A mode that approves tool calls by itself needs `full-auto`. This is checked
+  when the schedule is written and again at every firing. Modes that need
+  `automations.allowUnattendedModes` still need it.
+- An agent can resume only a pause an agent made. A pause after failed runs, a
+  budget block and a disabled automation are yours to lift.
+- The limits below apply. A heartbeat may fire up to 12 times an hour, a
+  schedule twice. A task tree can hold 10.
+- A task with a budget or a goal cannot create a schedule, because the new task
+  would spend outside it. It can still create a heartbeat.
+
+You see and manage all of them like your own. Editing one makes it yours, and
+agents can no longer see or change it.
 
 ## History
 

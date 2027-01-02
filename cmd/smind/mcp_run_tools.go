@@ -25,11 +25,11 @@ import (
 // registerMCPRunTools adds the run-reading tools, task_wait, and task_stop
 // to the catalog.
 func registerMCPRunTools(srv *mcp.Server, client *wsclient.Client) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_status", Description: "Non-blocking run snapshot (last ~20 events + pending permission/question). Keys: runId, status, stopReason, stopNote, disposition, err, failureKind, window, resetAt, action, failureNote, baseSha, headSha, dirty, events, pendingPermission, pendingQuestion, host/globalId/costUsd/statusUnknown/note (host reads)."}, mcpTaskStatus(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_logs", Description: "Read a run's transcript (bounded tail + final/handoff by default; filter with tail/kinds/sinceSeq/maxChars/finalOnly). Keys: runId, status, stopReason, stopNote, disposition, err, failureKind, action, failureNote, events, host/nextCursor/hasMore."}, mcpTaskLogs(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_permissions", Description: "List still-pending permission requests (read-only). Keys: runId, pending[{requestId,summary,options,detail}], expired[{requestId,summary,expiredAt}]. Humans approve/deny out of band."}, mcpTaskPermissions(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_wait", Description: "Block until runId, runIds (2-16), or childrenOf reaches a wait-worthy state or timeout (default 120s; host max 25s, runId required). Keys: runId, status, state, stopReason, stopNote, disposition, err, failureKind, action, pendingPermissions, pendingQuestions, timedOut, message, sideEffects, host/nextCursor/events."}, mcpTaskWait(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "run_health", Description: "Running runs in your own tree (read-only): age, idle, rate-limit retries, verdicts RATE-LIMIT|STALE|OVERDUE."}, mcpRunHealth(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_status", Annotations: readOnlyTool, Description: "Non-blocking run snapshot (last ~20 events + pending permission/question). Keys: runId, status, stopReason, stopNote, disposition, err, failureKind, window, resetAt, action, failureNote, baseSha, headSha, dirty, events, pendingPermission, pendingQuestion, host/globalId/costUsd/statusUnknown/note (host reads)."}, mcpTaskStatus(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_logs", Annotations: readOnlyTool, Description: "Read a run's transcript (bounded tail + final/handoff by default; filter with tail/kinds/sinceSeq/maxChars/finalOnly). Keys: runId, status, stopReason, stopNote, disposition, err, failureKind, action, failureNote, events, host/nextCursor/hasMore."}, mcpTaskLogs(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_permissions", Annotations: readOnlyTool, Description: "List still-pending permission requests (read-only). Keys: runId, pending[{requestId,summary,options,detail}], expired[{requestId,summary,expiredAt}]."}, mcpTaskPermissions(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_wait", Annotations: readOnlyTool, Description: "Block until runId, runIds (2-16), or childrenOf reaches a wait-worthy state or timeout (default 120s; host max 25s, runId required). Keys: runId, status, state, stopReason, stopNote, disposition, err, failureKind, action, pendingPermissions, pendingQuestions, timedOut, message, sideEffects, host/nextCursor/events."}, mcpTaskWait(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "run_health", Annotations: readOnlyTool, Description: "Running runs in your own tree (read-only): age, idle, rate-limit retries, verdicts RATE-LIMIT|STALE|OVERDUE."}, mcpRunHealth(client))
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "inbox_list",
 		Description: "Human inbox items (kinds?, states?, limit?; read-only).",
@@ -44,7 +44,7 @@ func registerMCPRunTools(srv *mcp.Server, client *wsclient.Client) {
 	}, mcpInboxCount(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_stop", Description: "Stop a running run. With host (and the remote taskId) it stops a run on a peer host."}, mcpTaskStop(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "line_stop_pull", Description: "Pull line stop (reason, haltRuns).", InputSchema: map[string]any{"type": "object"}}, mcpLineStopPull(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "line_stop_status", Description: "Line stop status.", InputSchema: map[string]any{"type": "object"}}, mcpLineStopStatus(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "line_stop_status", Annotations: readOnlyTool, Description: "Line stop status.", InputSchema: map[string]any{"type": "object"}}, mcpLineStopStatus(client))
 }
 
 // runIDInput is the shared argument shape of the run-reading tools.
@@ -432,6 +432,20 @@ func containsEvent(events []mcpRunEvent, want mcpRunEvent) bool {
 	return false
 }
 
+// joinTextChunks merges neighbouring text events. A reply arrives in pieces and
+// is stored whole only a moment after the run ends.
+func joinTextChunks(events []mcpRunEvent) []mcpRunEvent {
+	out := make([]mcpRunEvent, 0, len(events))
+	for _, e := range events {
+		if n := len(out); n > 0 && e.Type == "text" && out[n-1].Type == "text" {
+			out[n-1].Text += e.Text
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
 func shapeTaskLogEvents(events []mcpRunEvent, in taskLogsInput) []mcpRunEvent {
 	// sinceSeq: skip first N
 	if in.SinceSeq > 0 {
@@ -441,6 +455,7 @@ func shapeTaskLogEvents(events []mcpRunEvent, in taskLogsInput) []mcpRunEvent {
 			events = events[in.SinceSeq:]
 		}
 	}
+	events = joinTextChunks(events)
 
 	// filter kinds
 	if len(in.Kinds) > 0 {

@@ -34,6 +34,8 @@ var humanOnlyInvocations = [][]string{
 	{"profile", "seed", "roles", "--take", "lead", "--apply"},
 	{"company", "set", "--product", "x"},
 	{"company", "clear"},
+	{"script", "set", "3", "dev", "npm run dev"},
+	{"script", "rm", "3", "dev"},
 	{"goal", "create", "--title", "x"},
 	{"goal", "edit", "1", "--autonomy", "L3"},
 	{"goal", "activate", "1"},

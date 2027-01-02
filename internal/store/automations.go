@@ -45,26 +45,29 @@ type Automation struct {
 	PollFailures        int
 	TargetTaskID        *int64
 	TargetChatID        *int64
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
+	// CreatorTaskID is set for an automation an agent created; nil = a person's.
+	CreatorTaskID *int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 const automationColumns = `id, name, enabled, workspace_id, signal_kind, signal, filter, template, rails, status, paused_reason, paused_at,
-	consecutive_failures, budget_blocked, last_fired_at, next_run_at, poll_cursor, poll_next_allowed_at, poll_failures, target_task_id, target_chat_id, created_at, updated_at`
+	consecutive_failures, budget_blocked, last_fired_at, next_run_at, poll_cursor, poll_next_allowed_at, poll_failures, target_task_id, target_chat_id, creator_task_id, created_at, updated_at`
 
 func scanAutomation(sc rowScanner) (Automation, error) {
 	var a Automation
 	var pausedAt, lastFired, nextRun, pollNext sql.NullTime
-	var targetTaskID, targetChatID sql.NullInt64
+	var targetTaskID, targetChatID, creatorTaskID sql.NullInt64
 	err := sc.Scan(&a.ID, &a.Name, &a.Enabled, &a.WorkspaceID, &a.SignalKind, &a.Signal, &a.Filter, &a.Template, &a.Rails, &a.Status,
 		&a.PausedReason, &pausedAt, &a.ConsecutiveFailures, &a.BudgetBlocked, &lastFired, &nextRun, &a.PollCursor, &pollNext, &a.PollFailures,
-		&targetTaskID, &targetChatID,
+		&targetTaskID, &targetChatID, &creatorTaskID,
 		&a.CreatedAt, &a.UpdatedAt)
 	if err != nil {
 		return Automation{}, err
 	}
 	a.PausedAt, a.LastFiredAt, a.NextRunAt, a.PollNextAllowedAt = nullTimeToPtr(pausedAt), nullTimeToPtr(lastFired), nullTimeToPtr(nextRun), nullTimeToPtr(pollNext)
 	a.TargetTaskID, a.TargetChatID = nullToInt64Ptr(targetTaskID), nullToInt64Ptr(targetChatID)
+	a.CreatorTaskID = nullToInt64Ptr(creatorTaskID)
 	return a, nil
 }
 
@@ -151,6 +154,29 @@ func (s *Store) UpdateAutomationDefinition(a Automation) error {
 			target_task_id = ?, target_chat_id = ?,
 			budget_blocked = 0, next_run_at = NULL, updated_at = ? WHERE id = ?`,
 		a.Name, a.WorkspaceID, a.SignalKind, a.Signal, a.Filter, a.Template, a.Rails, nullInt64Ptr(a.TargetTaskID), nullInt64Ptr(a.TargetChatID), time.Now().UTC(), a.ID)
+}
+
+// AutomationForAudit returns the automation an audit row belongs to.
+func (s *Store) AutomationForAudit(auditID int64) (Automation, error) {
+	var id int64
+	if err := s.db.QueryRow(`SELECT automation_id FROM automation_audit WHERE id = ?`, auditID).Scan(&id); err != nil {
+		return Automation{}, fmt.Errorf("automation of audit %d: %w", auditID, err)
+	}
+	return s.GetAutomation(id)
+}
+
+// SetAutomationCreator records which task's agent owns the automation; nil
+// makes it a person's.
+func (s *Store) SetAutomationCreator(id int64, taskID *int64) error {
+	return s.execAutomation(id, "set creator of", `UPDATE automations SET creator_task_id = ? WHERE id = ?`, nullInt64Ptr(taskID), id)
+}
+
+// ReactivateAutomation lifts a pause and re-primes the schedule, keeping the
+// failure count and budget block (unlike ResumeAutomation, a person's reset).
+func (s *Store) ReactivateAutomation(id int64) error {
+	return s.execAutomation(id, "reactivate",
+		`UPDATE automations SET status = 'active', paused_reason = '', paused_at = NULL, next_run_at = NULL, updated_at = ? WHERE id = ?`,
+		time.Now().UTC(), id)
 }
 
 // SetAutomationEnabled flips the human's on/off switch. Enabling clears the
@@ -377,6 +403,18 @@ func (s *Store) HasAutomationAuditFingerprint(automationID int64, fingerprint st
 		return false, fmt.Errorf("check automation fingerprint: %w", err)
 	}
 	return true, nil
+}
+
+// TaskStartedByAutomation reports whether a firing created taskID. One that
+// prompted an existing chat (a heartbeat, a follow-up) does not count.
+func (s *Store) TaskStartedByAutomation(taskID int64) (bool, error) {
+	var ok bool
+	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM automation_audit f JOIN automations a ON a.id = f.automation_id
+		WHERE f.task_id = ? AND f.decision = 'fire' AND a.target_task_id IS NULL)`, taskID).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("automation that started task %d: %w", taskID, err)
+	}
+	return ok, nil
 }
 
 // AutomationAuditForTask returns the fire row that started taskID (the task's

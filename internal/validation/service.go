@@ -280,7 +280,7 @@ func (s *Service) SubmitVerdict(id int64, token, runID string, raw []byte) (View
 }
 
 // deniedDecisions are the permission audit outcomes that refused a tool call.
-var deniedDecisions = map[string]bool{"deny": true, "ask_human_deny": true, "ask_timeout_deny": true, "steward_deny": true}
+var deniedDecisions = map[string]bool{"deny": true, "ask_human_deny": true, "ask_agent_deny": true, "ask_timeout_deny": true, "steward_deny": true}
 
 // reportDenial (#1211): a blocked contract_unrunnable verdict from a validator
 // whose own task had a tool call denied is a denial, not an unrunnable

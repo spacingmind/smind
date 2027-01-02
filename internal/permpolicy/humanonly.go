@@ -199,6 +199,8 @@ var humanOnlyCLI = []humanOnlyCommand{
 	{path: []string{"config"}, verbs: []string{"set", "unset"}, keyFilter: true},
 	// `smind tools` writes config.yaml keys: the same rule as config set.
 	{path: []string{"tools"}, verbs: []string{"enable", "disable"}},
+	// #1776: dev scripts are written by people, like the setup scripts.
+	{path: []string{"script"}, verbs: []string{"set", "rm"}},
 	// #1299: user/role management is strictly human/admin-only.
 	{path: []string{"user"}},
 	// #1573: the company profile is what every new chat is told; an agent

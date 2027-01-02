@@ -90,7 +90,7 @@ func (r *Runner) runGrokNative(ctx context.Context, provider Provider, chatID, w
 	if h, ok := r.sessionStore.Get(chatID); ok && h.Provider == provider && h.SessionID != "" {
 		args = append(args, "--resume", h.SessionID)
 	}
-	if m := RunContractFrom(ctx).Mcp; m != nil && !m.BrowserOnly {
+	if m := RunContractFrom(ctx).Mcp; m != nil && !m.Additive {
 		r.sendSessionNote(ctx, events, "orchestration tools cannot be added or removed for grok-native runs: the seat's tool policy is not enforced")
 	}
 	rows, err := r.mcpRowsForDelivery(ctx, workspaceID, false, 0)

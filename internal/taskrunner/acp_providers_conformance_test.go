@@ -8,8 +8,9 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 )
 
-// acpConformanceIDs are the five built-in ACP providers registered purely
-// as data in internal/providers (opencode, copilot, cline, goose, cursor):
+// acpConformanceIDs are the built-in ACP providers registered purely
+// as data in internal/providers (opencode, copilot, cline, goose, cursor,
+// omp, mistral-vibe):
 // none of them has any vendor-specific code in this package, so each must
 // pass the same fake-agent conformance scenarios through the shared runACP
 // path. These tests override the provider's command through the real
@@ -21,6 +22,8 @@ var acpConformanceIDs = []string{
 	providers.IDCline,
 	providers.IDGoose,
 	providers.IDCursor,
+	providers.IDOMP,
+	providers.IDMistralVibe,
 }
 
 // otherACPCommandOpts points every ACP provider except skip at an
@@ -41,7 +44,7 @@ func otherACPCommandOpts(skip Provider) []Option {
 }
 
 // TestACPDiscovery_ConfigOptionsModelsAndModes proves mode/model discovery
-// for the five data-registered ACP providers is entirely generic: each
+// for the data-registered ACP providers is entirely generic: each
 // provider's probe reads the same category-"mode" select option (modes) and
 // category-"model" select option (models) out of the fake agent's
 // session/new configOptions, with no per-vendor code anywhere in the loop.
@@ -117,7 +120,7 @@ func textEvents(events []Event) []string {
 	return texts
 }
 
-// TestACPProvider_AllFive_FakeConformance drives each of the five
+// TestACPProvider_AllFive_FakeConformance drives each of the
 // data-registered ACP providers through the same three fake-agent
 // scenarios, mirroring the existing GLM tests one for one (no new
 // fake-agent features):

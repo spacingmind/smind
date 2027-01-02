@@ -27,6 +27,7 @@ export const PERMISSION_REASON_LABEL: Partial<Record<PermissionResolutionReason,
   policy_allow: { label: "Allowed by policy", status: "running" },
   policy_deny: { label: "Denied by policy", status: "warning" },
   steward: { label: "Allowed by the Steward", status: "running" },
+  agent: { label: "Allowed by another agent", status: "running" },
   timeout: { label: "Timed out", status: "warning" },
   provider_cancellation: { label: "Cancelled by provider", status: "warning" },
 };
@@ -49,5 +50,6 @@ export function permissionResolutionLabel(item: {
   if (!item.reason) return undefined;
   if (item.reason === "human" && isRejection(item.optionKind)) return { label: "You denied", status: "warning" };
   if (item.reason === "steward" && isRejection(item.optionKind)) return { label: "Denied by the Steward", status: "warning" };
+  if (item.reason === "agent" && isRejection(item.optionKind)) return { label: "Denied by another agent", status: "warning" };
   return PERMISSION_REASON_LABEL[item.reason] ?? { label: "Resolved", status: "neutral" };
 }

@@ -84,6 +84,10 @@ func (p blockingCommandPolicy) DecideFileChange(_ context.Context, _ FileChangeA
 	return true, nil
 }
 
+func (p blockingCommandPolicy) DecideMcpToolCall(_ context.Context, _ McpToolCallApprovalRequest) (bool, error) {
+	return true, nil
+}
+
 // TestClient_CommandExecutionApproval_OrderingAndDecision proves two things
 // at once: (1) the real request/summary reaches PermissionPolicy.
 // DecideCommandExecution (command, cwd), and (2) no update is delivered

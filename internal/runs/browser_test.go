@@ -69,7 +69,7 @@ func TestBrowserPolicy_RowOnlyWhenAllGatesHold(t *testing.T) {
 	if env["SMIND_RUN_ID"] != "run-9" || env["SMIND_HOME"] != "/daemon/home" {
 		t.Fatalf("env: %v", env)
 	}
-	if !c.Mcp.BrowserOnly {
+	if !c.Mcp.Additive {
 		t.Fatal("a policy created for the browser alone says so")
 	}
 	if c.Mcp.Orchestration {

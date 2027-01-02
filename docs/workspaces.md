@@ -129,6 +129,14 @@ creation.
   agent process (`internal/workspace/ports.go`, `setup_run.go`).
 - A task from an untrusted source (such as a fork PR) does not run setup until
   the person asks for it explicitly.
+- Dev scripts (`dev_scripts`, a list of name, command and `service`) follow the
+  same rule: a person writes them (`smind script set|rm`, the workspace settings,
+  `workspace.setScripts`) and only `workspace.get` returns the commands.
+  `agentScript.start` runs one with `sh -c` as a terminal session in the task's
+  worktree, at most one per name and task. A service gets a free port from the
+  system in `SMIND_PORT`, in place of the task's own. Archiving the task ends
+  them. Agents may start and stop them with the `terminals` set on
+  ([tools.md](tools.md)), never on a task from an untrusted source.
 
 ## Git and PR state
 

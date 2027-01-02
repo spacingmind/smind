@@ -48,6 +48,11 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"account.updateModels":     handleAccountUpdateModels(acctReg),
 		"account.remove":           handleAccountRemove(acctReg),
 		"workspace.create":         handleWorkspaceCreate(wm),
+		"workspace.rename":         handleWorkspaceRename(db),
+		"agentPermission.respond":  handleAgentPermissionRespond(reg, db),
+		"agentWorkspace.create":    handleAgentWorkspaceCreate(wm),
+		"agentWorkspace.rename":    handleAgentWorkspaceChange(wm, reg, db, false),
+		"agentWorkspace.remove":    handleAgentWorkspaceChange(wm, reg, db, true),
 		"workspace.list":           handleWorkspaceList(wm),
 		"workspace.get":            handleWorkspaceGet(wm),
 		"workspace.setScripts":     handleWorkspaceSetScripts(wm),
@@ -409,7 +414,7 @@ func handleWorkspaceGet(wm *workspace.Manager) handlerFunc {
 		// The only wire method that returns the script text (ADR-0024),
 		// for the human-facing CLI `workspace setup show` and the web
 		// settings editor.
-		return workspaceGetResult{Workspace: ws, SetupScript: ws.SetupScript, TeardownScript: ws.TeardownScript}, nil
+		return workspaceGetResult{Workspace: ws, SetupScript: ws.SetupScript, TeardownScript: ws.TeardownScript, DevScripts: ws.DevScripts}, nil
 	}
 }
 
@@ -419,6 +424,7 @@ type workspaceGetResult struct {
 	store.Workspace
 	SetupScript    string
 	TeardownScript string
+	DevScripts     []store.DevScript
 }
 
 // handleWorkspaceSetScripts edits a workspace's setup/teardown scripts.
@@ -430,13 +436,25 @@ func handleWorkspaceSetScripts(wm *workspace.Manager) handlerFunc {
 			WorkspaceID    int64   `json:"workspaceId"`
 			SetupScript    *string `json:"setupScript"`
 			TeardownScript *string `json:"teardownScript"`
+			// DevScripts replaces the list; omitted or null keeps it.
+			DevScripts *[]store.DevScript `json:"devScripts"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("workspace.setScripts: invalid params: %w", err)
 		}
+		if p.DevScripts != nil {
+			if err := store.ValidateDevScripts(*p.DevScripts); err != nil {
+				return nil, fmt.Errorf("workspace.setScripts: %w", err)
+			}
+		}
 		ws, err := wm.SetWorkspaceScripts(p.WorkspaceID, p.SetupScript, p.TeardownScript)
 		if err != nil {
 			return nil, fmt.Errorf("workspace.setScripts: %w", err)
+		}
+		if p.DevScripts != nil {
+			if ws, err = wm.SetWorkspaceDevScripts(p.WorkspaceID, *p.DevScripts); err != nil {
+				return nil, fmt.Errorf("workspace.setScripts: %w", err)
+			}
 		}
 		return ws, nil
 	}
@@ -1664,7 +1682,7 @@ type permissionRequestParams struct {
 
 // permissionResolvedParams is the params payload of a "permission_resolved"
 // event task.prompt/run.attach emit for taskrunner.EventTypePermissionResolved.
-// Reason is the wire form of taskrunner.PermissionResolution ("human" |
+// Reason is the wire form of taskrunner.PermissionResolution ("human" | "agent" |
 // "auto_safe" | "auto_accept" | "timeout" | "provider_cancellation" |
 // "policy_allow" | "policy_deny") -- what lets a caller (the web UI, or a log
 // reader) distinguish a real person clicking a button from either kind of

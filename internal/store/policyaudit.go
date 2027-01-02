@@ -24,13 +24,15 @@ const (
 )
 
 // policyAuditDecisions is the closed decision vocabulary: the engine's three
-// verdicts plus the three outcomes an escalated ask can resolve to.
+// verdicts plus the outcomes an escalated ask can resolve to.
 var policyAuditDecisions = map[string]bool{
 	"allow":            true,
 	"deny":             true,
 	"ask":              true,
 	"ask_human_allow":  true,
 	"ask_human_deny":   true,
+	"ask_agent_allow":  true,
+	"ask_agent_deny":   true,
 	"ask_timeout_deny": true,
 	// A human revealed an elided heredoc body from a permission card or a
 	// tool call; the row names where, never what.

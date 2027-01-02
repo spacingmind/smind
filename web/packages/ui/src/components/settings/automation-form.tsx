@@ -77,7 +77,7 @@ function initialState(a: AutomationView | null): FormState {
   return {
     name: a.name,
     workspaceId: String(a.workspaceId),
-    profileId: String(a.template.profileId),
+    profileId: a.template.profileId > 0 ? String(a.template.profileId) : "",
     model: a.template.model,
     mode: a.template.mode || "default",
     kind: a.signal.kind,
@@ -109,9 +109,9 @@ function formEditsSignal(kind: AutomationSignalKind): boolean {
   return kind === "cron" || kind === "github.workflow_run";
 }
 
-/** A github.pr follow-up names no seat of its own: profile and model are unused. */
+/** A github.pr follow-up and a heartbeat write to an existing chat, so they name no profile or model of their own. */
 function usesSeat(editing: AutomationView | null): boolean {
-  return editing?.signal.kind !== "github.pr";
+  return editing?.signal.kind !== "github.pr" && !editing?.target;
 }
 
 /**
@@ -144,6 +144,8 @@ function toDef(f: FormState, editing: AutomationView | null): AutomationDef {
     budgetUsd: num(f.budgetUsd),
     maxRunMinutes: num(f.maxRunMinutes),
   };
+  // An agent's schedule may name its provider instead of a profile; a profile picked here replaces it.
+  if (template.profileId !== editing?.template.profileId) delete template.provider;
   if (f.worktree === "profile") delete template.worktree;
   else template.worktree = f.worktree;
 
@@ -248,10 +250,11 @@ function AutomationForm({
   const cronOk = form.kind !== "cron" || (form.cron.trim() !== "" && (() => { const r = nextCronRuns(form.cron, 1); return r.ok && r.runs.length > 0; })());
   const signalOk = !formEditsSignal(form.kind) || (form.kind === "cron" ? cronOk : form.workflow.trim() !== "" && form.branch.trim() !== "");
   const seat = usesSeat(editing);
+  const ownProvider = form.profileId === "" ? editing?.template.provider : undefined;
   const valid =
     form.name.trim() !== "" &&
     form.workspaceId !== "" &&
-    (!seat || (form.profileId !== "" && form.model.trim() !== "")) &&
+    (!seat || ownProvider !== undefined || (form.profileId !== "" && form.model.trim() !== "")) &&
     signalOk &&
     form.titleTemplate.trim() !== "" &&
     form.promptTemplate.trim() !== "";
@@ -305,7 +308,7 @@ function AutomationForm({
             <Field label="Agent profile" htmlFor="automation-profile">
               <Select value={form.profileId} onValueChange={(v) => set("profileId", v)}>
                 <SelectTrigger id="automation-profile" data-testid="automation-profile" className="w-full">
-                  <SelectValue placeholder="Choose a profile…" />
+                  <SelectValue placeholder={ownProvider ? `No profile (${ownProvider})` : "Choose a profile…"} />
                 </SelectTrigger>
                 <SelectContent>
                   {profiles.map((p) => (

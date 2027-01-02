@@ -236,6 +236,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetGoalShare(cfg.Orchestration.GoalShareRunSlots, cfg.Orchestration.GoalShareDailyUSD)
 	srv.API().Runs.SetSmindHome(config.Dir())
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
+	srv.API().Runs.SetAgentTools(cfg.Orchestration.AgentTools)
 	srv.API().Runs.SetCompactSettings(runs.CompactSettings{
 		Auto:            cfg.Chat.AutoCompact,
 		KeepTurns:       cfg.Chat.CompactKeepTurns,

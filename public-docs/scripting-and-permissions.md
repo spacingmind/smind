@@ -188,6 +188,15 @@ The script runs with `sh -c` and the daemon's `PATH`. While it runs the task
 counts as busy, so a `smind task send` right after `task new` needs
 `--when-busy queue`. The prompt is delivered when setup finishes.
 
+## TypeScript client
+
+To drive the daemon from Node 22+ or Bun without shelling out to the CLI, use
+the workspace package `@smind/client` ([web/packages/client/README.md](https://github.com/spacingmind/smind/blob/develop/web/packages/client/README.md)).
+`connect()` reads `SMIND_HOME` (or `~/.smind`) for the daemon port and token,
+wraps workspaces, tasks, runs (including streaming `runs.events(runId)`),
+model suggestions and providers, and exposes a raw `call(method, params)` for
+every other RPC method.
+
 ## Further reading
 
 - [Permission modes decision record (git history)](https://github.com/spacingmind/smind/blob/b84266ea4/docs/decisions/0019-provider-native-permission-modes.md)

@@ -115,7 +115,7 @@ func TestWithoutSmindMcp_StripsTheBrowserRowForPluginProviders(t *testing.T) {
 type socketSpy struct{ opened, revoked, root int }
 
 func (s *socketSpy) policy() *McpPolicy {
-	return &McpPolicy{BrowserOnly: true, Browser: &BrowserPolicy{
+	return &McpPolicy{Additive: true, Browser: &BrowserPolicy{
 		Env:    browserEnv(),
 		Socket: func(pid int) (string, error) { s.opened++; s.root = pid; return "/run/sock/x.sock", nil },
 		Revoke: func() { s.revoked++ },
@@ -147,7 +147,7 @@ func TestBrowserSocketIsOpenedOnlyWhereTheRowIsDelivered(t *testing.T) {
 		t.Fatalf("no known agent process means no browser row and no socket: rows=%v opened=%d err=%v", names(got), spy3.opened, err)
 	}
 	// A socket that cannot be created: the run goes on without the row.
-	bad := &McpPolicy{BrowserOnly: true, Browser: &BrowserPolicy{Env: browserEnv(), Socket: func(int) (string, error) { return "", errors.New("no dir") }}}
+	bad := &McpPolicy{Additive: true, Browser: &BrowserPolicy{Env: browserEnv(), Socket: func(int) (string, error) { return "", errors.New("no dir") }}}
 	got, err = r.mcpRowsForDelivery(policyCtx(bad), 1, true, 777)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("a failed socket means no row and no error: rows=%v err=%v", names(got), err)
@@ -225,7 +225,8 @@ func TestStrictMcpConfigIsNotTurnedOnByTheBrowserGrantAlone(t *testing.T) {
 	}{
 		"no policy":                 {RunContract{}, false},
 		"instructions only":         {RunContract{Instructions: "x"}, false},
-		"browser grant alone":       {RunContract{Mcp: &McpPolicy{BrowserOnly: true, Browser: &BrowserPolicy{}}}, false},
+		"browser grant alone":       {RunContract{Mcp: &McpPolicy{Additive: true, Browser: &BrowserPolicy{}}}, false},
+		"tools for every agent":     {RunContract{Mcp: &McpPolicy{Additive: true, Orchestration: true}}, false},
 		"managed (peer, no tools)":  {RunContract{Mcp: &McpPolicy{}}, true},
 		"orchestration seat":        {RunContract{Mcp: &McpPolicy{Orchestration: true}}, true},
 		"managed seat plus browser": {RunContract{Mcp: &McpPolicy{Orchestration: true, Browser: &BrowserPolicy{}}}, true},

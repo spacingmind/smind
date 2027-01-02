@@ -20,7 +20,7 @@ func onlySets(ids ...string) func(string) bool {
 func TestToolOn_UnwiredRegistryKeepsProtections(t *testing.T) {
 	t.Parallel()
 	reg := &Registry{}
-	guards := []string{toolsets.FullAuto, toolsets.AnyWorkspace, toolsets.AutoContinue}
+	guards := []string{toolsets.FullAuto, toolsets.AnyWorkspace, toolsets.AutoContinue, toolsets.PermissionAnswers, toolsets.Workspaces, toolsets.Terminals}
 	for _, s := range toolsets.All() {
 		if want := !slices.Contains(guards, s.ID); reg.ToolOn(s.ID) != want {
 			t.Errorf("ToolOn(%s) = %v, want %v", s.ID, !want, want)

@@ -124,7 +124,41 @@ type mcpElicitationResult struct {
 	Content map[string]any `json:"content,omitempty"`
 }
 
+func mcpToolCallApprovalResult(accept bool) any {
+	if !accept {
+		return map[string]any{"action": acp.ElicitationDecline, "content": nil}
+	}
+	return map[string]any{"action": acp.ElicitationAccept, "content": map[string]any{}}
+}
+
+// mcpToolCallApproval reads the approval Codex asks for before an MCP tool call.
+// It comes as an elicitation with no fields to fill in, marked in _meta.
+func mcpToolCallApproval(raw json.RawMessage) (McpToolCallApprovalRequest, bool) {
+	var p struct {
+		ServerName string `json:"serverName"`
+		Meta       struct {
+			Kind string `json:"codex_approval_kind"`
+			Tool string `json:"tool_name"`
+			// Input is for display; a shape that is not an object is ignored.
+			Input json.RawMessage `json:"tool_params"`
+		} `json:"_meta"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil || p.Meta.Kind != "mcp_tool_call" || p.ServerName == "" || p.Meta.Tool == "" {
+		return McpToolCallApprovalRequest{}, false
+	}
+	req := McpToolCallApprovalRequest{Server: p.ServerName, Tool: p.Meta.Tool}
+	_ = json.Unmarshal(p.Meta.Input, &req.Input)
+	return req, true
+}
+
 func (c *Client) handleMcpElicitation(ctx context.Context, raw json.RawMessage) (any, *RPCError) {
+	if req, ok := mcpToolCallApproval(raw); ok {
+		accept, err := c.policy.DecideMcpToolCall(ctx, req)
+		if err != nil {
+			return nil, &RPCError{Code: ErrCodeInternalError, Message: "mcpServer/elicitation/request: " + err.Error()}
+		}
+		return mcpToolCallApprovalResult(accept), nil
+	}
 	p := c.questionPolicy
 	if p == nil {
 		return nil, &RPCError{Code: ErrCodeMethodNotFound, Message: "method not found: mcpServer/elicitation/request"}

@@ -264,6 +264,7 @@ type Registry struct {
 	// guards the notify* settings below. Never held with mu or deliverMu.
 	notifyMu       sync.Mutex
 	notifyParent   bool
+	agentTools     atomic.Bool
 	compact        compactState // chat compaction settings and summariser seam (#1151)
 	notifyDebounce time.Duration
 	notifyMaxHold  time.Duration
@@ -340,7 +341,8 @@ type Registry struct {
 	// ErrTaskArchiving: closing the TOCTOU window where the archive guard
 	// sees no active run but a run starts between the check and the
 	// worktree removal. Guarded by mu.
-	archiving map[int64]bool
+	archiving         map[int64]bool
+	changingWorkspace map[int64]bool
 
 	// syncing holds the task ids mid git sync (TryBeginSync): push, update
 	// from base or update PR. Like archiving it refuses every run-start path
@@ -1376,7 +1378,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	func() {
 		reg.mu.Lock()
 		defer reg.mu.Unlock()
-		if reg.taskArchivingLocked(taskID) {
+		if reg.taskArchivingLocked(taskID) || reg.changingWorkspace[p.task.WorkspaceID] {
 			archiving = true
 			return
 		}
@@ -2350,7 +2352,11 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 
 	ch := make(chan permissionAnswer, 1)
 	d.r.mu.Lock()
-	d.r.pendingPermissions[requestID] = &pendingPermission{ch: ch, options: options, carriesReason: carriesReason, grant: grant, askedAt: time.Now()}
+	d.r.pendingPermissions[requestID] = &pendingPermission{
+		ch: ch, options: options, carriesReason: carriesReason, grant: grant, askedAt: time.Now(),
+		summary: summary, detail: detail,
+		humanOnly: d.browser || d.r.origin == store.ChatQueueSourceRemote || floorHit != nil || askedByRule,
+	}
 	d.r.mu.Unlock()
 
 	if n := d.reg.getNotifier(); n != nil {
@@ -2397,22 +2403,28 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 				PermissionResolution: taskrunner.PermissionResolvedByHuman,
 				PermissionActor:      answer.actor,
 			}
+			if answer.agent {
+				resolved.PermissionResolution = taskrunner.PermissionResolvedByAgent
+			}
 			if answer.saveGrant && grant != nil {
 				if id := d.saveGrant(requestID, grant, answer.actor, answer.runnerOptIn); id != 0 {
 					resolved.PermissionRuleID = fmt.Sprintf("grant-saved:%d", id)
 				}
 			}
 			d.reg.record(d.r, resolved)
-			d.notifyResolved(requestID, optionID, "human")
-			if policyOn {
-				outcome := permpolicy.OutcomeHumanDeny
+			d.notifyResolved(requestID, optionID, string(resolved.PermissionResolution))
+			if policyOn || answer.agent {
+				outcome, allow := permpolicy.OutcomeHumanDeny, permpolicy.OutcomeHumanAllow
+				if answer.agent {
+					outcome, allow = permpolicy.OutcomeAgentDeny, permpolicy.OutcomeAgentAllow
+				}
 				if o, ok := optionByID(options, optionID); ok && strings.HasPrefix(o.Kind, "allow") {
-					outcome = permpolicy.OutcomeHumanAllow
+					outcome = allow
 				}
 				d.recordPolicyOutcomeBy(d.policyRequest(requestID, summary, detail), outcome, answer.actor)
 			}
 			if permSpan != nil {
-				permSpan.End(trace.StatusOK, nil, trace.StringAttr("permission.resolution", "human"))
+				permSpan.End(trace.StatusOK, nil, trace.StringAttr("permission.resolution", string(resolved.PermissionResolution)))
 			}
 			return optionID, answer.reason, nil
 
@@ -2615,6 +2627,10 @@ func (reg *Registry) RespondPermissionWithReason(runID, requestID, optionID, rea
 // (e.g. "user:alice" when optional users and roles are enabled; Issue #1299).
 // An empty actor behaves identically to RespondPermissionWithReason.
 func (reg *Registry) RespondPermissionAs(runID, requestID, optionID, reason, actor string) (delivered bool, err error) {
+	return reg.respondPermission(runID, requestID, optionID, reason, actor, "")
+}
+
+func (reg *Registry) respondPermission(runID, requestID, optionID, reason, actor, agentKind string) (delivered bool, err error) {
 	if reason != "" {
 		if reason, err = SanitizeDenyReason(reason); err != nil {
 			return false, err
@@ -2631,13 +2647,20 @@ func (reg *Registry) RespondPermissionAs(runID, requestID, optionID, reason, act
 		r.mu.Unlock()
 		return false, fmt.Errorf("runs: permission request %q: %w", requestID, ErrNotFound)
 	}
+	if agentKind != "" {
+		optionID, err = pp.agentOption(agentKind)
+		if err != nil {
+			r.mu.Unlock()
+			return false, err
+		}
+	}
 	if reason != "" {
 		if o, found := optionByID(pp.options, optionID); !found || !strings.HasPrefix(o.Kind, "reject") {
 			r.mu.Unlock()
 			return false, fmt.Errorf("%w: only a deny option can carry a reason", ErrDenyReason)
 		}
 	}
-	answer := permissionAnswer{optionID: optionID, actor: actor}
+	answer := permissionAnswer{optionID: optionID, actor: actor, agent: agentKind != ""}
 	if pp.carriesReason {
 		answer.reason = reason
 	}
@@ -2652,8 +2675,9 @@ func (reg *Registry) RespondPermissionAs(runID, requestID, optionID, reason, act
 	}
 }
 
-// permissionAnswer is what a human's answer sends to the blocked Decide call.
+// permissionAnswer carries one response to the blocked Decide call.
 type permissionAnswer struct {
+	agent    bool
 	optionID string
 	reason   string
 	// saveGrant is a human's "allow always in this project" (RespondPermissionScoped,
@@ -2667,6 +2691,9 @@ type permissionAnswer struct {
 // arrives on, the options it offered, and whether the provider can pass a
 // human's deny reason to the model.
 type pendingPermission struct {
+	summary       string
+	detail        *taskrunner.PermissionDetail
+	humanOnly     bool
 	askedAt       time.Time
 	escalated     bool
 	ch            chan permissionAnswer

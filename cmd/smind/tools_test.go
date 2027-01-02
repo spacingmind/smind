@@ -69,9 +69,9 @@ func TestTools_EnableAllLeavesProtections(t *testing.T) {
 		}
 		return on, loosens
 	}
-	guards := []string{"full-auto", "any-workspace", "auto-continue"}
+	guards := []string{"full-auto", "any-workspace", "auto-continue", "permission-answers", "workspaces", "terminals"}
 
-	if out := run("enable", "all"); !strings.Contains(out, "Not turned on, because each lifts a protection: full-auto, any-workspace, auto-continue.") {
+	if out := run("enable", "all"); !strings.Contains(out, "Not turned on, because each lifts a protection: full-auto, any-workspace, auto-continue, permission-answers, workspaces, terminals.") {
 		t.Errorf("enable all = %q, want it to say what it left off", out)
 	}
 	on, loosens := state()

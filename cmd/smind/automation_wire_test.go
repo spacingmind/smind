@@ -20,6 +20,7 @@ import (
 )
 
 type starterEnv struct {
+	api     *wsapi.API
 	st      *store.Store
 	reg     *runs.Registry
 	starter automationStarter
@@ -59,7 +60,7 @@ func newStarterEnv(t *testing.T) *starterEnv {
 		t.Fatal(err)
 	}
 	lim := &automation.Limits{MaxBudgetUSD: 10}
-	return &starterEnv{st: st, reg: api.Runs, ws: ws, lim: lim,
+	return &starterEnv{api: api, st: st, reg: api.Runs, ws: ws, lim: lim,
 		starter: automationStarter{wm: wm, reg: api.Runs, runner: runner, db: st, limits: func() automation.Limits { return *lim }}}
 }
 

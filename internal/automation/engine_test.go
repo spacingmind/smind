@@ -504,6 +504,34 @@ func TestBudget_NextFireCappedAfterOverspend(t *testing.T) {
 	}
 }
 
+// A heartbeat reports the cost of the whole task it prompts, so that cost
+// says nothing about one firing.
+func TestBudget_HeartbeatIsNotBlockedByItsTasksCost(t *testing.T) {
+	e := newEnv(t)
+	task, err := e.st.CreateTask(store.Task{WorkspaceID: e.ws.ID, Title: "owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat, err := e.st.CreateChat(task.ID, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := e.def(KindWorkflowRun)
+	d.Target = &Target{TaskID: task.ID, ChatID: chat.ID}
+	d.Template.BudgetUSD = 3
+	a := e.primed(d)
+	if err := e.st.SetAutomationCreator(a.ID, &task.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.pollSignal(ciSignal("1111111", 1))
+	cost := 3.5
+	e.fs.set(1, RunStatus{State: "done", CostUSD: &cost})
+	e.pollSignal(ciSignal("2222222", 2))
+	if a, err = e.st.GetAutomation(a.ID); err != nil || a.BudgetBlocked {
+		t.Fatalf("heartbeat budget-blocked = %v, %v", a.BudgetBlocked, err)
+	}
+}
+
 func TestStarter_ReceivesTemplateModeAndOrigin(t *testing.T) {
 	e := newEnv(t)
 	d := e.def(KindWorkflowRun)

@@ -22,10 +22,15 @@ var wantWritable = map[string]bool{
 	"tools.memory":        true,
 	"tools.knowledge":     true,
 	"tools.treeChannel":   true,
+	"tools.terminals":     true,
 	"tools.seatRules":     true,
+	"tools.dictation":     true,
 	"tools.fullAuto":      true,
 	"tools.anyWorkspace":  true,
 	"tools.autoContinue":  true,
+
+	"tools.permissionAnswers": true,
+	"tools.workspaces":        true,
 }
 
 // wantLoopbackOnly is the loopback-only set of ADR-0062 section 3.

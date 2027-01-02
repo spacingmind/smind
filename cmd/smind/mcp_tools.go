@@ -8,6 +8,10 @@ import (
 	"github.com/spacingmind/smind/internal/wsclient"
 )
 
+// readOnlyTool marks a tool that changes nothing, so an agent's CLI need not ask
+// before each call.
+var readOnlyTool = &mcp.ToolAnnotations{ReadOnlyHint: true}
+
 // registerMCPTools wires ADR-0017's read-only/simple tool set onto srv.
 // Each tool is one wsapi round trip over the same client the CLI uses;
 // the wire-shape structs below follow cmd/smind's existing convention of
@@ -21,17 +25,19 @@ import (
 // later tasks.
 func registerMCPTools(srv *mcp.Server, client *wsclient.Client) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_new", Description: "Create a task in a workspace. Returns {task:{id,worktreePath,branch,...}} (or host create: {task,host,globalId,taskId,runId,branch,idempotencyKey,replayed,note}). Pick at most one of baseRef/branch/prNumber for start point; worktree='none' for no-git scratch task. A prompt also starts a run; needs provider or profileId."}, mcpTaskNew(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_list", Description: "List tasks in a workspace. Keys: tasks[{id,title,status,branch,worktreePath,...}], nextCursor, host."}, mcpTaskList(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "chat_list", Description: "List a task's chats. Keys: chats[{id,title,archived,...}]."}, mcpChatList(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_list", Annotations: readOnlyTool, Description: "List tasks in a workspace. Keys: tasks[{id,title,status,branch,worktreePath,...}], nextCursor, host."}, mcpTaskList(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "chat_list", Annotations: readOnlyTool, Description: "List a task's chats. Keys: chats[{id,title,archived,...}]."}, mcpChatList(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "chat_new", Description: "Create a chat under a task. Its first run gets a bounded task handoff seed by default; noSeed opts out. Keys: chat{id,title,...}."}, mcpChatNew(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_send", Description: "Start a run (returns {runId} immediately). Keys: runId, chatId, queued, queueId, position, host. Optional: profileId, model, permissionMode, prompt or promptFile, brief, route. With host: starts remote run."}, mcpTaskSend(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_archive", Description: "Archive a finished task (checkpoints uncommitted changes onto its branch, removes worktree dir). Refuses while a run is active. Keys: task{id,...}."}, mcpTaskArchive(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "pr_watch", Description: "Watch your own task's PR."}, mcpPRWatch(client))
+	addScheduleTools(srv, client)
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_follow", Description: "Follow a task: hear about its finished runs on your own chat without sending to it. Keys: follow{id,targetTaskId,kinds,state,followUntil}, suppressed. Optional kinds (run|failure|handoff) and followUntil (RFC3339)."}, mcpTaskFollow(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_unfollow", Description: "Cancel a follow: by followId, or every follow of yours on targetTaskId. Keys: cancelled."}, mcpTaskUnfollow(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "tree_post", Description: "Post to tree channel."}, mcpTreePost(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "tree_read", Description: "Read tree channel."}, mcpTreeRead(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "tree_read", Annotations: readOnlyTool, Description: "Read tree channel."}, mcpTreeRead(client))
 	registerMCPRunTools(srv, client)
+	registerMCPAgentAccessTools(srv, client)
 	registerMCPTreeTools(srv, client)
 	registerMCPDiscoveryTools(srv, client)
 	registerMCPLiveTools(srv, client)
@@ -44,6 +50,7 @@ func registerMCPTools(srv *mcp.Server, client *wsclient.Client) {
 	registerMCPKnowledgeTools(srv, client)
 	registerMCPGoalTools(srv, client)
 	registerMCPToolsListTool(srv, client)
+	registerMCPTerminalTools(srv, client)
 }
 
 // callWS is the one wsapi invocation every tool handler funnels through:

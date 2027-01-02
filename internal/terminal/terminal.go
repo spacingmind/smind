@@ -99,6 +99,21 @@ type SessionStatus struct {
 
 	// ClosedAt is populated once Status is StatusClosed.
 	ClosedAt *time.Time
+
+	Info
+}
+
+// Info is what a session was started as. It is not persisted: a session
+// rehydrated after a restart has none, so no agent can reach it.
+type Info struct {
+	// Title names the session in a client's terminal list.
+	Title string `json:",omitempty"`
+	// Script is the dev script the session runs, "" for a plain shell.
+	Script string `json:",omitempty"`
+	// Port is a service script's SMIND_PORT.
+	Port int `json:",omitempty"`
+	// ByAgent says an agent opened the session.
+	ByAgent bool `json:",omitempty"`
 }
 
 // ErrNotFound is returned by Subscribe, Write, Resize, and Close when no

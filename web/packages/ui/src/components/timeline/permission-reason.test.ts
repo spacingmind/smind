@@ -29,6 +29,8 @@ describe("permissionResolutionLabel", () => {
   it("a Steward Mode answer reads as the Steward's, and its denial as denied", () => {
     expect(permissionResolutionLabel({ reason: "steward", optionKind: "allow_once" })).toEqual({ label: "Allowed by the Steward", status: "running" });
     expect(permissionResolutionLabel({ reason: "steward", optionKind: "reject_once" })).toEqual({ label: "Denied by the Steward", status: "warning" });
+    expect(permissionResolutionLabel({ reason: "agent", optionKind: "allow_once" })).toEqual({ label: "Allowed by another agent", status: "running" });
+    expect(permissionResolutionLabel({ reason: "agent", optionKind: "reject_once" })).toEqual({ label: "Denied by another agent", status: "warning" });
   });
 
   it("unknown-resolution-reason-reads-resolved", () => {

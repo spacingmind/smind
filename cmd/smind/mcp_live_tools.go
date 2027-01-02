@@ -20,7 +20,7 @@ import (
 // task_set_option to the catalog.
 func registerMCPLiveTools(srv *mcp.Server, client *wsclient.Client) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_set_mode", Description: "Switch a run's provider-native permission mode (modeId from the provider's own catalog). Auto-approving modes (bypass/yolo/dangerously-skip-permissions style) are refused unless the full-auto set is on; ask a human."}, mcpTaskSetMode(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_options", Description: "List a run's live session config options (configId, name, category, current value, choices). Providers without ACP config options (or runs with no live session) return an empty list with supported: false -- not an error. Only options in the thought_level and model categories can be changed with task_set_option."}, mcpTaskOptions(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_options", Annotations: readOnlyTool, Description: "List a run's live session config options (configId, name, category, current value, choices). Providers without ACP config options (or runs with no live session) return an empty list with supported: false -- not an error. Only options in the thought_level and model categories can be changed with task_set_option."}, mcpTaskOptions(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_set_option", Description: "Set one live session config option on a run (e.g. the thinking level, or the model). Fail-closed: only options whose category is thought_level or model may be set by an orchestrating agent; mode-category, uncategorized and unknown options are rejected -- permission changes go through task_set_mode or a human."}, mcpTaskSetOption(client))
 }
 

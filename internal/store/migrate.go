@@ -280,6 +280,13 @@ var migrations = []migration{
 		},
 	},
 	{
+		// #1776: named dev scripts, JSON. NULL means none.
+		name: "workspace_dev_scripts",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "workspaces", "dev_scripts", "TEXT")
+		},
+	},
+	{
 		// ADR-0039 section 9: set when archiving deleted the task's local
 		// branch (the Restore button reads it). Existing rows keep NULL.
 		name: "task_branch_deleted_at",
@@ -1242,6 +1249,13 @@ var migrations = []migration{
 		name: "agent_profiles_code_mode",
 		apply: func(db *sql.DB) error {
 			return addColumnIfMissing(db, "agent_profiles", "code_mode", "INTEGER")
+		},
+	},
+	{
+		// #1776: the task whose agent created the automation; NULL = a person's.
+		name: "automations.creator_task_id",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "automations", "creator_task_id", "INTEGER REFERENCES tasks(id) ON DELETE SET NULL")
 		},
 	},
 }

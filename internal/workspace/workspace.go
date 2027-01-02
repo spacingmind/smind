@@ -220,6 +220,10 @@ func (m *Manager) SetCreatedByClient(id int64, principal string) error {
 // naming which account failed and how many succeeded, so the caller can see
 // exactly what happened and retry or clean up explicitly.
 func (m *Manager) CreateWorkspace(path, title, routingPolicy string, accountIDs []int64) (store.Workspace, error) {
+	return m.createWorkspace(path, title, routingPolicy, accountIDs, "")
+}
+
+func (m *Manager) createWorkspace(path, title, routingPolicy string, accountIDs []int64, agentRunID string) (store.Workspace, error) {
 	real, vcs, err := resolveWorkspaceFolder(path)
 	if err != nil {
 		return store.Workspace{}, err
@@ -242,7 +246,15 @@ func (m *Manager) CreateWorkspace(path, title, routingPolicy string, accountIDs 
 		title = filepath.Base(path)
 	}
 
-	w, err := m.store.CreateWorkspaceWithVcs(real, title, routingPolicy, vcs)
+	var w store.Workspace
+	if agentRunID != "" {
+		if vcs != store.VcsGit || !isGitCheckout(real) {
+			return store.Workspace{}, fmt.Errorf("an existing Git checkout is required")
+		}
+		w, err = m.store.CreateAgentWorkspace(real, title, agentRunID)
+	} else {
+		w, err = m.store.CreateWorkspaceWithVcs(real, title, routingPolicy, vcs)
+	}
 	if err != nil {
 		return store.Workspace{}, fmt.Errorf("create workspace: %w", err)
 	}
@@ -338,6 +350,15 @@ func (m *Manager) GetWorkspace(id int64) (store.Workspace, error) {
 func (m *Manager) ListWorkspaces() ([]store.Workspace, error) {
 	return m.store.ListWorkspaces()
 }
+
+// SetWorkspaceDevScripts replaces a workspace's dev scripts. Like the setup
+// scripts, only workspace.setScripts calls it.
+func (m *Manager) SetWorkspaceDevScripts(id int64, list []store.DevScript) (store.Workspace, error) {
+	return m.store.SetWorkspaceDevScripts(id, list)
+}
+
+// ScriptShell is the POSIX shell that runs workspace scripts.
+func (m *Manager) ScriptShell() (string, error) { return m.shLookup() }
 
 // ListWorkspaceAccountIDs returns the candidate account ids for workspaceID.
 func (m *Manager) ListWorkspaceAccountIDs(workspaceID int64) ([]int64, error) {

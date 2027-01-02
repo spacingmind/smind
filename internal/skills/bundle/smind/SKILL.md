@@ -41,11 +41,15 @@ For delivered, include candidate {commit, base, changedPaths} and verification {
 
 `task_follow { followerTaskId, followerChatId, targetTaskId, kinds?, followUntil? }` creates an explicit standing follow: when the target task reaches a terminal run (or handoff, per `kinds` = `run`/`failure`/`handoff`), smind enqueues a `[follow notice]` into the follower chat. `followUntil` (RFC3339) makes it expire. `task_unfollow { followerTaskId, targetTaskId }` cancels it. Follows are suppressed when the follower is archived. The run-scoped `task_send` path also supports `follow` for watching a task you launched (your own subtree). `pr_watch {}` watches your OWN task's pull request (notification-only: CI, review and merge changes reach your followers and the inbox; it ends with your task).
 
+Terminals and dev scripts (the `terminals` tool set): `terminal_create`, `terminal_send` (text, then named keys), `terminal_read` (plain text), `terminal_list`, `terminal_close`, and `script_list`, `script_start`, `script_stop` for the workspace's stored dev scripts. They act in your own task and the tasks below it. You cannot reach a terminal a person opened or change a script. A service script gets its own `SMIND_PORT`. Text your shell would have to ask about is refused: run it with your own shell tool.
+
 `tree_post { body, rootTaskId?, mentionTaskId? }` posts a message to the task tree's shared channel (one journal topic per root task). An optional `mentionTaskId` wakes only that task; a mention of a task outside the tree is rejected. Posts are rate-capped per tree per minute. `tree_read { rootTaskId?, cursor?, maxBytes? }` reads the channel with a resumable cursor in pages of at most 10 KB; if `resync` is true the cursor fell below the retention floor and the caller must restart from `nextCursor` (no posts are skipped).
 
-## Permissions are human-only
+## Permissions belong to the human
 
-There is **no tool to approve or deny** a permission request, by design. If `task_wait` returns `pendingPermission`, or `task_permissions { runId }` lists something, stop and tell the human what is being asked (tool, summary) and which run. The human answers in the smind UI or with `smind task approve` / `smind task deny`. Never try to route around this.
+By default **no tool approves or denies** a permission request. If `task_wait` returns `pendingPermission`, or `task_permissions { runId }` lists something, stop and tell the human what is being asked (tool, summary) and which run. The human answers in the smind UI or with `smind task approve` / `smind task deny`. Never try to route around this.
+
+The exception is the `permission-answers` set: while the human has it on, `permission_respond { runId, requestId, decision: "allow" | "deny", reason? }` answers a request of a task below yours, once. Read the detail first and deny what the child's job does not need. Requests that a workspace rule reserves for a person, and questions, still go to the human.
 
 You also cannot choose an auto-approving mode yourself: `task_send` rejects `bypassPermissions`, `autoAccept` and similar. If the work needs one, use a profile the human wrote (`profile_list`, then `profileId`). The exception is the `full-auto` set (`tools_list`): while the human has it on, you may pick such a mode.
 
@@ -54,6 +58,10 @@ You also cannot choose an auto-approving mode yourself: `task_send` rejects `byp
 `model_suggest { kind: "quick" | "default" | "deep" }` ranks the models you can use for that kind of job, by fit and remaining quota. Any provider and model works; a profile is only a preset. If the human wrote profiles, read their `notes` and pass the `profileId` that fits. Otherwise pick a provider from `provider_list` and one of its modes that does not `autoApproves`. A profile is launch configuration only: do not assume it stays in force later.
 
 Change a running task's settings with `task_set_mode { runId, modeId }` (same rule for auto-approving modes) and, for ACP providers (GLM, Kimi), `task_options { runId }` then `task_set_option { runId, configId, value }` for thinking level.
+
+## Other workspaces
+
+With the `workspaces` set on, `workspace_create { path, title }` registers an existing git checkout, and `workspace_rename` and `workspace_remove` change an idle workspace that an agent added. Removing keeps the files and drops the task history.
 
 ## Parallel work
 
@@ -79,6 +87,7 @@ Inspection: `task_status` and `task_wait` (also `failureKind`, `window`, `resetA
 
 Other hosts (only when connected hosts are on): `list_hosts`, and an optional `host` argument on `workspace_list`, `task_list`, `task_get`, `task_status` and `task_logs` reads a paired host directly (read-only, one hop). Errors start with a code; never retry on another host. `status_unknown` is not finished.
 Queue: `queue_list`, `queue_cancel`.
+Schedules (only with the `automations` tool set): `schedule_create` starts new tasks and `heartbeat_create` prompts your own chat, on a cron or interval. `schedule_list`, `schedule_update` (also pause and resume), `schedule_delete`, `schedule_run` (once, now) and `schedule_logs` manage those your task tree created.
 Line stop: `line_stop_pull` (human releases), `line_stop_status`.
 Validation (Lead, when required): `validation_contract_submit`, `validation_request`, `validation_get`. Once on final PR head after CI green; re-request only after fix. No verdict write/waive.
 Live settings: `task_set_mode`, `task_options`, `task_set_option`.

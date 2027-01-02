@@ -35,6 +35,8 @@ func TestSupportedProviders_ModeCatalogs(t *testing.T) {
 		"goose":              {"default", "default", true, true},
 		"cursor":             {"default", "default", true, true},
 		"antigravity":        {"default,full-access", "default", true, true},
+		"omp":                {"default", "default", true, true},
+		"mistral-vibe":       {"default", "default", true, true},
 	}
 	for _, p := range SupportedProviders() {
 		w := want[p.ID]
