@@ -18,7 +18,8 @@ jobs:
     # The Intel image on purpose: arm64 hosted runners are short of capacity, and jobs there were cancelled after
     # 15 minutes without ever getting one. The app is built for both architectures either way.
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    # A full build takes 50 to 60 minutes on this image.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
